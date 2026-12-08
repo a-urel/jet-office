@@ -1,0 +1,8 @@
+Tarih: {{tarih:dd.mm.yyyy}}
+Sayın «Ad»,
+Müşteri: «MÜŞTERİ ADI»
+Alan tarihi: «Tarih»
+Değerli «Ad», firmamız {{firma.unvan}} adına teklifimizi sunarız.
+Teklif tutarı: {{tutar:#,##0.00 ₺}}, KDV dahildir.
+İlgili kişi: {{musteri.ad}}
+Saygılarımızla.

@@ -852,8 +852,8 @@ comment on a tag, a tracked change next to a field) and `template_letter.docx`
 (merge fields, `{{}}` tags mixed with them, a header and a footer). Only the
 owner edits those files and their expected texts. `template_invoice.docx` is
 there (made in Word for Mac 16.114.4, fictional data), and the owner checked it
-filled on 2026-11-18; `template_letter.docx` is still awaited, and its rows stay
-`not checked` until it is there.
+filled on 2026-11-18; `template_letter.docx` is there too (Word for Mac
+16.114.4, fictional data), and the owner checked it filled on 2026-12-08.
 
 No repair prompt in any of them, and each saves in Word without a prompt; then,
 per document, as below. As under D3 to D6, this section says what to look for:
@@ -901,9 +901,10 @@ checked`; `Notes` says what was seen.
 |  |  | `build/t1/t1_template.docx` | not checked |  |
 |  |  | `build/t1/t1_merge_fields_template.docx` | not checked |  |
 | 2026-11-18 | Word for Mac 16.114.4 | `build/t1/owner/template_invoice.docx` | ok | Values in place (Ayşe Yılmaz, 14.11.2026, 1.234,56 ₺); the comment on {{musteri.ad}} still anchored; the tracked change next to the page number in the Review list; page numbers update. |
-|  |  | `build/t1/owner/template_letter.docx` | not checked | Needs the owner's template. |
-|  |  | Save in Word | not checked | `t1_values`, `t1_merge_fields` and `template_letter` not checked; `template_invoice` in the row below. |
+| 2026-12-08 | Word for Mac 16.114.4 | `build/t1/owner/template_letter.docx` | ok | No field left; header `Acme A.Ş. – Atatürk Bulvarı No: 1, Çankaya / Ankara`; `Sayın Ayşe,` from `\b` and `\f`; `AYŞE YILMAZ`; field and tag dates `14.11.2026`; `1.234,56 ₺`; the field and the tag in one paragraph both filled; footer `Sayfa 1`; no repair prompt. |
+|  |  | Save in Word | not checked | `t1_values` and `t1_merge_fields` not checked; `template_invoice` and `template_letter` in the rows below. |
 | 2026-11-18 | Word for Mac 16.114.4 | Save in Word: `build/t1/owner/template_invoice.docx` | ok | Edited, saved, reopened, no repair prompt. |
+| 2026-12-08 | Word for Mac 16.114.4 | Save in Word: `build/t1/owner/template_letter.docx` | ok | Saved in Word, no prompt. |
 
 ## T2
 
