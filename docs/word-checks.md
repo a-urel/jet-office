@@ -1001,7 +1001,7 @@ text.
 ### Fixtures: `build/t3/*.docx`
 - `t3_invoice.docx`: the header logo red, 4 cm wide and about 1.33 cm high
   in its 4 by 1.5 cm box (its ratio kept, not distorted), at the box's left;
-  `Acme A.Ş.` beside it, its first brace's bold kept; the invoice number
+  `Acme A.Ş.` below it (the template keeps them in two paragraphs), its first brace's bold kept; the invoice number
   `FTR-2026-000123` with its comment still anchored; 12 lines, the totals
   `8.675,00 ₺`, `1.735,00 ₺` and `10.410,00 ₺`; `Durum: Ödenmedi, son ödeme
   14.12.2026`; two notes; the bank details; the signature picture filling
@@ -1023,7 +1023,9 @@ text.
   (Option-F9 shows no code); the signature table's two pictures: the left one
   filling its box exactly, the right one (160 by 60 pixels) keeping its
   ratio. Their names were `{{imza.veren}}` and `{{imza.alan}}`; now each is
-  `Picture <n>` (Selection Pane).
+  `Picture <n>` (Picture Format > Selection Pane). The right one is striped
+  in the placeholder's blue too, so tell it by its name and its ratio of
+  about 2.7 to 1 (the placeholder's is 3 to 1), not by its colour.
 - `t3_contract_no_secrecy.docx`: as `t3_contract` without the
   confidentiality heading and clause; the Review pane lists no insertion and
   Insert > Bookmark has no `gizlilik`.
@@ -1082,6 +1084,18 @@ before.
 
 | Date | Word | File | Result | Notes |
 |---|---|---|---|---|
+| 2026-12-09 | Word for Mac | `build/t3/t3_invoice.docx` | ok | Header logo 4 by 1.33 cm, ratio kept; `Acme A.Ş.` below it, in its own paragraph as in the template (this page said "beside it" until this check); the comment on the invoice number anchored; 12 lines and the three totals; `Durum: Ödenmedi, son ödeme 14.12.2026`; notes, bank details, the signature stretched to its box; `Sayfa 1 / 2`. |
+| 2026-12-09 | Word for Mac | `build/t3/t3_invoice_1.docx`, `t3_invoice_40.docx`, `t3_invoice_1000.docx` | ok | Totals right; from 40 lines the header row repeats on each page; the 1,000-line one opens in a few seconds, its last page holds the totals and the signature; the logo in every page's header. |
+| 2026-12-09 | Word for Mac | `build/t3/t3_invoice_no_logo.docx` | ok | The header keeps the template's picture, its alt text `{{logo}}`. |
+| 2026-12-09 | Word for Mac | `build/t3/t3_contract.docx` | ok | Both parties filled; five `Heading2` clauses; the tracked insertion in `Gizlilik` accepted and rejected (each undone); the bookmark `gizlilik` listed; three payment rows; the merge field's `1 Aralık 2026` with no code under Option-F9, the tag's `Tarih: 01.12.2026`; both signatures named `Picture <n>`, the right one's ratio 2.7. |
+| 2026-12-09 | Word for Mac | `build/t3/t3_contract_no_secrecy.docx` | ok | No `Gizlilik` heading or clause, no insertion, no `gizlilik` bookmark. |
+| 2026-12-09 | Word for Mac | `build/t3/t3_pictures.docx` | ok | Every size and alt text as listed (checked by Format Picture > Size and View Alt Text, not by colour): the filled pictures' alt text empty, `Unvan`, `Yok` and `Değişiklik` keep theirs, the last still in its tracked insertion; the SVG one shows the striped PNG. The crop (10 % left and right, 5 % top and bottom, kept from the template, decision 0026) looks right on the striped image; the owner accepts that a new image takes the template's crop, though its visible part (2.67 to 1) is stretched about 12 % wider in the 3 to 1 box. |
+| 2026-12-09 | Word for Mac | `build/t3/t3_anchored.docx` | ok | The header logo "In Front of Text" 12 cm right of the column, ratio 3 to 1; the body picture "Square", its paragraph's text flowing beside it. |
+| 2026-12-09 | Word for Mac | `build/t3/t3_removed_comment.docx` | ok | Opens with no repair prompt; `Ana metin.` and `Son.`; the comment left without range or reference is not shown (decision 0025's question answered). |
+| 2026-12-09 | Word for Mac | `build/t3/*_template.docx` (five) | ok | Tags and placeholder alt text as written; no repair prompt. |
+| 2026-12-09 | Word for Mac | `build/t3/owner/template_pictures.docx` | ok | `Firma: Acme A.Ş.`; the floating header logo still "In Front of Text", the inline logo and the signature filled, no alt text left; a picture after `İmza metni: `. |
+| 2026-12-09 | Word for Mac | `build/t3/owner/template_invoice.docx`, `template_letter.docx` | ok | As in T2 and T1. |
+| 2026-12-09 | Word for Mac | Save in Word | ok | `t3_invoice`, `t3_invoice_1000`, `t3_contract`, `t3_pictures`, `t3_anchored`, `t3_removed_comment` and the three owner files: edited, saved, closed, reopened; no repair prompt, the pictures as before. |
 
 ## Results
 
