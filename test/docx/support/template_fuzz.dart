@@ -37,6 +37,7 @@ import '../../support/fuzz_mutations.dart';
 import '../../support/read_xlsx.dart';
 import '../../xlsx/read/support/zip_builder.dart';
 import 'docx_fuzz.dart' show docxAttributeMutation, docxFuzzTokens;
+import 't3_documents.dart';
 import 'template_documents.dart';
 
 export '../../support/fuzz_mutations.dart' show FuzzCase, mutatedPart;
@@ -55,8 +56,15 @@ export '../../support/fuzz_mutations.dart' show FuzzCase, mutatedPart;
 /// missing section), `t2_nested_template` (the template of `t2_nested`:
 /// groups repeating blocks with a tracked insertion, a comment, a picture,
 /// a content control and a table whose row repeats with an inline
-/// condition) and `sections_by_hand` ([sectionsByHand]: the section hard
-/// cases), each rebuilt with stored entries.
+/// condition), `sections_by_hand` ([sectionsByHand]: the section hard
+/// cases), `t3_invoice_template` (the template of `t3_invoice`: a header
+/// logo placeholder, a commented tag, a map section, a repeated line row
+/// over totals rows, conditions, notes, a signature placeholder and page
+/// fields) and `t3_contract_template` (the template of `t3_contract`: party
+/// map sections, repeated clause blocks with a heading style, an optional
+/// block with a tracked insertion and a bookmark, a payment row, a merge
+/// field and a signature table of placeholders named by `name`), each
+/// rebuilt with stored entries.
 List<({String name, Uint8List bytes})> templateFuzzCorpus() =>
     <({String name, Uint8List bytes})>[
       (name: 't1_template', bytes: _rebuild(t1ValuesTemplate())),
@@ -86,6 +94,8 @@ List<({String name, Uint8List bytes})> templateFuzzCorpus() =>
       (name: 't2_template', bytes: _rebuild(t2ValuesTemplate())),
       (name: 't2_nested_template', bytes: _rebuild(t2NestedTemplate())),
       (name: 'sections_by_hand', bytes: _rebuild(sectionsByHand())),
+      (name: 't3_invoice_template', bytes: _rebuild(t3InvoiceTemplate())),
+      (name: 't3_contract_template', bytes: _rebuild(t3ContractTemplate())),
     ];
 
 /// A paragraph of one run of [text].
@@ -302,17 +312,19 @@ const DocxTemplateOptions _options = DocxTemplateOptions(
   locale: FormatLocale.trTR,
 );
 
-/// The data of every fill: `fillDocxData()` and `a`, a list of two maps
-/// that each have an `a`, so `{{#a}}` repeats and a nested `{{#a}}` finds
-/// the item's.
-Map<String, Object?> _data() => fillDocxData()
-  ..['a'] = <Object?>[
-    <String, Object?>{'a': 1},
-    <String, Object?>{'a': 2},
-  ];
+/// The data of every fill: `fillDocxInvoiceData()` (`fillDocxData()` with
+/// the invoice's keys), the keys of `fillDocxContractData()` it lacks, and
+/// `a`, a list of two maps that each have an `a`, so `{{#a}}` repeats and a
+/// nested `{{#a}}` finds the item's.
+Map<String, Object?> _data() =>
+    <String, Object?>{...fillDocxContractData(), ...fillDocxInvoiceData()}
+      ..['a'] = <Object?>[
+        <String, Object?>{'a': 1},
+        <String, Object?>{'a': 2},
+      ];
 
 /// Opens [bytes] as a template, reads every tag, fills it with
-/// `fillDocxData()` (and `a`) and with data that names nothing, and checks
+/// the invoice and contract data (and `a`) and with data that names nothing, and checks
 /// both.
 ///
 /// Throws [DocxReadException] only from `DocxTemplate(bytes)` (a file that

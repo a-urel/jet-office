@@ -64,8 +64,8 @@ void main() {
         'd2_lists',
       ],
     );
-    expect(all, hasLength(31));
-    expect(<String>{for (final DocxFixture f in all) f.name}, hasLength(31));
+    expect(all, hasLength(37));
+    expect(<String>{for (final DocxFixture f in all) f.name}, hasLength(37));
   });
 
   test('the T1 fixtures are the four the plan names, before the T2 ones', () {
@@ -80,15 +80,29 @@ void main() {
     );
   });
 
-  test('the T2 fixtures are the five the plan names, last', () {
+  test('the T2 fixtures are the five the plan names, before the T3 ones', () {
     expect(
-      <String>[for (final DocxFixture f in all.skip(26)) f.name],
+      <String>[for (final DocxFixture f in all.skip(26).take(5)) f.name],
       <String>[
         't2_template',
         't2_values',
         't2_empty',
         't2_nested_template',
         't2_nested',
+      ],
+    );
+  });
+
+  test('the T3 fixtures are the six the plan names, last', () {
+    expect(
+      <String>[for (final DocxFixture f in all.skip(31)) f.name],
+      <String>[
+        't3_invoice_template',
+        't3_invoice',
+        't3_contract_template',
+        't3_contract',
+        't3_removed_comment_template',
+        't3_removed_comment',
       ],
     );
   });

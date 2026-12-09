@@ -23,7 +23,10 @@ about 40,000 paragraphs, opens it, changes one paragraph and saves ("DOCX
 document figures" below). An eighth, `benchmark/xlsx_model_generate_benchmark_test.dart`,
 generates the write workload with `XlsxWorkbook()` at 100,000 and 1,000,000
 rows beside the two writers, and times links, rules and structural edits
-("Model generation figures" below).
+("Model generation figures" below). A ninth,
+`benchmark/docx_template_benchmark_test.dart`, fills T3's invoice template
+with a 1,000-line invoice and fills it 10,000 times, one document per record
+("DOCX template figures" below).
 
 The figures below are records, not thresholds (spec section 5): nothing fails
 when a later run is slower, and they are not a promise.
@@ -54,6 +57,8 @@ dart test benchmark/docx_model_benchmark_test.dart
 dart test -p chrome benchmark/docx_model_benchmark_test.dart
 dart test benchmark/xlsx_model_generate_benchmark_test.dart
 dart test -p chrome benchmark/xlsx_model_generate_benchmark_test.dart
+dart test benchmark/docx_template_benchmark_test.dart
+dart test -p chrome benchmark/docx_template_benchmark_test.dart
 ```
 
 The quality gate does not run it. `dart_test.yaml` starts Chrome with
@@ -1129,6 +1134,116 @@ chrome | read back | block 20405 | "Changed by the benchmark"
 - **Reopening the saved bytes takes as long as the first load**, 1.9 s and
   3.2 s, as it loads the body again; the saved file is 21 percent smaller than
   the input on the VM (and 24 percent in Chrome); this run does not say why.
+- Every figure here is one run on one machine, so the figures show the order
+  of magnitude and not a precise ratio, and the VM and Chrome memory figures
+  measure different things and must not be compared.
+
+## DOCX template figures
+
+`benchmark/docx_template_benchmark_test.dart` fills T3's invoice template
+(`t3InvoiceTemplate()`, `test/docx/support/t3_documents.dart`: a header logo
+placeholder, a map section, a line table whose row repeats `kalemler` over
+three totals rows, conditions, notes, a signature placeholder and page fields;
+9,173 bytes on the VM, 9,195 in Chrome, as each platform deflates its own
+bytes, decision [`0006`](decisions/0006-zip-bytes-may-differ-by-platform.md))
+in Turkish, two ways.
+
+### Method
+
+- **A 1,000-line invoice.** `DocxTemplate(bytes)` with its tags read (open
+  the template and list its 28 tags), then `fill` with
+  `fillDocxInvoiceLines(1000)` (`tool/src/fill_data.dart`: open a copy of the
+  template, fill, save), then `DocxDocument.open` of the result with every
+  cell of the line table read. The test asserts the table has 1,004 rows (the
+  header row, 1,000 lines, three totals rows) and that the fill warns nothing.
+  Each phase runs once.
+- **10,000 documents from one template.** One `DocxTemplate`, then 10,000
+  fills, each a record with its own invoice number, customer (`Müşteri <i>`,
+  fictional) and the five lines of `fillDocxInvoiceLines(5)`; each fill is
+  timed alone (mean, p50 and p95 by the nearest rank) and in all, with the
+  bytes written. Then two loops of 10,000 time what a fill spends opening its
+  copy: `DocxDocument.open` of the template alone, and the open with the body,
+  the header and the footer loaded, as a fill reads them. Every fill and open
+  awaits `EventLoopBreather.breathe()`, as Chrome runs every suite on one
+  thread.
+- Memory is read as in "DOCX table figures": RSS and peak RSS on the VM, the
+  peak JS heap in Chrome.
+
+### Figures
+
+- Date: 2026-12-09.
+- Machine: Mac15,7, Apple M3 Pro, 36 GiB RAM.
+- OS: macOS 27.2.1.
+- Dart SDK 3.14.0 (stable); the VM runs the JIT, Chrome runs dart2js output.
+- Chrome 158.0.8127.108.
+- `dart test benchmark/docx_template_benchmark_test.dart` (5 min 34 s) and
+  `dart test -p chrome benchmark/docx_template_benchmark_test.dart` (1 min
+  31 s): two tests each, both passed.
+
+| A 1,000-line invoice | VM | Chrome |
+|---|---|---|
+| Open the template and list its tags | 113.2 ms | 19.3 ms |
+| Fill (open a copy, fill, save) | 495.9 ms | 192.0 ms |
+| Reopen and read every cell of the line table | 101.8 ms | 70.1 ms |
+| Filled file | 15,445 bytes | 16,256 bytes |
+
+| 10,000 documents of 5 lines | VM | Chrome |
+|---|---|---|
+| In all | 148.3 s | 63.6 s |
+| Mean per document | 14.72 ms | 6.31 ms |
+| p50 | 11.89 ms | 6.20 ms |
+| p95 | 28.47 ms | 7.40 ms |
+| Bytes written | 87,157,138 | 86,735,205 |
+| `DocxDocument.open` of the template, mean | 8.20 ms (55.7% of a fill) | 0.80 ms (12.7%) |
+| Open and load the body and stories, mean | 10.30 ms (69.9%) | 1.92 ms (30.5%) |
+
+Every line:
+
+```text
+vm | input | template 9173 bytes | 1000 lines
+vm | phase | open the template and list its tags | 113.20 ms | before RSS 220692480 | peak RSS 221085696 | after RSS 225705984 | peak RSS 225705984
+vm | tags | 28
+vm | phase | fill (open a copy, fill, save) | 495.86 ms | before RSS 225705984 | peak RSS 225705984 | after RSS 272875520 | peak RSS 286212096
+vm | output | filled file 15445 bytes
+vm | phase | reopen and read every cell of the line table | 101.77 ms | before RSS 272924672 | peak RSS 286212096 | after RSS 279724032 | peak RSS 286212096
+vm | read back | 1004 rows | 33197 characters
+vm | input | template 9173 bytes | 10000 documents of 5 lines
+vm | fills | 10000 | in all 148283.10 ms (fills alone 147208.00 ms) | mean 14.72 ms | p50 11.89 ms | p95 28.47 ms | written 87157138 bytes
+vm | memory | before RSS 267190272 | peak RSS 286212096 | after RSS 319586304 | peak RSS 319586304
+vm | open the copy | open alone mean 8.20 ms, 55.7% of a fill | open and load the body and stories mean 10.30 ms, 69.9% of a fill
+chrome | input | template 9195 bytes | 1000 lines
+chrome | phase | open the template and list its tags | 19.30 ms | before peak JS heap 61555013 | peak JS heap 61556529 | after peak JS heap 39401930 | peak JS heap 39228722
+chrome | tags | 28
+chrome | phase | fill (open a copy, fill, save) | 192.00 ms | before peak JS heap 39233062 | peak JS heap 39233098 | after peak JS heap 53693443 | peak JS heap 53693479
+chrome | output | filled file 16256 bytes
+chrome | phase | reopen and read every cell of the line table | 70.10 ms | before peak JS heap 53711999 | peak JS heap 53712607 | after peak JS heap 42723097 | peak JS heap 42723133
+chrome | read back | 1004 rows | 33197 characters
+chrome | input | template 9195 bytes | 10000 documents of 5 lines
+chrome | fills | 10000 | in all 63620.90 ms (fills alone 63113.41 ms) | mean 6.31 ms | p50 6.20 ms | p95 7.40 ms | written 86735205 bytes
+chrome | memory | before peak JS heap 37518926 | peak JS heap 37518962 | after peak JS heap 78519506 | peak JS heap 78519542
+chrome | open the copy | open alone mean 0.80 ms, 12.7% of a fill | open and load the body and stories mean 1.92 ms, 30.5% of a fill
+```
+
+### Reading the figures
+
+- **A fill of a five-line invoice takes 6 ms in Chrome and 15 ms on the VM**,
+  so 10,000 documents take about a minute in Chrome and two and a half on the
+  VM; a 1,000-line invoice fills in 0.2 s and 0.5 s.
+- **On the VM, opening the copy is more than half of a fill.** The open alone
+  is 8.2 ms of a 14.7 ms fill (56 percent), and with the body and stories
+  loaded 70 percent; in Chrome it is 0.8 ms (13 percent) and 31 percent. The
+  design reopens the template for every fill unless the benchmark shows the
+  cost (spec §9 and §14): on the VM it does. This run does not say why the
+  VM's open of a 9 KB package takes ten times Chrome's; the VM inflates
+  through the platform's zlib, Chrome through `package:archive`'s Dart
+  inflater, so a fixed cost per entry there is a guess to check. T3 does not
+  change it; P4 reports it as a follow-up (keep a parsed copy and clone it,
+  or find the VM's cost first).
+- **The VM's p95 is more than twice its p50** (28 ms against 12 ms), where
+  Chrome's is 20 percent above; garbage collection pauses on the VM are the
+  likely cause, unmeasured here.
+- **Memory stays flat over 10,000 fills**: RSS grows 52 MB on the VM, the JS
+  heap 41 MB in Chrome, with nothing kept between fills but the template.
 - Every figure here is one run on one machine, so the figures show the order
   of magnitude and not a precise ratio, and the VM and Chrome memory figures
   measure different things and must not be compared.

@@ -222,10 +222,24 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   `fillDocxData()` and `fillDocxEmptyData()`; `t2_nested_template`, groups
   repeating blocks that hold a tracked insertion, a comment, a picture, a
   content control and a table whose row repeats with an inline condition;
-  `t2_nested`, it filled). A fixture with a
+  `t2_nested`, it filled) and the T3 proof set's (`t3_invoice_template`, a
+  Turkish invoice with a header logo placeholder (`descr="{{logo}}"`), a
+  commented number, a customer map section, a line table repeating
+  `kalemler` with three totals rows, paid and unpaid conditions, notes, bank
+  details, a signature placeholder (`descr="{{imza}}"`) and a page number
+  footer; `t3_contract_template`, a service contract with two party map
+  sections, clauses repeating a `Heading2` heading and a paragraph, an
+  optional confidentiality block with a tracked insertion and a bookmark, a
+  payment table, a `MERGEFIELD` date and a signature table whose
+  placeholders are named by `name`; `t3_removed_comment_template`, a
+  section holding a whole comment; and `t3_invoice`, `t3_contract` and
+  `t3_removed_comment`, them filled with `fillDocxInvoiceData()`,
+  `fillDocxContractData()` and `{'ek': false}`; the placeholders are left
+  as they are until T3's picture fill). A fixture with a
   `DocxFixture.headerFooterText` (`d4_headers`, `d4_fields`, `d5_pictures`,
   `d5_links`, `d6_list`, `d6_list_landscape`, the four `t1_*`, `t2_template`,
-  `t2_values`, `t2_empty`) also gets
+  `t2_values`, `t2_empty`, the four `t3_invoice*` and `t3_contract*`) also
+  gets
   `<name>.stories.txt`,
   what its headers and footers show. No fixture ends in a table, because
   LibreOffice's text export of one never ends (see below), or in a section

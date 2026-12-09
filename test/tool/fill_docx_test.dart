@@ -281,6 +281,40 @@ void main() {
     expect(docxFullText(nested), t2NestedText.join('\n'));
   });
 
+  test('accepts missing names past the ten details a warning keeps', () {
+    // fillDocxData() names none of the contract's parties, clauses or
+    // payments: 13 missing tags of the main part, past the ten distinct
+    // details the warning collector keeps per part and code; the rest
+    // aggregate into one warning whose detail is null.
+    put('t3_contract_template.docx', fixture('t3_contract_template'));
+    final StringBuffer out = StringBuffer();
+    final StringBuffer err = StringBuffer();
+    expect(
+      run(out: out, err: err),
+      0,
+      reason: '$out$err',
+    );
+    expect(out.toString(), contains('All 1 documents filled.'));
+  });
+
+  test('a filled tag left is still reported past the ten details', () {
+    put('t3_contract_template.docx', fixture('t3_contract_template'));
+    final StringBuffer out = StringBuffer();
+    expect(
+      run(
+        out: out,
+        corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+          saved,
+          'word/document.xml',
+          (String xml) =>
+              xml.replaceFirst('HİZMET SÖZLEŞMESİ', '{{firma.unvan}}'),
+        ),
+      ),
+      1,
+    );
+    expect(out.toString(), contains('{{firma.unvan}} in /word/document.xml'));
+  });
+
   test('reports a section tag the data names that is left', () {
     put('t2_template.docx', fixture('t2_template'));
     final StringBuffer out = StringBuffer();

@@ -11,11 +11,14 @@ import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/docx/docx_document.dart' show changeLogOf;
 import 'package:test/test.dart';
 
+import '../../../tool/src/fill_data.dart';
+import '../../../tool/src/images.dart';
 import '../../../tool/src/part_compare.dart';
 import '../../../tool/src/text_compare.dart' show docxFullText, docxStoriesText;
 import '../../fixtures/docx_fixtures.dart';
 import '../../support/read_xlsx.dart';
 import '../support/styles_documents.dart' show readDocxText;
+import '../support/t3_documents.dart';
 import '../support/template_documents.dart';
 
 String _text(Uint8List bytes) => readDocxText(bytes).values.join('\n');
@@ -400,5 +403,140 @@ void main() {
         throwsArgumentError,
       );
     }
+  });
+
+  group('T3 proof', () {
+    const DocxTemplateOptions trTR = DocxTemplateOptions(
+      locale: FormatLocale.trTR,
+    );
+
+    List<(DocxWarningCode, String?)> warningsOf(DocxResult result) =>
+        <(DocxWarningCode, String?)>[
+          for (final DocxWarning w in result.warnings) (w.code, w.detail),
+        ];
+
+    test('the striped logo is a 240 by 80 PNG, the same every time', () {
+      final Uint8List png = stripedPng();
+      expect(png.sublist(0, 8), <int>[137, 80, 78, 71, 13, 10, 26, 10]);
+      final ByteData data = ByteData.sublistView(png);
+      expect(data.getUint32(16), 240);
+      expect(data.getUint32(20), 80);
+      expect(stripedPng(), png);
+    });
+
+    test('t3_invoice: fixed data fills the whole invoice', () {
+      final DocxResult result = DocxTemplate(
+        t3InvoiceTemplate(),
+      ).fill(fillDocxInvoiceData(), options: trTR);
+      final DocxDocument doc = DocxDocument.open(result.bytes);
+      expect(docxFullText(doc), t3InvoiceText.join('\n'));
+      expect(docxStoriesText(doc), t3InvoiceStories.join('\n'));
+      expect(warningsOf(result), t3InvoiceWarnings);
+      // The line table keeps its header row, one row per line, then the
+      // three totals rows.
+      final DocxTable table = doc.body.blocks.whereType<DocxTable>().single;
+      expect(table.rows.first.properties.repeatAsHeader, isTrue);
+      expect(table.rows, hasLength(1 + 12 + 3));
+      // The comment on the invoice number stays with its range and
+      // reference; the placeholders are left as they are until T3's fill.
+      final Map<String, Uint8List> parts = readXlsxBytes(result.bytes);
+      final String main = utf8.decode(parts['word/document.xml']!);
+      expect(RegExp('<w:commentRangeStart').allMatches(main), hasLength(1));
+      expect(RegExp('<w:commentReference').allMatches(main), hasLength(1));
+      expect(main, contains('descr="{{imza}}"'));
+      expect(
+        utf8.decode(parts['word/header1.xml']!),
+        contains('descr="{{logo}}"'),
+      );
+    });
+
+    test('t3_contract: fixed data fills the whole contract', () {
+      final DocxResult result = DocxTemplate(
+        t3ContractTemplate(),
+      ).fill(fillDocxContractData(), options: trTR);
+      final DocxDocument doc = DocxDocument.open(result.bytes);
+      expect(docxFullText(doc), t3ContractText.join('\n'));
+      expect(docxStoriesText(doc), t3ContractStories.join('\n'));
+      expect(warningsOf(result), t3ContractWarnings);
+      // Each clause's heading keeps the Heading2 style.
+      final List<DocxParagraph> headings = <DocxParagraph>[
+        for (final DocxBlock b in doc.body.blocks)
+          if (b is DocxParagraph && b.style == 'Heading2') b,
+      ];
+      expect(headings, hasLength(5 + 1));
+      final String main = utf8.decode(
+        readXlsxBytes(result.bytes)['word/document.xml']!,
+      );
+      expect(main, contains('w:name="gizlilik"'));
+      expect(RegExp('<w:ins ').allMatches(main), hasLength(1));
+      expect(main, contains('name="{{imza.veren}}"'));
+      expect(main, contains('name="{{imza.alan}}"'));
+      expect(main, isNot(contains('MERGEFIELD')));
+    });
+
+    test('t3_removed_comment: a removed section takes its comment\'s range '
+        'and reference', () {
+      final DocxResult result = DocxTemplate(
+        t3RemovedCommentTemplate(),
+      ).fill(<String, Object?>{'ek': false}, options: trTR);
+      expect(result.warnings, isEmpty);
+      final Map<String, Uint8List> parts = readXlsxBytes(result.bytes);
+      final String main = utf8.decode(parts['word/document.xml']!);
+      expect(main, isNot(contains('w:commentRangeStart')));
+      expect(main, isNot(contains('w:commentRangeEnd')));
+      expect(main, isNot(contains('w:commentReference')));
+      expect(
+        utf8.decode(parts['word/comments.xml']!),
+        contains('<w:comment w:id="0"'),
+      );
+      expect(
+        docxFullText(DocxDocument.open(result.bytes)),
+        t3RemovedCommentText.join('\n'),
+      );
+    });
+
+    test('the T3 templates give themselves back with data naming nothing', () {
+      for (final (String name, Uint8List bytes) in <(String, Uint8List)>[
+        ('t3_invoice', t3InvoiceTemplate()),
+        ('t3_contract', t3ContractTemplate()),
+        ('t3_removed_comment', t3RemovedCommentTemplate()),
+      ]) {
+        final DocxResult result = DocxTemplate(
+          bytes,
+        ).fill(<String, Object?>{}, options: trTR);
+        expect(comparePackages(bytes, result.bytes), isEmpty, reason: name);
+      }
+    });
+
+    test('the T3 templates list their tags with no problem', () {
+      for (final Uint8List bytes in <Uint8List>[
+        t3InvoiceTemplate(),
+        t3ContractTemplate(),
+        t3RemovedCommentTemplate(),
+      ]) {
+        expect(
+          DocxTemplate(
+            bytes,
+          ).tags.where((DocxTemplateTag t) => t.problem != null),
+          isEmpty,
+        );
+      }
+    });
+
+    test('fillDocxInvoiceLines totals its lines in whole hundredths', () {
+      final Map<String, Object?> data = fillDocxInvoiceLines(1000);
+      expect(data['kalemler'], hasLength(1000));
+      int cents(Object? v) =>
+          int.parse((v! as FormatDecimal).digits.replaceAll('.', ''));
+      int sum = 0;
+      for (final Object? line in data['kalemler']! as List<Object?>) {
+        sum += cents((line! as Map<String, Object?>)['tutar']);
+      }
+      expect(cents(data['ara_toplam']), sum);
+      expect(
+        cents(data['genel_toplam']),
+        cents(data['ara_toplam']) + cents(data['kdv']),
+      );
+    });
   });
 }

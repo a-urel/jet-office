@@ -1,9 +1,12 @@
 /// The fixed Turkish data `tool/fill_docx.dart` fills every document with, and
 /// the T1 and T2 fixtures (`t1_values`, `t1_merge_fields`, `t2_values`,
-/// `t2_empty`, `t2_nested`) are filled with.
+/// `t2_empty`, `t2_nested`) are filled with; and the data of T3's proof set,
+/// the invoice ([fillDocxInvoiceData], [fillDocxInvoiceLines]) and the
+/// contract ([fillDocxContractData]) of `t3_invoice` and `t3_contract`.
 ///
-/// Not ported from Quds; written for jet_office (decision 0024, T1 and T2). It uses
-/// no `dart:io`, so the fixtures that import it run in a browser too.
+/// Not ported from Quds; written for jet_office (decision 0024, T1 to T3). It
+/// uses no `dart:io`, so the fixtures that import it run in a browser too.
+/// Every name in it is fictional.
 library;
 
 import 'package:jet_core/jet_core.dart';
@@ -112,3 +115,151 @@ bool dataHasPath(Map<String, Object?> data, String name) {
   }
   return true;
 }
+
+/// The invoice of `t3_invoice`: [fillDocxInvoiceLines] with 12 lines.
+Map<String, Object?> fillDocxInvoiceData() => fillDocxInvoiceLines(12);
+
+/// The descriptions of the invoice lines, taken in turn.
+const List<String> _invoiceItems = <String>[
+  'Danışmanlık',
+  'Yazılım lisansı',
+  'Kurulum',
+  'Eğitim',
+  'Bakım sözleşmesi',
+  'Sunucu kiralama',
+  'Veri taşıma',
+  'Raporlama modülü',
+  'Destek paketi',
+  'Ağ yapılandırması',
+  'Yedekleme hizmeti',
+  'Güvenlik denetimi',
+];
+
+/// [hundredths] as a decimal of two places, `1234.50` for 123450.
+FormatDecimal _cents(int hundredths) => FormatDecimal(
+  '${hundredths ~/ 100}.${(hundredths % 100).toString().padLeft(2, '0')}',
+);
+
+/// [fillDocxData] as the invoice of `t3_invoice` with [count] lines.
+///
+/// Line `i` (from 1) is `aciklama`, the descriptions of a fixed list of 12
+/// taken in turn; `miktar`, an odd number of halves, 0.5 to 4.5 in turn;
+/// `birim_fiyat`, 250.00 plus 12.50 for each step of a cycle of 12; and
+/// `tutar`, their product, exact in hundredths. `ara_toplam` is the lines'
+/// sum, `kdv` 20 percent of it rounded half up to a hundredth, and
+/// `genel_toplam` their sum: all computed in whole hundredths and written
+/// as `FormatDecimal` strings, never through a `double`.
+///
+/// Beside them: `fatura.no` `FTR-2026-000123`; `vade`, the due date
+/// `DateTime(2026, 12, 14)`; the map `musteri` of `ad` (Ayşe Yılmaz, as in
+/// [fillDocxData]), `adres` and `vergi_no`; `firma.iban`, a fictional IBAN,
+/// beside the firm's name and address; `odendi` `false`; and the two
+/// `notlar` of [fillDocxData]. No picture keys: T3's picture fill adds them.
+///
+/// A new map every call.
+Map<String, Object?> fillDocxInvoiceLines(int count) {
+  int subtotal = 0;
+  final List<Object?> lines = <Object?>[];
+  for (int i = 1; i <= count; i++) {
+    final int halves = 2 * ((i - 1) % 5) + 1;
+    final int price = 25000 + 1250 * ((i - 1) % 12);
+    final int amount = halves * price ~/ 2;
+    subtotal += amount;
+    lines.add(<String, Object?>{
+      'aciklama': _invoiceItems[(i - 1) % _invoiceItems.length],
+      'miktar': FormatDecimal('${halves ~/ 2}.5'),
+      'birim_fiyat': _cents(price),
+      'tutar': _cents(amount),
+    });
+  }
+  final int vat = (subtotal * 20 + 50) ~/ 100;
+  return fillDocxData()
+    ..['firma'] = <String, Object?>{
+      'unvan': 'Acme A.Ş.',
+      'adres': 'Atatürk Bulvarı No: 1, Çankaya / Ankara',
+      'iban': 'TR00 0001 2345 6789 0123 4567 89',
+    }
+    ..['fatura'] = <String, Object?>{'no': 'FTR-2026-000123'}
+    ..['vade'] = DateTime(2026, 12, 14)
+    ..['musteri'] = <String, Object?>{
+      'ad': 'Ayşe Yılmaz',
+      'adres': 'Cumhuriyet Caddesi No: 5, Konak / İzmir',
+      'vergi_no': '1234567890',
+    }
+    ..['kalemler'] = lines
+    ..['odendi'] = false
+    ..['ara_toplam'] = _cents(subtotal)
+    ..['kdv'] = _cents(vat)
+    ..['genel_toplam'] = _cents(subtotal + vat);
+}
+
+/// The service contract of `t3_contract`: the two parties under `taraf`
+/// (`hizmet_veren`, Acme A.Ş., and `hizmet_alan`, Örnek Ticaret Ltd. Şti.,
+/// each of `unvan`, `adres` and `temsilci`); five `maddeler` of `no`,
+/// `baslik` and `metin`; `gizlilik` `true`; three `odemeler` of `tarih` and
+/// `tutar`; the merge field key `Sözleşme_Tarihi` and `tarih`, both
+/// `DateTime(2026, 12, 1)`. No picture keys: T3's picture fill adds them.
+///
+/// A new map every call.
+Map<String, Object?> fillDocxContractData() => <String, Object?>{
+  'taraf': <String, Object?>{
+    'hizmet_veren': <String, Object?>{
+      'unvan': 'Acme A.Ş.',
+      'adres': 'Atatürk Bulvarı No: 1, Çankaya / Ankara',
+      'temsilci': 'Ayşe Yılmaz',
+    },
+    'hizmet_alan': <String, Object?>{
+      'unvan': 'Örnek Ticaret Ltd. Şti.',
+      'adres': 'Cumhuriyet Caddesi No: 5, Konak / İzmir',
+      'temsilci': 'Ali Veli',
+    },
+  },
+  'maddeler': <Object?>[
+    <String, Object?>{
+      'no': 1,
+      'baslik': 'Konu',
+      'metin':
+          'Bu sözleşmenin konusu, hizmet verenin hizmet alana yazılım '
+          'bakım hizmeti vermesidir.',
+    },
+    <String, Object?>{
+      'no': 2,
+      'baslik': 'Süre',
+      'metin': 'Sözleşme imza tarihinde başlar ve bir yıl sürer.',
+    },
+    <String, Object?>{
+      'no': 3,
+      'baslik': 'Ücret',
+      'metin': 'Ücret, aşağıdaki ödeme planına göre ödenir.',
+    },
+    <String, Object?>{
+      'no': 4,
+      'baslik': 'Fesih',
+      'metin':
+          'Taraflardan her biri, otuz gün önceden yazılı bildirimle '
+          'sözleşmeyi feshedebilir.',
+    },
+    <String, Object?>{
+      'no': 5,
+      'baslik': 'Uyuşmazlık',
+      'metin': 'Uyuşmazlıklarda Ankara mahkemeleri yetkilidir.',
+    },
+  ],
+  'gizlilik': true,
+  'odemeler': <Object?>[
+    <String, Object?>{
+      'tarih': DateTime(2027, 1, 15),
+      'tutar': FormatDecimal('15000.00'),
+    },
+    <String, Object?>{
+      'tarih': DateTime(2027, 4, 15),
+      'tutar': FormatDecimal('15000.00'),
+    },
+    <String, Object?>{
+      'tarih': DateTime(2027, 7, 15),
+      'tutar': FormatDecimal('20000.50'),
+    },
+  ],
+  'Sözleşme_Tarihi': DateTime(2026, 12, 1),
+  'tarih': DateTime(2026, 12, 1),
+};

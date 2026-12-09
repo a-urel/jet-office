@@ -22,7 +22,9 @@
 /// * every fillable value tag and merge field outside every section whose
 ///   name the data lacks is still there, its text in its part (a merge field
 ///   listed again), and the fill warned `templateValueMissing` with the
-///   tag's text;
+///   tag's text, or, in a part with more missing names than the warning
+///   collector keeps details for (ten per part and code), with no detail:
+///   the collector folds the rest into that warning;
 /// * a section tag outside every section follows the same rule by its name:
 ///   named, it is gone from its part; missing, it stays and its opening tag
 ///   was warned;
@@ -30,7 +32,9 @@
 ///   merge field the fill can fill) is checked by the fill's warnings, as its
 ///   scope is the section's item: warned `templateValueMissing`, it stays in
 ///   its part; warned anything else, it is not checked; otherwise it is gone,
-///   unless a tag the fill cannot fill there has the same text;
+///   unless a tag the fill cannot fill there has the same text, or its part's
+///   missing names were folded into a warning without detail (it may be one
+///   of them);
 /// * no `MERGEFIELD` is left whose name the data has;
 /// * `comparePackages` (`tool/src/part_compare.dart`) finds differences only
 ///   in the main part and in the header and footer parts that held a tag
@@ -217,6 +221,13 @@ List<String> _tagProblems(
   Map<String, Object?> data,
 ) {
   final List<String> problems = <String>[];
+  // The parts whose missing names passed the ten distinct details a warning
+  // keeps: the rest are in one warning whose detail is null.
+  final Set<String> folded = <String>{
+    for (final DocxWarning w in result.warnings)
+      if (w.code == DocxWarningCode.templateValueMissing && w.detail == null)
+        w.part,
+  };
   bool inText(DocxTemplateTag tag) => (texts[tag.part] ?? const <String>[]).any(
     (String text) => text.contains(tag.text),
   );
@@ -240,11 +251,13 @@ List<String> _tagProblems(
         problems.add('${tag.text} in ${tag.part} was not filled');
       }
     } else {
-      final bool warned = result.warnings.any(
-        (DocxWarning w) =>
-            w.code == DocxWarningCode.templateValueMissing &&
-            w.detail == tag.text,
-      );
+      final bool warned =
+          folded.contains(tag.part) ||
+          result.warnings.any(
+            (DocxWarning w) =>
+                w.code == DocxWarningCode.templateValueMissing &&
+                w.detail == tag.text,
+          );
       if (!warned) problems.add('${tag.text} is missing but was not warned');
       final bool present = tag.kind == DocxTemplateTagKind.mergeField
           ? left.any(
@@ -279,7 +292,8 @@ List<String> _tagProblems(
         }
       } else {
         if (tag.kind != DocxTemplateTagKind.sectionEnd &&
-            !missing.contains(tag.text)) {
+            !missing.contains(tag.text) &&
+            !folded.contains(tag.part)) {
           problems.add('${tag.text} is missing but was not warned');
         }
         if (!present) {
@@ -290,7 +304,11 @@ List<String> _tagProblems(
       if (!present) {
         problems.add('${tag.text} was warned missing but is gone');
       }
-    } else if (!warned.contains(tag.text) && present) {
+    } else if (!warned.contains(tag.text) &&
+        present &&
+        // In a part whose missing names were folded into a warning without
+        // detail, a tag left may be one of them: not checked.
+        !folded.contains(tag.part)) {
       problems.add('${tag.text} in a section in ${tag.part} was not filled');
     }
   }
