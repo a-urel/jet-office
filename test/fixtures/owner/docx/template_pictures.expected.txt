@@ -1,0 +1,4 @@
+Firma: {{firma.unvan}}
+İmza: 
+İmza metni: {{imza_metin}}
+Saygılarımızla.

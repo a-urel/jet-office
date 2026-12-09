@@ -640,7 +640,9 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   how). They are `blank.docx`, `features.docx`, `long.docx` and, for D2's
   built-in styles and lists, `builtins.docx` (the README says how it was
   made), and, for the T1 and T2 template checks, `template_invoice.docx` and
-  `template_letter.docx`. `tool/draft_expected_docx.dart` drafts each text from the model's
+  `template_letter.docx`, and, for T3's pictures, `template_pictures.docx` (a
+  floating header logo, an inline logo and signature placeholder, and the
+  `{{imza_metin}}` text tag). `tool/draft_expected_docx.dart` drafts each text from the model's
   reading;
   the owner confirms every line against Word and sets `confirmedBy`. Never
   edit a committed Word file, its expected text or its manifest entry
