@@ -62,12 +62,10 @@ pie, donut, scatter, combination and secondary axis in the DrawingML layer;
 (`tool/write_c2_check.dart`, `test/fixtures/owner/charts/TALIMATLAR_C2.md`) is
 recorded in `docs/excel-checks.md`, "C2" (2026-11-14), with E3.
 Milestone T1 (DOCX template fill, values: `DocxTemplate`, `{{}}` tags and
-`MERGEFIELD`, decision 0024; `docs/docx-model.md`, "What T1 does") is built:
+`MERGEFIELD`, decision 0024; `docs/docx-model.md`, "What T1 does") is done:
 the owner's Word check (`tool/write_t1_check.dart`, `docs/word-checks.md`,
-"T1") is open: the owner's `template_invoice.docx` (2026-11-18) and
-`template_letter.docx` (2026-12-08) filled are recorded, and the check waits
-for the rows of the T1 fixtures and of the save in Word of `t1_values` and
-`t1_merge_fields`, which are `not checked`. Milestone T2 (sections: repeated rows and blocks,
+"T1") of its fixtures and of the owner's `template_invoice.docx` and
+`template_letter.docx` filled is recorded completely (2026-12-09). Milestone T2 (sections: repeated rows and blocks,
 conditions, scopes, nesting, decision 0025; `docs/docx-model.md`, "What T2
 does") is built: the owner's Word check of its fixtures
 (`tool/write_t2_check.dart`) and of the owner's `template_invoice.docx` filled

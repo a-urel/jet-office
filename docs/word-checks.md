@@ -896,13 +896,13 @@ checked`; `Notes` says what was seen.
 
 | Date | Word | File | Result | Notes |
 |---|---|---|---|---|
-|  |  | `build/t1/t1_values.docx` | not checked |  |
-|  |  | `build/t1/t1_merge_fields.docx` | not checked |  |
-|  |  | `build/t1/t1_template.docx` | not checked |  |
-|  |  | `build/t1/t1_merge_fields_template.docx` | not checked |  |
+| 2026-12-09 | Word for Mac 16.114.4 | `build/t1/t1_values.docx` | ok | Header `Teklif: Acme A.Ş.`, footer `Tarih: 14.11.2026`; `Acme A.Ş.` bold; red `Ayşe Yılmaz`; `14.11.2026`, `1.234,56 ₺`, `2,5`; the table's three rows filled; only `{{yok}}` left, visible. |
+| 2026-12-09 | Word for Mac 16.114.4 | `build/t1/t1_merge_fields.docx` | ok | No field left (Option-F9 shows no code; Cmd-A, F9 changes nothing); `Sayın Ayşe,`; `AYŞE YILMAZ`; `14.11.2026`; `Tutar: 1.234,56`; the `w:fldSimple` and the field in a sentence filled. |
+| 2026-12-09 | Word for Mac 16.114.4 | `build/t1/t1_template.docx` | ok | Tags as written, in the body, header and footer; no repair prompt. |
+| 2026-12-09 | Word for Mac 16.114.4 | `build/t1/t1_merge_fields_template.docx` | ok | Fields as written (Option-F9 shows their codes); no repair prompt. |
 | 2026-11-18 | Word for Mac 16.114.4 | `build/t1/owner/template_invoice.docx` | ok | Values in place (Ayşe Yılmaz, 14.11.2026, 1.234,56 ₺); the comment on {{musteri.ad}} still anchored; the tracked change next to the page number in the Review list; page numbers update. |
 | 2026-12-08 | Word for Mac 16.114.4 | `build/t1/owner/template_letter.docx` | ok | No field left; header `Acme A.Ş. – Atatürk Bulvarı No: 1, Çankaya / Ankara`; `Sayın Ayşe,` from `\b` and `\f`; `AYŞE YILMAZ`; field and tag dates `14.11.2026`; `1.234,56 ₺`; the field and the tag in one paragraph both filled; footer `Sayfa 1`; no repair prompt. |
-|  |  | Save in Word | not checked | `t1_values` and `t1_merge_fields` not checked; `template_invoice` and `template_letter` in the rows below. |
+| 2026-12-09 | Word for Mac 16.114.4 | Save in Word: `build/t1/t1_values.docx`, `build/t1/t1_merge_fields.docx` | ok | Edited, saved, closed and reopened; no repair prompt, values as before. |
 | 2026-11-18 | Word for Mac 16.114.4 | Save in Word: `build/t1/owner/template_invoice.docx` | ok | Edited, saved, reopened, no repair prompt. |
 | 2026-12-08 | Word for Mac 16.114.4 | Save in Word: `build/t1/owner/template_letter.docx` | ok | Saved in Word, no prompt. |
 
