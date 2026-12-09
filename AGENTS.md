@@ -41,7 +41,10 @@ throw, how tags and merge fields look names up, what a fill consumes, what
 review found loose) and `0026` (T3: DOCX template pictures, a placeholder
 found by its alt text or name and filled in its box, anchored placeholders
 swapped too, and the template fill's public names fixed; supersedes parts of
-`0024` and `0025`) before any design change.
+`0024` and `0025`) and `0027` (proposed, not accepted: where the built T3
+departs from `0026`, the template warning codes fixed too, and the owner's
+T3 Word check rulings on a kept crop and a comment left without range or
+reference; would supersede parts of `0026`) before any design change.
 
 Phase 3, the workbook model, is complete at W6 (proof and release readiness):
 its names are fixed, so a rename of a public name of `XlsxWorkbook` is breaking

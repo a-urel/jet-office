@@ -1,0 +1,13 @@
+document: docs/decisions/0027-docx-template-pictures-as-built.md
+document-blob: f6fb9916ec10dc77d28445ae30983e3822b182cd
+commit: fb72f14c24e88f9c276c85d09e72a02ce18febc0
+date: 2026-12-09
+archive: docs/reviews/2026-12-09-decisions-0027-docx-template-pictures-as-built
+models: codex=gpt-6.1-sol copilot=gpt-6.1-sol claude=fable
+timeout-per-call: 600s
+codex    ok                     2 findings  VERDICT: revise — Reporting and repeat-fill guarantees exceed the implemented behavior.
+copilot  failed:model           0 findings  -
+claude   ok                     9 findings  VERDICT: revise — Point 3's rule overstates what is reported; supersedes list omits 0026 point 1; several cited tests do not cover claims.
+findings: 11 total
+hint: copilot: model gpt-6.1-sol is not available; set AI_REVIEW_COPILOT_MODEL to one the account offers
+error: copilot: class=model code=-
