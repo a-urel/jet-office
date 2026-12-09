@@ -11,6 +11,7 @@ import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/docx/docx_document.dart' show changeLogOf;
 import 'package:test/test.dart';
 
+import '../../../tool/src/anchored_images.dart';
 import '../../../tool/src/docx_ids.dart';
 import '../../../tool/src/fill_data.dart';
 import '../../../tool/src/images.dart';
@@ -625,16 +626,8 @@ void main() {
       String anchorOf(Map<String, Uint8List> parts, String part) => RegExp(
         r'<wp:anchor\b[\s\S]*?</wp:anchor>',
       ).firstMatch(utf8.decode(parts['word/$part']!))!.group(0)!;
-      Uint8List shown(String part) {
-        final String embed = RegExp(
-          r'r:embed="([^"]+)"',
-        ).firstMatch(anchorOf(after, part))!.group(1)!;
-        final String rels = utf8.decode(after['word/_rels/$part.rels']!);
-        final String target = RegExp(
-          '<Relationship [^>]*Id="$embed"[^>]*Target="([^"]+)"',
-        ).firstMatch(rels)!.group(1)!;
-        return after['word/$target']!;
-      }
+      Uint8List shown(String part) =>
+          anchoredImages(after, 'word/$part').single;
 
       for (final (String part, Object? value, String extent)
           in <(String, Object?, String)>[

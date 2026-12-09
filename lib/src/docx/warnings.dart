@@ -61,8 +61,9 @@ enum DocxWarningCode {
 
   /// A template tag or merge field names a value the data lacks (a value,
   /// section or picture tag); it stays as written, or is removed when the
-  /// fill removes missing values, and [DocxWarning.detail] is the tag as
-  /// written, such as `{{musteri.unvan}}`.
+  /// fill removes missing values (a picture placeholder always stays), and
+  /// [DocxWarning.detail] is the tag as written, such as
+  /// `{{musteri.unvan}}`.
   templateValueMissing,
 
   /// A `{{` in a template is not a tag, or a tag runs across non-text
@@ -107,35 +108,35 @@ enum DocxWarningCode {
   /// written.
   templateFieldNotTyped,
 
-  /// A tag lies inside a tracked change and was left as written;
-  /// [DocxWarning.detail] is the tag as written.
-  templatePlaceholderInRevision,
+  /// A tag, or a picture placeholder's tag, lies inside a tracked change and
+  /// was left as written; [DocxWarning.detail] is the tag as written.
+  templateTagInRevision,
 
-  /// A tag lies inside a content control and was left as written;
-  /// [DocxWarning.detail] is the tag as written.
-  templatePlaceholderInContentControl,
+  /// A tag, or a picture placeholder's tag, lies inside a content control
+  /// and was left as written; [DocxWarning.detail] is the tag as written.
+  templateTagInContentControl,
 
   /// A tag lies where the model keeps content opaque (footnotes, endnotes,
   /// comments, text boxes, `mc:AlternateContent`, the alt text of a drawing
   /// that is not one picture, such as a chart or an anchor of two graphics)
   /// and was left as written; [DocxWarning.detail] is the tag as written.
-  templatePlaceholderNotTyped,
+  templateTagNotTyped,
 
   /// A comment, note reference or bookmark was kept in the first copy of a
   /// repeated section only; [DocxWarning.detail] is the section tag as
-  /// written. Raised from T2.
+  /// written.
   templateRepeatDroppedAnnotation,
 
   /// Half of an annotation was removed with a section; [DocxWarning.detail]
-  /// is the section tag as written. Raised from T2.
+  /// is the section tag as written.
   templateRemovalDroppedAnnotation,
 
   /// A limit of the fill (the copies it may make, how deep sections may
   /// nest, the tags it may fill) was reached at a tag or a section: a value
-  /// tag past the tags it may fill was left as written; a section was left
-  /// as written and its content shown once in the scope around it.
-  /// [DocxWarning.detail] is the tag or section tag as written. Raised from
-  /// T2.
+  /// tag, merge field or picture placeholder past the tags it may fill was
+  /// left as written; a section was left as written and its content shown
+  /// once in the scope around it. [DocxWarning.detail] is the tag or
+  /// section tag as written.
   templateLimitExceeded,
 }
 
@@ -165,7 +166,9 @@ final class DocxWarning {
   /// name of the property's element; [DocxWarningCode.bookmarkNameRepaired]
   /// carries the name as given. Every `template` code carries the tag or
   /// field instruction as written in the document, such as
-  /// `{{musteri.unvan}}`.
+  /// `{{musteri.unvan}}`. A part and code keep at most ten distinct details;
+  /// the occurrences past them are counted in a warning whose detail is
+  /// null.
   String? get detail => _entry.detail;
 
   /// How many times the problem occurred in [part].

@@ -269,6 +269,54 @@
   `docs/docx-model.md`; the owner's Word check is in `docs/word-checks.md`,
   which also holds the German and Turkish check of the DOCX warning messages.
 
+#### Phase 4, DOCX template fill, T1 to T3
+
+- `DocxTemplate` fills a Word template with data (decisions 0024, 0025 and
+  0026): open the template once, list its tags (`tags`, `tagsOf`), and
+  `fill(data, {options})` it into a new document as often as needed, or
+  `fillDocument` a held `DocxDocument` in place as one edit, one undo.
+  `DocxTemplateOptions` gives the locale, `removeMissing` and the limits of
+  one fill (`maxCopies`, `maxSectionDepth`, `maxTags`); `DocxTemplateTag` and
+  `DocxTemplateTagKind` describe each tag listed.
+- Values (T1): `{{path}}` and `{{path:format}}` tags in the body, its tables,
+  headers and footers, split over runs as Word splits them, take a `String`,
+  `num`, `FormatDecimal`, `bool`, `DateTime` or `Duration`, shown through
+  jet_core's `NumberFormatter` with the tag's Excel format code, as Excel for
+  Mac shows them; the text keeps the formatting of the run holding `{{`.
+  Word's `MERGEFIELD`s, complex or `w:fldSimple`, are filled from the same
+  data, with `\b`, `\f`, `\*` and `\@` honoured.
+- Sections (T2): `{{#name}}` … `{{/name}}` repeats a table row, a run of
+  blocks or inline content once per item of a list, shows or removes content
+  by a condition (`{{^name}}` for the opposite), or makes a map the scope of
+  the names inside, nested up to `maxSectionDepth`; `{{.}}` is the current
+  item. Copies get fresh drawing, revision and content control ids.
+- Pictures (T3): a picture whose alternative text (or name) is one
+  `{{path}}` tag is a placeholder, inline or floating, and shows the data's
+  image in its box (`DocxTemplatePicture`, `DocxTemplatePictureFit.keepRatio`
+  or `stretch`; a bare `OfficeImage` too), keeping its place, crop, border
+  and effects; a picture given to a text tag becomes an inline picture. A
+  fill that places a picture adds its media part and relationship; the
+  template's own image stays.
+- What cannot be filled stays as written and warns: 14 `template` warning
+  codes, with messages in `en`, `de` and `tr`. Data with a value of another
+  kind, a list or map that contains itself, or a limit below 1 throws
+  `ArgumentError` before anything changes; data nested however deep is
+  checked without a stack overflow.
+- Verification: the `t1_*`, `t2_*` and `t3_*` fixtures (an invoice, a
+  contract, every kind of picture placeholder, floating placeholders, a
+  removed comment), `tool/fill_docx.dart` in CI on the fixtures and the
+  owner's templates, a fuzz run of the fill, and a benchmark of the fill
+  (`docs/benchmark.md`). The rules, each with its test, are in
+  `docs/docx-model.md`; the owner's Word checks are in `docs/word-checks.md`
+  (T1 and T2 recorded, T3 open). The template fill's names are fixed as of
+  T3.
+- Renamed at the T3 API review, with no aliases (none had been released):
+  `DocxWarningCode.templatePlaceholderInRevision` is now
+  `templateTagInRevision`, `templatePlaceholderInContentControl` is now
+  `templateTagInContentControl` and `templatePlaceholderNotTyped` is now
+  `templateTagNotTyped`, since "placeholder" now means a picture
+  placeholder. The design spec still uses the old names.
+
 ### Changed
 
 - Workbook model (W6): `XlsxSheet.removePicture` is now `removePictureAt`,

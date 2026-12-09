@@ -200,5 +200,7 @@ void main() {
       'the body and stories mean ${_ms(loads ~/ _documents)} ms, '
       '${(100 * loads / total).toStringAsFixed(1)}% of a fill',
     );
-  });
+    // The benchmark tag's 10 minutes (dart_test.yaml) wins over the
+    // library's annotation; with the pictures the VM's loops can pass it.
+  }, timeout: const Timeout(Duration(minutes: 40)));
 }

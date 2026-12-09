@@ -212,6 +212,48 @@ void main() {
       );
     });
 
+    test('data nested 100,000 deep is checked without a stack overflow', () {
+      Object? map = 'x';
+      Object? list = 1;
+      for (int i = 0; i < 100000; i++) {
+        map = <String, Object?>{'a': map};
+        list = <Object?>[list];
+      }
+      expect(
+        () => checkTemplateData(<String, Object?>{'m': map, 'l': list}),
+        returnsNormally,
+      );
+      Object? bad = Object();
+      for (int i = 0; i < 100000; i++) {
+        bad = <Object?>[bad];
+      }
+      expect(
+        () => checkTemplateData(<String, Object?>{'b': bad}),
+        throwsA(
+          isA<ArgumentError>().having(
+            (ArgumentError e) => e.toString(),
+            'message',
+            allOf(
+              startsWith(
+                "Invalid argument (data): The value at data['b'][0][0]",
+              ),
+              contains('[0] is a Object'),
+            ),
+          ),
+        ),
+      );
+      final List<Object?> deepCycle = <Object?>[];
+      Object? top = deepCycle;
+      for (int i = 0; i < 100000; i++) {
+        top = <Object?>[top];
+      }
+      deepCycle.add(top);
+      expect(
+        () => checkTemplateData(<String, Object?>{'c': top}),
+        throwsArgumentError,
+      );
+    });
+
     test('throws for a cycle, accepts a shared sub-map', () {
       final Map<String, Object?> cyclic = <String, Object?>{};
       cyclic['self'] = cyclic;

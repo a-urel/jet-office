@@ -1248,6 +1248,79 @@ chrome | open the copy | open alone mean 0.80 ms, 12.7% of a fill | open and loa
   of magnitude and not a precise ratio, and the VM and Chrome memory figures
   measure different things and must not be compared.
 
+### Run with pictures (T3, P4)
+
+The same benchmark once T3 fills pictures: `fillDocxInvoiceLines` now gives
+the header logo (a red 240 by 80 PNG fitted to its box) and the signature (a
+3 by 5 JPEG stretched to its box), so every document places two pictures and
+adds their media parts. The template lists 30 tags, the two placeholders
+among them. Nothing else changed; the run above had no picture value, so its
+placeholders stayed.
+
+- Date: 2026-12-09; machine, OS, Dart SDK 3.14.0 and Chrome 158.0.8127.108
+  as above.
+- `dart test benchmark/docx_template_benchmark_test.dart` (4 min 47 s) and
+  `dart test -p chrome benchmark/docx_template_benchmark_test.dart` (1 min
+  49 s), each run alone: two tests each, both passed. A first VM run beside
+  other test runs passed the benchmark tag's 10 minutes (`dart_test.yaml`),
+  which wins over the file's `@Timeout`; the 10,000-document test now sets
+  its own 40 minutes.
+
+| A 1,000-line invoice, with pictures | VM | Chrome |
+|---|---|---|
+| Open the template and list its tags | 71.1 ms | 29.8 ms |
+| Fill (open a copy, fill, save) | 301.0 ms | 207.8 ms |
+| Reopen and read every cell of the line table | 80.6 ms | 73.9 ms |
+| Filled file | 16,506 bytes | 17,298 bytes |
+
+| 10,000 documents of 5 lines, with pictures | VM | Chrome |
+|---|---|---|
+| In all | 162.4 s | 78.8 s |
+| Mean per document | 16.18 ms | 7.82 ms |
+| p50 | 14.92 ms | 7.70 ms |
+| p95 | 25.27 ms | 9.20 ms |
+| Bytes written | 97,819,749 | 97,192,667 |
+| `DocxDocument.open` of the template, mean | 5.13 ms (31.7% of a fill) | 0.85 ms (10.9%) |
+| Open and load the body and stories, mean | 7.26 ms (44.9%) | 2.19 ms (28.0%) |
+
+Every line:
+
+```text
+vm | input | template 9173 bytes | 1000 lines
+vm | phase | open the template and list its tags | 71.08 ms | before RSS 219119616 | peak RSS 220495872 | after RSS 224231424 | peak RSS 224231424
+vm | tags | 30
+vm | phase | fill (open a copy, fill, save) | 300.98 ms | before RSS 224296960 | peak RSS 224296960 | after RSS 268713984 | peak RSS 279298048
+vm | output | filled file 16506 bytes
+vm | phase | reopen and read every cell of the line table | 80.63 ms | before RSS 268730368 | peak RSS 279298048 | after RSS 269598720 | peak RSS 279298048
+vm | read back | 1004 rows | 33197 characters
+vm | input | template 9173 bytes | 10000 documents of 5 lines
+vm | fills | 10000 | in all 162417.99 ms (fills alone 161752.42 ms) | mean 16.18 ms | p50 14.92 ms | p95 25.27 ms | written 97819749 bytes
+vm | memory | before RSS 272973824 | peak RSS 279298048 | after RSS 279674880 | peak RSS 312180736
+vm | open the copy | open alone mean 5.13 ms, 31.7% of a fill | open and load the body and stories mean 7.26 ms, 44.9% of a fill
+chrome | input | template 9195 bytes | 1000 lines
+chrome | phase | open the template and list its tags | 29.80 ms | before peak JS heap 63054251 | peak JS heap 63055767 | after peak JS heap 24930610 | peak JS heap 24930646
+chrome | tags | 30
+chrome | phase | fill (open a copy, fill, save) | 207.80 ms | before peak JS heap 24936686 | peak JS heap 24936722 | after peak JS heap 46479577 | peak JS heap 46479613
+chrome | output | filled file 17298 bytes
+chrome | phase | reopen and read every cell of the line table | 73.90 ms | before peak JS heap 46498373 | peak JS heap 46498981 | after peak JS heap 44674256 | peak JS heap 44674292
+chrome | read back | 1004 rows | 33197 characters
+chrome | input | template 9195 bytes | 10000 documents of 5 lines
+chrome | fills | 10000 | in all 78832.50 ms (fills alone 78182.82 ms) | mean 7.82 ms | p50 7.70 ms | p95 9.20 ms | written 97192667 bytes
+chrome | memory | before peak JS heap 41161179 | peak JS heap 41161215 | after peak JS heap 76648139 | peak JS heap 76648175
+chrome | open the copy | open alone mean 0.85 ms, 10.9% of a fill | open and load the body and stories mean 2.19 ms, 28.0% of a fill
+```
+
+- **Two pictures a document cost little**: the mean fill rises from 14.7 to
+  16.2 ms on the VM and from 6.3 to 7.8 ms in Chrome, and each document grows
+  by about 1 KB, the two images.
+- **The VM's open of the copy is still the largest single share** (5.1 ms,
+  32 percent of a fill; in Chrome 0.9 ms, 11 percent). It is lower than the
+  first run's 8.2 ms with nothing in the open path changed, so that figure
+  moves by run on this machine; the gap to Chrome stays unexplained. The
+  follow-up stands: find what the VM's open of a 9 KB package spends (the
+  inflater per entry is the first guess), then decide whether to keep a
+  parsed copy and clone it; T3 does not change the fill's design.
+
 ## Run of 2026-11-14
 
 Every benchmark again, after the day's test changes: the scale tests count

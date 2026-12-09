@@ -81,12 +81,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart' show ZipDecoder;
-
 import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/docx/docx_document.dart'
     show docxPackageOf, storyPartNameOf;
 
+import '../test/support/read_xlsx.dart';
+import 'src/anchored_images.dart';
 import 'src/docx_ids.dart';
 import 'src/fill_data.dart';
 import 'src/part_compare.dart';
@@ -582,15 +582,15 @@ List<String> _partProblems(
     }
     final String? story = _storyOfRels(part);
     if (story != null && allowed.contains(story)) {
-      inParts ??= _zipParts(input);
-      outParts ??= _zipParts(saved);
+      inParts ??= readXlsxBytes(input);
+      outParts ??= readXlsxBytes(saved);
       final List<String> gained = _relsProblems(inParts[part], outParts[part]);
       problems.addAll(<String>[for (final String g in gained) '$part: $g']);
       continue;
     }
     if (part == '[Content_Types].xml') {
-      inParts ??= _zipParts(input);
-      outParts ??= _zipParts(saved);
+      inParts ??= readXlsxBytes(input);
+      outParts ??= readXlsxBytes(saved);
       problems.addAll(<String>[
         for (final String g in _contentTypeProblems(
           inParts[part],
@@ -612,12 +612,6 @@ String? _storyOfRels(String part) {
   final RegExpMatch? m = RegExp(r'^(.*)_rels/([^/]+)\.rels$').firstMatch(part);
   return m == null ? null : '${m[1]}${m[2]}';
 }
-
-/// Every entry of the ZIP [bytes] by name.
-Map<String, Uint8List> _zipParts(Uint8List bytes) => <String, Uint8List>{
-  for (final f in ZipDecoder().decodeBytes(bytes).files)
-    if (f.isFile) f.name: Uint8List.fromList(f.content as List<int>),
-};
 
 /// The attributes of every element [element] (`Relationship`, `Default`,
 /// `Override`) of [xml], each as a map.
@@ -765,53 +759,18 @@ List<String> _paragraphTexts(Iterable<DocxBlock> blocks) => <String>[
 /// The image bytes every picture of the body (under [mainPart]) and of every
 /// header and footer part of [doc] shows, by absolute part name: its inline
 /// pictures' (`DocxPicture.image`) and its anchored pictures', which the
-/// model keeps opaque, read from [saved] (`_anchoredImages`).
+/// model keeps opaque, read from [saved] (`anchoredImages`).
 Map<String, List<List<int>>> _partImages(
   DocxDocument doc,
   String mainPart,
   Uint8List saved,
 ) {
   final Map<String, List<List<int>>> images = _inlineImages(doc, mainPart);
-  final Map<String, Uint8List> parts = _zipParts(saved);
+  final Map<String, Uint8List> parts = readXlsxBytes(saved);
   for (final MapEntry<String, List<List<int>>> e in images.entries) {
-    e.value.addAll(_anchoredImages(parts, e.key));
+    e.value.addAll(anchoredImages(parts, e.key));
   }
   return images;
-}
-
-/// The image bytes each `wp:anchor` of [part] (an absolute part name) of
-/// the package [parts] shows: the media part its blip's `r:embed` names in
-/// the part's relationships; an anchor whose image is not found shows none.
-List<List<int>> _anchoredImages(Map<String, Uint8List> parts, String part) {
-  final String entry = part.startsWith('/') ? part.substring(1) : part;
-  final Uint8List? xml = parts[entry];
-  final int slash = entry.lastIndexOf('/');
-  final Uint8List? rels =
-      parts['${entry.substring(0, slash + 1)}_rels/'
-          '${entry.substring(slash + 1)}.rels'];
-  if (xml == null || rels == null) return const <List<int>>[];
-  final Map<String, String> targets = <String, String>{
-    for (final Map<String, String> r in _elements(
-      utf8.decode(rels),
-      'Relationship',
-    ))
-      if (r['Id'] != null && r['Target'] != null && r['TargetMode'] == null)
-        r['Id']!: r['Target']!,
-  };
-  final List<List<int>> out = <List<int>>[];
-  for (final RegExpMatch anchor in RegExp(
-    r'<wp:anchor\b[\s\S]*?</wp:anchor>',
-  ).allMatches(utf8.decode(xml))) {
-    final String? id = RegExp(
-      r'r:embed="([^"]+)"',
-    ).firstMatch(anchor.group(0)!)?.group(1);
-    final String? target = id == null ? null : targets[id];
-    if (target == null) continue;
-    final String media = Uri.parse('/$entry').resolve(target).path.substring(1);
-    final Uint8List? bytes = parts[media];
-    if (bytes != null) out.add(bytes);
-  }
-  return out;
 }
 
 /// The image bytes every inline picture of the body (under [mainPart]) and

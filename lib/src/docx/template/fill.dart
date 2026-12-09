@@ -225,7 +225,7 @@ List<FoundTag> listTemplateTags(DocxDocument document) {
     for (final OpaqueFind f in placeholdersInPart(package, part)) {
       final TemplateEntry e = opaqueEntry(
         f,
-        DocxWarningCode.templatePlaceholderNotTyped,
+        DocxWarningCode.templateTagNotTyped,
       );
       out.add(_found(e, part, null, 0));
     }
@@ -474,7 +474,7 @@ final class _Fill {
     for (final String part in templateNoteParts(package)) {
       for (final OpaqueFind f in placeholdersInPart(package, part)) {
         warnings.add(
-          DocxWarningCode.templatePlaceholderNotTyped,
+          DocxWarningCode.templateTagNotTyped,
           part: part,
           detail: f.text,
         );

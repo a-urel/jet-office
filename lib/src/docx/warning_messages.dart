@@ -157,17 +157,17 @@ String formatDocxWarning(DocxWarning w, OfficeLocale locale) {
     (DocxWarningCode.templateSectionMalformed, OfficeLocale.tr) =>
       '$part$locations içindeki bir bölüm etiketi olduğu gibi bırakıldı: eşi yok, yanlış iç içe geçmiş ya da bölüm olamayacak bir yerde ($detail).',
     (DocxWarningCode.templateValueNotText, OfficeLocale.en) =>
-      'The value for $detail in $part$locations is a list, a map or a picture, not text (pictures are filled later); the tag was left as written.',
+      'The value for $detail in $part$locations is a list or a map, or a picture given to a merge field, not text; the tag or the field was left as written.',
     (DocxWarningCode.templateValueNotText, OfficeLocale.de) =>
-      'Der Wert für $detail in $part$locations ist eine Liste, eine Zuordnung oder ein Bild, kein Text (Bilder werden später gefüllt); das Tag blieb unverändert.',
+      'Der Wert für $detail in $part$locations ist eine Liste oder eine Zuordnung oder ein Bild für ein Seriendruckfeld, kein Text; das Tag oder das Feld blieb unverändert.',
     (DocxWarningCode.templateValueNotText, OfficeLocale.tr) =>
-      '$part$locations içindeki $detail için değer metin değil; bir liste, harita veya resim (resimler daha sonra doldurulacak); etiket olduğu gibi bırakıldı.',
+      '$part$locations içindeki $detail için değer metin değil; bir liste, bir harita veya bir birleştirme alanına verilmiş bir resim; etiket ya da alan olduğu gibi bırakıldı.',
     (DocxWarningCode.templateValueNotPicture, OfficeLocale.en) =>
-      'The value for $detail in $part$locations is not a picture; the placeholder picture was kept.',
+      'The value for $detail in $part$locations is not a usable picture (not a picture, not a PNG or a JPEG, or of a size that cannot be read or is too large); the placeholder picture or the tag was kept.',
     (DocxWarningCode.templateValueNotPicture, OfficeLocale.de) =>
-      'Der Wert für $detail in $part$locations ist kein Bild; das Platzhalterbild blieb erhalten.',
+      'Der Wert für $detail in $part$locations ist kein verwendbares Bild (kein Bild, kein PNG oder JPEG oder mit einer Größe, die nicht lesbar oder zu groß ist); das Platzhalterbild oder das Tag blieb erhalten.',
     (DocxWarningCode.templateValueNotPicture, OfficeLocale.tr) =>
-      '$part$locations içindeki $detail için değer bir resim değil; yer tutucu resim korundu.',
+      '$part$locations içindeki $detail için değer kullanılabilir bir resim değil (resim değil, PNG veya JPEG değil ya da boyutu okunamıyor veya çok büyük); yer tutucu resim veya etiket korundu.',
     (DocxWarningCode.templateFormatWarning, OfficeLocale.en) =>
       'The format code of $detail in $part$locations raised a warning from the number format engine.',
     (DocxWarningCode.templateFormatWarning, OfficeLocale.de) =>
@@ -186,23 +186,23 @@ String formatDocxWarning(DocxWarning w, OfficeLocale locale) {
       'Das Seriendruckfeld $detail in $part$locations kann an seiner Stelle nicht gefüllt werden (es liegt nicht als Feld vor oder steht in einem anderen Feld) und blieb unverändert.',
     (DocxWarningCode.templateFieldNotTyped, OfficeLocale.tr) =>
       '$part$locations içindeki $detail birleştirme alanı bulunduğu yerde doldurulamadı (alan olarak tutulmuyor ya da başka bir alanın içinde) ve olduğu gibi bırakıldı.',
-    (DocxWarningCode.templatePlaceholderInRevision, OfficeLocale.en) =>
+    (DocxWarningCode.templateTagInRevision, OfficeLocale.en) =>
       '$detail in $part$locations lies inside a tracked change; it was left as written.',
-    (DocxWarningCode.templatePlaceholderInRevision, OfficeLocale.de) =>
+    (DocxWarningCode.templateTagInRevision, OfficeLocale.de) =>
       '$detail in $part$locations liegt in einer Änderungsnachverfolgung; es blieb unverändert.',
-    (DocxWarningCode.templatePlaceholderInRevision, OfficeLocale.tr) =>
+    (DocxWarningCode.templateTagInRevision, OfficeLocale.tr) =>
       '$part$locations içindeki $detail izlenen bir değişikliğin içinde; olduğu gibi bırakıldı.',
-    (DocxWarningCode.templatePlaceholderInContentControl, OfficeLocale.en) =>
+    (DocxWarningCode.templateTagInContentControl, OfficeLocale.en) =>
       '$detail in $part$locations lies inside a content control; it was left as written.',
-    (DocxWarningCode.templatePlaceholderInContentControl, OfficeLocale.de) =>
+    (DocxWarningCode.templateTagInContentControl, OfficeLocale.de) =>
       '$detail in $part$locations liegt in einem Inhaltssteuerelement; es blieb unverändert.',
-    (DocxWarningCode.templatePlaceholderInContentControl, OfficeLocale.tr) =>
+    (DocxWarningCode.templateTagInContentControl, OfficeLocale.tr) =>
       '$part$locations içindeki $detail bir içerik denetiminin içinde; olduğu gibi bırakıldı.',
-    (DocxWarningCode.templatePlaceholderNotTyped, OfficeLocale.en) =>
+    (DocxWarningCode.templateTagNotTyped, OfficeLocale.en) =>
       '$detail in $part$locations lies where the model keeps content opaque; it was left as written.',
-    (DocxWarningCode.templatePlaceholderNotTyped, OfficeLocale.de) =>
+    (DocxWarningCode.templateTagNotTyped, OfficeLocale.de) =>
       '$detail in $part$locations liegt in einem Bereich, den das Modell nicht auswertet; es blieb unverändert.',
-    (DocxWarningCode.templatePlaceholderNotTyped, OfficeLocale.tr) =>
+    (DocxWarningCode.templateTagNotTyped, OfficeLocale.tr) =>
       '$part$locations içindeki $detail, modelin içeriği opak tuttuğu bir yerde; olduğu gibi bırakıldı.',
     (DocxWarningCode.templateRepeatDroppedAnnotation, OfficeLocale.en) =>
       'A comment, note reference or bookmark in the section $detail of $part$locations was kept in the first copy only.',

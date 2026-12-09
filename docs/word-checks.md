@@ -964,6 +964,125 @@ word, save, close, reopen: no repair prompt, the edit there.
 | 2026-11-18 | Word for Mac 16.114.4 | `build/t2/owner/template_invoice_0.docx` | ok |  |
 | 2026-11-18 | Word for Mac | Save in Word | ok | t2_values, t2_nested and t2_lines_40: edited, saved, reopened, no repair prompt. The owner files (`template_invoice_1`, `_40`, `_0`) saved too, Word for Mac 16.114.4, no repair prompt. |
 
+## T3
+
+T3 fills pictures and proves the template fill on an invoice and a contract
+(decision [`0026`](decisions/0026-docx-template-pictures-and-fixed-names.md)):
+a picture whose alt text is a tag (`{{logo}}`) shows the data's image in its
+box, inline or floating, and a picture given to a text tag becomes an inline
+picture. Write the files with:
+
+```bash
+dart run tool/write_t3_check.dart build/t3
+dotnet run --project tool/ooxml_validate -- build/t3
+```
+
+`tool/write_t3_check.dart` writes the ten `t3_*` fixtures (each template
+beside itself filled), `t3_invoice_1.docx`, `t3_invoice_40.docx` and
+`t3_invoice_1000.docx`, `t3_invoice_no_logo.docx` (`logo` `null`),
+`t3_contract_no_secrecy.docx` (`gizlilik` `false`) and `owner/`, each
+`template_*.docx` of `test/fixtures/owner/docx/` filled with
+`fillDocxData()`. Among them is the owner's `template_pictures.docx`, made in
+Word for Mac: a header logo set to "In Front of Text" with the alt text
+`{{logo}}` typed in the Alt Text pane, an inline logo with the alt text
+`{{logo}}`, a signature picture with the alt text `{{imza}}`, `{{imza_metin}}`
+typed as text, and `{{firma.unvan}}`. The tool would print "no owner picture
+template" without it. The other owner templates hold no picture, so they show
+the T2 result.
+
+The data's logo is a red striped PNG of 240 by 80 pixels (3 to 1); the
+templates' placeholder image is a blue striped one of the same size, so a
+picture still blue was not filled. No repair prompt in any file, and each
+saves in Word without a prompt. Read every statement here as what to expect
+until the owner has looked; none is recorded before then. Right-click a
+picture > Format Picture > Size shows its size; View Alt Text shows its alt
+text.
+
+### Fixtures: `build/t3/*.docx`
+- `t3_invoice.docx`: the header logo red, 4 cm wide and about 1.33 cm high
+  in its 4 by 1.5 cm box (its ratio kept, not distorted), at the box's left;
+  `Acme A.Ş.` beside it, its first brace's bold kept; the invoice number
+  `FTR-2026-000123` with its comment still anchored; 12 lines, the totals
+  `8.675,00 ₺`, `1.735,00 ₺` and `10.410,00 ₺`; `Durum: Ödenmedi, son ödeme
+  14.12.2026`; two notes; the bank details; the signature picture filling
+  its 3 by 1.2 cm box exactly (`stretch`: the 3 by 5 pixel JPEG pulled to the
+  box); the footer's address and `Sayfa <page> / <pages>`, updating.
+- `t3_invoice_1.docx`, `t3_invoice_40.docx`, `t3_invoice_1000.docx`: 1, 40 and
+  1,000 lines; from 40 lines the table runs over pages and the header row
+  repeats on each; the 1,000-line one opens in a few seconds, pages to the end
+  (scroll to the last page: the three totals rows, then the signature), and
+  every page has the red logo in its header.
+- `t3_invoice_no_logo.docx`: the header shows the template's blue picture,
+  its alt text still `{{logo}}`; nothing else differs from `t3_invoice`.
+- `t3_contract.docx`: both parties' blocks filled; five clauses, each a
+  `Heading2` heading (`Madde 1 – Konu` to `Madde 5 – Uyuşmazlık`) and its
+  paragraph; the confidentiality
+  block (`Gizlilik`) with its tracked insertion in the Review pane, which can
+  be accepted or rejected, and the bookmark `gizlilik` in Insert > Bookmark;
+  the payment table's three rows; the merge field's date `1 Aralık 2026`
+  (Option-F9 shows no code); the signature table's two pictures: the left one
+  filling its box exactly, the right one (160 by 60 pixels) keeping its
+  ratio. Their names were `{{imza.veren}}` and `{{imza.alan}}`; now each is
+  `Picture <n>` (Selection Pane).
+- `t3_contract_no_secrecy.docx`: as `t3_contract` without the
+  confidentiality heading and clause; the Review pane lists no insertion and
+  Insert > Bookmark has no `gizlilik`.
+- `t3_pictures.docx`, each picture after its label:
+  - the header logo and the logo named by `name`: red, 4 cm wide, ratio kept;
+  - `{{genis}}` (300 by 100) in a 3 cm square: 3 cm wide, 1 cm high, at the
+    box's top-left; `{{uzun}}` (100 by 300): 3 cm high, 1 cm wide, narrower
+    than its box and starting at the box's left edge;
+  - the cropped logo: the template's crop (`a:srcRect`) applied to the new
+    image; whether that looks right is the question of this check (decision
+    0026: the crop stays);
+  - the logo whose blip also named an SVG: shows the red PNG, not the SVG's
+    dark blue rectangle (the SVG extension was removed);
+  - the signature in the table cell: stretched to its 4 by 1 cm box;
+  - the product table: three rows, `Masa`, `Sandalye`, `Lamba`, each with its
+    own picture in a 2 cm square, the wide one shorter, the tall one
+    narrower;
+  - `{{imza_metin}}`: a small picture 60 points wide after its label;
+    `{{simge}}`: the 48 by 16 picture at its own size (36 by 12 points);
+  - the placeholder `{{firma.unvan}}` (a text value), `{{yok_resim}}` (no
+    value) and the one in the tracked insertion: still the blue template
+    picture with their alt text; the insertion still in the Review pane;
+  - keep ratio against stretch: compare the logo (ratio kept, one side short
+    of the box) with the signature (the box exactly, distorted on purpose).
+- `t3_anchored.docx`: the header logo floats "In Front of Text" 12 cm right
+  of the column, red, 4 cm wide and about 1.33 cm high, its top-left corner
+  where the template's was; the body's `{{genis}}` picture wrapped "Square",
+  3 cm wide and 1 cm high at the box's top-left, the paragraph's text
+  flowing around it; Layout Options still show "In Front of Text" and
+  "Square".
+- `t3_removed_comment.docx`: `Ana metin.` and `Son.`; the section went with
+  its comment's range and reference, and the comment itself stays in the
+  comments part with neither. The question of this check (decision 0025):
+  Word for Mac opens it without a repair prompt, and the comment is either
+  not shown or shown without an anchor; any repair prompt is a problem.
+- The five `*_template.docx` files look as written: tags and blue
+  placeholder pictures, no repair prompt.
+
+### Owner templates: `build/t3/owner/*.docx`
+- `template_pictures.docx`: `Firma: Acme A.Ş.`; the floating header logo
+  and the inline logo red, each in the box Word gave it with its ratio kept,
+  the floating one still "In Front of Text" at its top-left corner; the
+  signature stretched to its box (`imza` is a stretched picture in
+  `fillDocxData()`); after `İmza metni: ` a picture 60 points wide in place of
+  `{{imza_metin}}`; no tag left (View Alt Text of each picture shows no
+  `{{`).
+- `template_invoice.docx` and `template_letter.docx`: as in T2 and T1.
+
+### Save in Word
+For `t3_invoice`, `t3_invoice_1000`, `t3_contract`, `t3_pictures`,
+`t3_anchored`, `t3_removed_comment` and every owner file: change one word,
+save, close, reopen: no repair prompt, the edit there, the pictures as
+before.
+
+### Results
+
+| Date | Word | File | Result | Notes |
+|---|---|---|---|---|
+
 ## Results
 
 One row per file or check. `Result` is `ok`, `sorun` (a problem) or `not

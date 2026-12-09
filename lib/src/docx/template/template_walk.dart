@@ -233,8 +233,8 @@ void _walkBlocks(
 List<TemplateEntry> opaqueBlockEntries(DocxOpaqueBlock block, int maxDepth) {
   final DocxWarningCode code =
       block.namespaceUri == Ns.w && block.localName == 'sdt'
-      ? DocxWarningCode.templatePlaceholderInContentControl
-      : DocxWarningCode.templatePlaceholderNotTyped;
+      ? DocxWarningCode.templateTagInContentControl
+      : DocxWarningCode.templateTagNotTyped;
   return <TemplateEntry>[
     for (final OpaqueFind f in placeholdersIn(
       opaqueBlockXml(block),
@@ -336,7 +336,7 @@ TemplateEntry placeholderEntry(
 /// one in a field's result is `templateTagMalformed`, as a tag there is. An
 /// anchored picture (`anchoredPictureOf`) whose alt text asks to be one is
 /// a placeholder by the same rules; any other drawing is opaque content,
-/// whose alt texts are `templatePlaceholderNotTyped`.
+/// whose alt texts are `templateTagNotTyped`.
 ///
 /// A section tag that could be filled where it stands is
 /// `templateSectionMalformed` (T1's Ruling 12) unless [sections] is true;
@@ -428,10 +428,9 @@ TemplateEntry _tagEntry(
         Region.fieldResult when sections && section =>
           DocxWarningCode.templateSectionMalformed,
         Region.fieldResult => DocxWarningCode.templateTagMalformed,
-        Region.revision => DocxWarningCode.templatePlaceholderInRevision,
-        Region.contentControl =>
-          DocxWarningCode.templatePlaceholderInContentControl,
-        Region.opaque => DocxWarningCode.templatePlaceholderNotTyped,
+        Region.revision => DocxWarningCode.templateTagInRevision,
+        Region.contentControl => DocxWarningCode.templateTagInContentControl,
+        Region.opaque => DocxWarningCode.templateTagNotTyped,
       };
     }
     if (problem == null &&
@@ -531,7 +530,7 @@ final class _InlineWalk {
               entries.add(
                 opaqueEntry(
                   f,
-                  DocxWarningCode.templatePlaceholderNotTyped,
+                  DocxWarningCode.templateTagNotTyped,
                   offset: offset,
                 ),
               );
@@ -596,10 +595,9 @@ final class _InlineWalk {
     return switch (region) {
       Region.fillable => null,
       Region.fieldResult => DocxWarningCode.templateTagMalformed,
-      Region.revision => DocxWarningCode.templatePlaceholderInRevision,
-      Region.contentControl =>
-        DocxWarningCode.templatePlaceholderInContentControl,
-      Region.opaque => DocxWarningCode.templatePlaceholderNotTyped,
+      Region.revision => DocxWarningCode.templateTagInRevision,
+      Region.contentControl => DocxWarningCode.templateTagInContentControl,
+      Region.opaque => DocxWarningCode.templateTagNotTyped,
     };
   }
 
@@ -667,11 +665,11 @@ final class _InlineWalk {
       }
     }
     final DocxWarningCode code = !w
-        ? DocxWarningCode.templatePlaceholderNotTyped
+        ? DocxWarningCode.templateTagNotTyped
         : switch (name) {
-            'ins' || 'moveTo' => DocxWarningCode.templatePlaceholderInRevision,
-            'sdt' => DocxWarningCode.templatePlaceholderInContentControl,
-            _ => DocxWarningCode.templatePlaceholderNotTyped,
+            'ins' || 'moveTo' => DocxWarningCode.templateTagInRevision,
+            'sdt' => DocxWarningCode.templateTagInContentControl,
+            _ => DocxWarningCode.templateTagNotTyped,
           };
     // The tags of visible text are the paragraph text's; the text outside
     // any w:p of an element with text is that visible text, so only its
@@ -689,7 +687,7 @@ final class _InlineWalk {
         opaqueEntry(
           f,
           code,
-          textProblem: DocxWarningCode.templatePlaceholderNotTyped,
+          textProblem: DocxWarningCode.templateTagNotTyped,
           offset: offset,
         ),
       );

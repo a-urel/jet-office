@@ -333,7 +333,7 @@ void main() {
       );
       final List<DocxWarning> warnings = fillTemplate(doc, data, _en);
       expect(
-        _one(warnings, DocxWarningCode.templatePlaceholderInRevision).detail,
+        _one(warnings, DocxWarningCode.templateTagInRevision).detail,
         '{{a}}',
       );
       expect(_texts(_reopen(doc)), <String>['{{a}}']);
@@ -344,7 +344,7 @@ void main() {
         templateDocument(<String>[tagInInlineSdt('{{a}}')]),
       );
       final List<DocxWarning> warnings = fillTemplate(doc, data, _en);
-      _one(warnings, DocxWarningCode.templatePlaceholderInContentControl);
+      _one(warnings, DocxWarningCode.templateTagInContentControl);
       expect(_texts(_reopen(doc)), <String>['{{a}}']);
     });
 
@@ -773,8 +773,8 @@ void main() {
         'not': 'N',
       }, _en);
       expect(_codes(warnings), <DocxWarningCode>[
-        DocxWarningCode.templatePlaceholderNotTyped,
-        DocxWarningCode.templatePlaceholderNotTyped,
+        DocxWarningCode.templateTagNotTyped,
+        DocxWarningCode.templateTagNotTyped,
       ]);
       expect(warnings.first.detail, '{{logo}}');
       expect(warnings.first.part, _main);
@@ -800,10 +800,7 @@ void main() {
         'a': 'X',
       }, _en);
       expect(
-        _one(
-          warnings,
-          DocxWarningCode.templatePlaceholderInContentControl,
-        ).detail,
+        _one(warnings, DocxWarningCode.templateTagInContentControl).detail,
         '{{a}}',
       );
     });
@@ -826,7 +823,7 @@ void main() {
         _en,
       );
       expect(
-        _one(warnings, DocxWarningCode.templatePlaceholderNotTyped).detail,
+        _one(warnings, DocxWarningCode.templateTagNotTyped).detail,
         '{{not}}',
       );
     });
@@ -843,7 +840,7 @@ void main() {
         _en,
       );
       expect(
-        _one(warnings, DocxWarningCode.templatePlaceholderNotTyped).detail,
+        _one(warnings, DocxWarningCode.templateTagNotTyped).detail,
         '{{logo}}',
       );
     });
@@ -858,13 +855,13 @@ void main() {
       );
       final List<FoundTag> tags = listTemplateTags(doc);
       expect(tags.map((FoundTag t) => t.text), <String>['{{x}}']);
-      expect(tags.single.problem, DocxWarningCode.templatePlaceholderNotTyped);
+      expect(tags.single.problem, DocxWarningCode.templateTagNotTyped);
       final List<DocxWarning> warnings = fillTemplate(doc, <String, Object?>{
         'x': 'X',
       }, _en);
       expect(warnings, hasLength(1));
       expect(
-        _one(warnings, DocxWarningCode.templatePlaceholderNotTyped).detail,
+        _one(warnings, DocxWarningCode.templateTagNotTyped).detail,
         '{{x}}',
       );
       expect(_texts(_reopen(doc)), <String>['abc']);
@@ -876,10 +873,7 @@ void main() {
       );
       final List<FoundTag> tags = listTemplateTags(doc);
       expect(tags, hasLength(1));
-      expect(
-        tags.single.problem,
-        DocxWarningCode.templatePlaceholderInRevision,
-      );
+      expect(tags.single.problem, DocxWarningCode.templateTagInRevision);
     });
   });
 
@@ -1003,7 +997,7 @@ void main() {
       expect(tags.map((FoundTag t) => t.text), <String>['{{logo}}', '{{not}}']);
       expect(
         tags.map((FoundTag t) => t.problem),
-        everyElement(DocxWarningCode.templatePlaceholderNotTyped),
+        everyElement(DocxWarningCode.templateTagNotTyped),
       );
       expect(tags.last.part, '/word/footnotes.xml');
       expect(tags.last.location, isNull);

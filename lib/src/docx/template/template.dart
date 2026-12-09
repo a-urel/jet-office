@@ -1,5 +1,5 @@
-/// The public face of the DOCX template fill (decision 0024, T1): open a
-/// template once, list its tags, and fill it with data as often as needed.
+/// The public face of the DOCX template fill (decisions 0024 to 0026): open
+/// a template once, list its tags, and fill it with data as often as needed.
 ///
 /// New in jet_office; quds_office_engine has no template fill, so this is not
 /// ported from Quds. It wraps `fill.dart`, which does the work in one
@@ -26,8 +26,18 @@ import 'tag_scanner.dart';
 /// The template keeps a copy of its bytes and never changes: each [fill]
 /// opens that copy, fills it and saves a new file. A tag is `{{path}}`,
 /// `{{path:format}}` or a section; a `MERGEFIELD` is filled from the same
-/// data. What cannot be filled stays as written and is reported in the
-/// result's warnings.
+/// data. A picture whose alternative text (or, without a tag there, its
+/// name) is one `{{path}}` tag is a placeholder: it keeps its place and box
+/// and shows the image the data gives, inline or floating. A `{{path}}` tag
+/// in the text whose value is a picture becomes an inline picture. What
+/// cannot be filled stays as written and is reported in the result's
+/// warnings.
+///
+/// A value is a `String`, a `num`, a `FormatDecimal`, a `bool`, a
+/// `DateTime`, a `Duration`, an `OfficeImage`, a [DocxTemplatePicture] or
+/// `null`, or a `List` or a `Map` with `String` keys of such values. A
+/// `double` shows as Excel shows that double; exact amounts, such as money,
+/// go in as `FormatDecimal`.
 ///
 /// ```dart
 /// final DocxTemplate template = DocxTemplate(bytes);
@@ -66,10 +76,12 @@ final class DocxTemplate {
   /// A new document: the template filled with [data], saved.
   ///
   /// The result's warnings are the fill's, then the save's. Throws an
-  /// [ArgumentError] when [data] holds a value that is not a supported kind;
-  /// nothing is filled then. Throws a [DocxReadException] when a part of the
-  /// copy cannot be read, as [DocxDocument.open] and [DocxDocument.save] do;
-  /// the template read its body, headers and footers when it was made.
+  /// [ArgumentError] when [data] holds a value that is not one of the kinds
+  /// [DocxTemplate] lists, or a `List` or `Map` that contains itself, or
+  /// when a limit of [options] is below 1; nothing is filled then. Throws a
+  /// [DocxReadException] when a part of the copy cannot be read, as
+  /// [DocxDocument.open] and [DocxDocument.save] do; the template read its
+  /// body, headers and footers when it was made.
   DocxResult fill(
     Map<String, Object?> data, {
     DocxTemplateOptions options = const DocxTemplateOptions(),
@@ -90,7 +102,8 @@ final class DocxTemplate {
   /// Fills [document] in place with [data] as one edit and returns the fill's
   /// warnings.
   ///
-  /// Throws an [ArgumentError] for a value that is not a supported kind or a
+  /// Throws an [ArgumentError] for a value that is not one of the kinds
+  /// [DocxTemplate] lists, a `List` or `Map` that contains itself or a
   /// limit of [options] below 1, and a [DocxReadException] when the body, a
   /// header or a footer part of [document] cannot be read; either way
   /// [document] is left unchanged.
@@ -113,8 +126,8 @@ final class DocxTemplate {
   /// The tags of [document] in reading order, without changing it. The list
   /// cannot be modified.
   ///
-  /// Throws a [DocxReadException] when a header or footer part of
-  /// [document] cannot be read.
+  /// Throws a [DocxReadException] when the body, a header or a footer part
+  /// of [document] cannot be read.
   static List<DocxTemplateTag> tagsOf(DocxDocument document) =>
       List<DocxTemplateTag>.unmodifiable(
         listTemplateTags(document).map(_tagOf),
@@ -175,7 +188,8 @@ final class DocxTemplateOptions {
   final FormatLocale locale;
 
   /// Whether a tag or merge field whose value is missing is removed. It is
-  /// warned about either way.
+  /// warned about either way. A picture placeholder is never removed: the
+  /// picture stays as the template has it.
   final bool removeMissing;
 
   /// How many units the copies of one fill may add, all sections and levels
@@ -191,7 +205,8 @@ final class DocxTemplateOptions {
   /// as [maxCopies] says.
   final int maxSectionDepth;
 
-  /// How many tags and merge fields one fill may fill, copies counted. A
+  /// How many tags, merge fields and picture placeholders one fill may fill,
+  /// copies counted. A
   /// section whose copies would pass it is not repeated, as [maxCopies]
   /// says, and a tag or merge field past it stays as written, with the same
   /// warning.
@@ -248,8 +263,10 @@ enum DocxTemplatePictureFit {
 /// image fills the box.
 ///
 /// The sizes are checked as `addPicture` checks them, but the image is not
-/// read here: a PNG or JPEG that cannot be read shows when the template is
-/// filled.
+/// read here: an image that is not a PNG or a JPEG, or whose size does not
+/// read, is found when the template is filled, which leaves the placeholder
+/// or the tag as written and warns
+/// [DocxWarningCode.templateValueNotPicture].
 final class DocxTemplatePicture {
   /// Creates a picture of [image].
   ///
@@ -277,10 +294,13 @@ final class DocxTemplatePicture {
   /// from the width or the image.
   final double? heightPt;
 
-  /// How the image fills a placeholder's box.
+  /// How the image fills a placeholder's box; not used for a picture placed
+  /// by a text tag.
   final DocxTemplatePictureFit fit;
 
-  /// The alternative text of the filled picture; `null` leaves it empty.
+  /// The alternative text of the filled picture; `null` gives it none.
+  /// Characters XML forbids are removed from it, and the fill warns
+  /// [DocxWarningCode.invalidCharactersRemoved].
   final String? description;
 }
 

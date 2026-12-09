@@ -725,7 +725,7 @@ const List<(DocxWarningCode, String?)> t3PicturesWarnings =
     <(DocxWarningCode, String?)>[
       (DocxWarningCode.templateValueNotPicture, '{{firma.unvan}}'),
       (DocxWarningCode.templateValueMissing, '{{yok_resim}}'),
-      (DocxWarningCode.templatePlaceholderInRevision, '{{logo}}'),
+      (DocxWarningCode.templateTagInRevision, '{{logo}}'),
     ];
 
 /// A run holding an anchored (floating) picture placeholder, as Word for Mac

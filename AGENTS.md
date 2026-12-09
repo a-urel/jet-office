@@ -73,7 +73,12 @@ conditions, scopes, nesting, decision 0025; `docs/docx-model.md`, "What T2
 does") is built: the owner's Word check of its fixtures
 (`tool/write_t2_check.dart`) and of the owner's `template_invoice.docx` filled
 is recorded completely in `docs/word-checks.md`, "T2" (2026-11-18).
-Pictures come in T3.
+Milestone T3 (pictures: placeholders by alt text, inline and anchored, and
+picture values in text tags; the invoice and contract proof set, the template
+benchmark and the template fill's names fixed, decision 0026;
+`docs/docx-model.md`, "What T3 does") is built: the owner's Word check
+(`tool/write_t3_check.dart`, `docs/word-checks.md`, "T3") and the
+native-speaker check of its changed warning messages are open.
 `packages/jet_charts_flutter` is its Flutter backend (decision 0016), with its
 own `AGENTS.md`; milestones J3 and J4 are done. This
 package never depends on it. `packages/jet_charts_flutter/docs/app-themes.md`
@@ -449,6 +454,21 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   tool/ooxml_validate -- build/t2` validates its output, and the owner's steps
   are in `docs/word-checks.md`, "T2". Exit 2 on unusable arguments, 1 on any
   error. `test/tool/write_t2_check_test.dart` (VM) tests it.
+- `tool/write_t3_check.dart <out-dir>` writes the files of the owner's T3
+  Word check (`build/t3`): the ten `t3_*` fixtures, `t3_invoice_1.docx`,
+  `t3_invoice_40.docx` and `t3_invoice_1000.docx` (the invoice template
+  filled with `fillDocxInvoiceLines`), `t3_invoice_no_logo.docx` (`logo`
+  `null`, the header placeholder kept), `t3_contract_no_secrecy.docx`
+  (`gizlilik` `false`) and `owner/`, each
+  `test/fixtures/owner/docx/template_*.docx` filled with `fillDocxData()`.
+  The owner's `template_pictures.docx` (a floating header `{{logo}}`, an
+  inline `{{logo}}`, an inline `{{imza}}` and `{{imza_metin}}`) is among
+  them; without it the tool prints "no owner picture template", and with no
+  `template_*.docx` it says so; it exits 0 either way.
+  It is not part of the CI chain; `dotnet run --project tool/ooxml_validate
+  -- build/t3` validates its output, and the owner's steps are in
+  `docs/word-checks.md`, "T3". Exit 2 on unusable arguments, 1 on any
+  error. `test/tool/write_t3_check_test.dart` (VM) tests it.
 - `tool/compare_text.dart` compares LibreOffice's text export of every DOCX
   fixture (`txt:Text (encoded):UTF8`) with its `<name>.expected.txt`, or its
   `<name>.libreoffice.txt` (`DocxFixture.libreOfficeText`: list labels such as
@@ -542,7 +562,7 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   owner's Word files, and validates the three outputs with the Open XML SDK;
   the owner opens the edited owner files in Word (`docs/word-checks.md`).
 - `tool/fill_docx.dart` opens every `.docx` of a directory with `DocxTemplate`
-  (decision 0024, T1), lists its tags and fills it with `fillDocxData()`
+  (decisions 0024 to 0026), lists its tags and fills it with `fillDocxData()`
   (`tool/src/fill_data.dart`, the data the `t1_*` fixtures are filled with:
   `firma.unvan`, `firma.adres`, `tarih` 2026-11-14, `musteri.ad`, `tutar`
   1234.56, `miktar` 2.5, the merge field keys `Ad`, `Müşteri Adı` and
@@ -553,7 +573,8 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   with `DocxDocument`: no fillable tag (a value tag of the body, a header or a
   footer whose form raises no warning) whose name the data has may be left,
   listed or in its part's text; every fillable tag and merge field the data
-  lacks must still be there and warned `templateValueMissing`; no
+  lacks must still be there and warned `templateValueMissing` (past the ten
+  distinct names a part's warning keeps, by the one whose detail is null); no
   `MERGEFIELD` the data names may be left; a tag inside a section, or a
   section tag, is checked by the fill's warnings: warned missing, it stays;
   otherwise it is gone; a picture placeholder is checked by the fill's
@@ -669,8 +690,11 @@ on every cell of the read file (the benchmark of synthetic values is in
 `jet_core`). `xlsx_model_generate_benchmark_test.dart` generates 100,000 and
 1,000,000 rows of 12 columns with `XlsxWorkbook()` and saves them, beside the
 two writers, with links, rules and structural edits timed on the generated
-sheet. The quality gate does not run them; run them by hand on the VM and
-in Chrome (`dart test benchmark` runs all eight). They record figures and fail
+sheet. `docx_template_benchmark_test.dart` fills T3's invoice template into a
+1,000-line invoice and into 10,000 five-line documents from one template, with
+the logo and signature pictures, timing the open of each fill's copy too. The
+quality gate does not run them; run them by hand on the VM and in Chrome
+(`dart test benchmark` runs all nine). They record figures and fail
 on none (`docs/benchmark.md`):
 
 ```bash

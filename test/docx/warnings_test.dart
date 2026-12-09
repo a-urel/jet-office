@@ -392,6 +392,45 @@ void main() {
       }
     });
 
+    test('the picture messages say what T3 fills', () {
+      String message(DocxWarningCode code, OfficeLocale locale) =>
+          (DocxWarningCollector()
+                ..add(code, part: '/word/document.xml', detail: '{{logo}}'))
+              .warnings
+              .single
+              .message(locale);
+      final String notText = message(
+        DocxWarningCode.templateValueNotText,
+        OfficeLocale.en,
+      );
+      expect(notText, contains('merge field'));
+      expect(notText, isNot(contains('later')));
+      expect(
+        message(DocxWarningCode.templateValueNotText, OfficeLocale.de),
+        isNot(contains('später')),
+      );
+      expect(
+        message(DocxWarningCode.templateValueNotText, OfficeLocale.tr),
+        isNot(contains('daha sonra')),
+      );
+      final String notPicture = message(
+        DocxWarningCode.templateValueNotPicture,
+        OfficeLocale.en,
+      );
+      expect(notPicture, contains('PNG'));
+      expect(notPicture, contains('the tag'));
+      for (final OfficeLocale l in <OfficeLocale>[
+        OfficeLocale.de,
+        OfficeLocale.tr,
+      ]) {
+        expect(
+          message(DocxWarningCode.templateValueNotPicture, l),
+          contains('PNG'),
+          reason: '$l',
+        );
+      }
+    });
+
     test(
       'fourteen template codes',
       () => expect(

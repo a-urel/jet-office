@@ -17,6 +17,7 @@ import 'package:jet_office/src/opc/change_log.dart' show ChangeSet;
 import 'package:jet_office/src/opc/ooxml.dart' show Ns, RelType;
 import 'package:test/test.dart';
 
+import '../../../tool/src/anchored_images.dart';
 import '../../../tool/src/docx_ids.dart';
 import '../../../tool/src/part_compare.dart';
 import '../../fixtures/m4_fixtures.dart' show png4x2;
@@ -291,19 +292,19 @@ void main() {
             'a text box',
             '<w:r>${textBoxAround('<w:p>${_placeholder(descr: '{{logo}}')}'
             '</w:p>')}</w:r>',
-            DocxWarningCode.templatePlaceholderNotTyped,
+            DocxWarningCode.templateTagNotTyped,
           ),
           (
             'a content control',
             '<w:sdt><w:sdtPr><w:alias w:val="Logo"/></w:sdtPr><w:sdtContent>'
                 '${_placeholder(descr: '{{logo}}')}</w:sdtContent></w:sdt>',
-            DocxWarningCode.templatePlaceholderInContentControl,
+            DocxWarningCode.templateTagInContentControl,
           ),
           (
             'a tracked insertion',
             '<w:ins w:id="1" w:author="Ada" w:date="2026-01-01T00:00:00Z">'
                 '${_placeholder(descr: '{{logo}}')}</w:ins>',
-            DocxWarningCode.templatePlaceholderInRevision,
+            DocxWarningCode.templateTagInRevision,
           ),
         ]) {
       test('in $what is reported, not filled', () {
@@ -484,18 +485,14 @@ void main() {
         final Uint8List template = _body(run);
         final DocxTemplateTag tag = _only(template);
         expect(tag.kind, DocxTemplateTagKind.picture, reason: what);
-        expect(
-          tag.problem,
-          DocxWarningCode.templatePlaceholderNotTyped,
-          reason: what,
-        );
+        expect(tag.problem, DocxWarningCode.templateTagNotTyped, reason: what);
         final DocxResult filled = DocxTemplate(
           template,
         ).fill(<String, Object?>{'logo': OfficeImage(png4x2)});
         expect(
           filled.warnings.map((DocxWarning w) => (w.code, w.detail)),
           <(DocxWarningCode, String?)>[
-            (DocxWarningCode.templatePlaceholderNotTyped, '{{logo}}'),
+            (DocxWarningCode.templateTagNotTyped, '{{logo}}'),
           ],
           reason: what,
         );
@@ -516,17 +513,14 @@ void main() {
           '<mc:Fallback/></mc:AlternateContent>',
         ),
       );
-      expect(
-        _only(template).problem,
-        DocxWarningCode.templatePlaceholderNotTyped,
-      );
+      expect(_only(template).problem, DocxWarningCode.templateTagNotTyped);
       final DocxResult filled = DocxTemplate(
         template,
       ).fill(<String, Object?>{'logo': OfficeImage(png4x2)});
       expect(
         filled.warnings.map((DocxWarning w) => (w.code, w.detail)),
         <(DocxWarningCode, String?)>[
-          (DocxWarningCode.templatePlaceholderNotTyped, '{{logo}}'),
+          (DocxWarningCode.templateTagNotTyped, '{{logo}}'),
         ],
       );
       expect(comparePackages(template, filled.bytes), isEmpty);
@@ -1399,16 +1393,9 @@ List<String> _anchors(Uint8List docx, {String part = 'document.xml'}) =>
         m.group(0)!,
     ];
 
-/// The image bytes each `wp:anchor` of `word/<part>` of [docx] shows, by
-/// its blip's `r:embed` and the part's relationships.
+/// The image bytes each `wp:anchor` of `word/<part>` of [docx] shows
+/// (`anchoredImages`).
 List<Uint8List> _anchoredImages(
   Uint8List docx, {
   String part = 'document.xml',
-}) {
-  final Map<String, Uint8List> parts = readXlsxBytes(docx);
-  final String rels = utf8.decode(parts['word/_rels/$part.rels']!);
-  return <Uint8List>[
-    for (final String anchor in _anchors(docx, part: part))
-      parts['word/${RegExp('<Relationship [^>]*Id="${RegExp(r'r:embed="([^"]+)"').firstMatch(anchor)!.group(1)}"[^>]*Target="([^"]+)"').firstMatch(rels)!.group(1)}']!,
-  ];
-}
+}) => anchoredImages(readXlsxBytes(docx), 'word/$part');

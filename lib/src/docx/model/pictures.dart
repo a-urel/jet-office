@@ -357,7 +357,7 @@ DocxPicture replacedPicture(
   final bool rename =
       renameFromTag || (read._replacement?.renameFromTag ?? false);
   final String name = rename
-      ? 'Picture ${readDrawingBox(xml).docPrId ?? ''}'
+      ? renamedPictureName(readDrawingBox(xml).docPrId)
       : read.name;
   return DocxPicture._replaced(xml, (
     image: image,
@@ -423,7 +423,7 @@ DocxOpaqueRunContent replacedAnchoredPicture(
   final PictureReplacement? before = read._replacement;
   final bool rename = renameFromTag || (before?.renameFromTag ?? false);
   final String name = rename
-      ? 'Picture ${readDrawingBox(xml).docPrId ?? ''}'
+      ? renamedPictureName(readDrawingBox(xml).docPrId)
       : before?.name ?? drawingName(xml);
   return DocxOpaqueRunContent._replaced(xml, (
     image: image,

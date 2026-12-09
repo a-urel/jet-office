@@ -18,7 +18,12 @@ import '../../common/image.dart' show OfficeImage, checkImage;
 import '../../opc/opaque_xml.dart';
 import '../../xml/xml_escape.dart' show scrubXmlText;
 import '../drawing.dart'
-    show drawingName, drawingSizedToPage, emuPerPoint, readDrawingBox;
+    show
+        drawingName,
+        drawingSizedToPage,
+        emuPerPoint,
+        readDrawingBox,
+        renamedPictureName;
 
 part 'pictures.dart';
 

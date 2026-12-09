@@ -168,6 +168,21 @@ DocxResult docxListExport() {
   return list;
 }
 
+DocxResult docxTemplateFill(Uint8List templateBytes, Uint8List logoPng) {
+  final DocxTemplate template = DocxTemplate(templateBytes);
+  final DocxResult invoice = template.fill(<String, Object?>{
+    'customer': <String, Object?>{'name': 'Acme A.Ş.'},
+    'total': FormatDecimal('1234.56'),
+    'lines': <Map<String, Object?>>[
+      <String, Object?>{'item': 'Tea', 'amount': FormatDecimal('3.50')},
+      <String, Object?>{'item': 'Cake', 'amount': FormatDecimal('12')},
+    ],
+    'logo': DocxTemplatePicture(OfficeImage(logoPng), widthPt: 72),
+  }, options: const DocxTemplateOptions(locale: FormatLocale.trTR));
+  // invoice.warnings lists every tag that could not be filled.
+  return invoice;
+}
+
 XlsxResult modelGenerate() {
   final XlsxWorkbook book = XlsxWorkbook();
   final XlsxSheet prices = book.addSheet('Prices');
@@ -255,6 +270,37 @@ void main() {
       );
     },
   );
+
+  test('README DOCX template block fills tags, a section and a picture', () {
+    final DocxDocument template = DocxDocument();
+    template.body
+      ..addParagraph('{{logo}}')
+      ..addParagraph('Customer: {{customer.name}}')
+      ..addParagraph('{{#lines}}')
+      ..addParagraph('{{item}}: {{amount:#,##0.00}}')
+      ..addParagraph('{{/lines}}')
+      ..addParagraph('Total: {{total:#,##0.00}}');
+    final DocxResult invoice = docxTemplateFill(template.save().bytes, png4x2);
+    expect(invoice.warnings, isEmpty);
+    final List<DocxParagraph> paragraphs = DocxDocument.open(
+      invoice.bytes,
+    ).body.blocks.whereType<DocxParagraph>().toList();
+    expect(
+      <String>[for (final DocxParagraph p in paragraphs) p.text],
+      <String>[
+        '', // a new document's empty first paragraph
+        '',
+        'Customer: Acme A.Ş.',
+        'Tea: 3,50',
+        'Cake: 12,00',
+        'Total: 1.234,56',
+      ],
+    );
+    final DocxPicture logo =
+        paragraphs[1].inlines.whereType<DocxRun>().single.content.single
+            as DocxPicture;
+    expect(logo.widthPt, 72);
+  });
 
   test('README DOCX pictures block saves a picture, a link and a title', () {
     final DocxResult linked = docxPictures(png4x2);

@@ -239,6 +239,21 @@
 /// [DocxListExport.writeTo] writes into the last section of a
 /// [DocxDocument], and [DocxListExport.toDocx] makes a document of its own.
 ///
+/// [DocxTemplate] fills a Word template with data: `{{path}}` and
+/// `{{path:format}}` tags and `MERGEFIELD`s show values as [NumberFormatter]
+/// does, in [DocxTemplateOptions.locale]; `{{#path}}`, `{{^path}}` and
+/// `{{/path}}` sections repeat table rows, blocks or inline content for each
+/// item of a list, show or remove content by a condition, or give a map as
+/// the scope of the tags inside; a picture whose alternative text is a tag
+/// shows the data's image in its box ([DocxTemplatePicture],
+/// [DocxTemplatePictureFit]), and a picture given to a text tag becomes an
+/// inline picture. The template opens once and [DocxTemplate.fill] makes a
+/// new document per call; [DocxTemplate.fillDocument] fills a
+/// [DocxDocument] in place as one edit. [DocxTemplate.tags] lists every tag
+/// as a [DocxTemplateTag] of a [DocxTemplateTagKind]. What cannot be filled
+/// stays as written and is reported as a [DocxWarning] whose code starts
+/// with `template`.
+///
 /// This file is the whole public API. Everything under `lib/src/` is private,
 /// and a type is public only once it is exported here.
 ///

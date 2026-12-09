@@ -188,9 +188,9 @@ DocxWarning _docxSample(DocxWarningCode code, {bool one = false}) {
     case DocxWarningCode.templateFormatWarning:
     case DocxWarningCode.templateSwitchUnsupported:
     case DocxWarningCode.templateFieldNotTyped:
-    case DocxWarningCode.templatePlaceholderInRevision:
-    case DocxWarningCode.templatePlaceholderInContentControl:
-    case DocxWarningCode.templatePlaceholderNotTyped:
+    case DocxWarningCode.templateTagInRevision:
+    case DocxWarningCode.templateTagInContentControl:
+    case DocxWarningCode.templateTagNotTyped:
     case DocxWarningCode.templateRepeatDroppedAnnotation:
     case DocxWarningCode.templateRemovalDroppedAnnotation:
     case DocxWarningCode.templateLimitExceeded:

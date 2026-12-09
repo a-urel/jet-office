@@ -89,7 +89,7 @@ void main() {
     expect(sdt.map, isNull);
     expect(
       sdt.entries.single.problem,
-      DocxWarningCode.templatePlaceholderInContentControl,
+      DocxWarningCode.templateTagInContentControl,
     );
   });
 
@@ -340,10 +340,7 @@ void main() {
       256,
     ).single;
     expect(p.sites, isEmpty);
-    expect(
-      p.entries.single.problem,
-      DocxWarningCode.templatePlaceholderInRevision,
-    );
+    expect(p.entries.single.problem, DocxWarningCode.templateTagInRevision);
   });
 
   test('crossesMerge is set on a tag in a row whose cell continues a merge '

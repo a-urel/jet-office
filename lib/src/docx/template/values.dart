@@ -19,36 +19,62 @@ import 'template.dart' show DocxTemplatePicture;
 /// `Duration`, `OfficeImage`, `DocxTemplatePicture` or `null`, or a `List` or a
 /// `Map` with `String` keys of such values. A `Map` or `List` that contains
 /// itself, directly or through others, is refused; one shared twice side by
-/// side is fine.
+/// side is fine. The walk keeps its own stack, so data nested however deep
+/// is checked without a stack overflow, and a path is
+/// built only for the message of the value it names.
 void checkTemplateData(Map<String, Object?> data) {
-  _check(data, 'data', Set<Object>.identity(), Set<Object>.identity());
-}
-
-void _check(Object? value, String path, Set<Object> onPath, Set<Object> done) {
-  if (value == null ||
-      value is String ||
-      value is num ||
-      value is FormatDecimal ||
-      value is bool ||
-      value is DateTime ||
-      value is Duration ||
-      value is OfficeImage ||
-      value is DocxTemplatePicture) {
-    return;
-  }
-  if (value is Map || value is List) {
-    if (done.contains(value)) return;
-    if (!onPath.add(value)) {
-      throw ArgumentError.value(
-        path,
-        'data',
-        'The value at $path contains itself.',
-      );
+  final Set<Object> onPath = Set<Object>.identity();
+  final Set<Object> done = Set<Object>.identity();
+  final List<_CheckFrame> stack = <_CheckFrame>[];
+  // Visits [value] at [step] under [parent]: returns the frame of a map or
+  // list to descend into, or `null` for a leaf or a container already done.
+  _CheckFrame? visit(Object? value, _CheckFrame? parent, String step) {
+    if (value == null ||
+        value is String ||
+        value is num ||
+        value is FormatDecimal ||
+        value is bool ||
+        value is DateTime ||
+        value is Duration ||
+        value is OfficeImage ||
+        value is DocxTemplatePicture) {
+      return null;
     }
-    if (value is Map) {
-      for (final MapEntry<Object?, Object?> entry in value.entries) {
-        final Object? key = entry.key;
+    if (value is Map || value is List) {
+      if (done.contains(value)) return null;
+      if (!onPath.add(value)) {
+        final String path = _checkPath(parent, step);
+        throw ArgumentError.value(
+          path,
+          'data',
+          'The value at $path contains itself.',
+        );
+      }
+      return _CheckFrame(value, parent, step);
+    }
+    final String path = _checkPath(parent, step);
+    throw ArgumentError.value(
+      path,
+      'data',
+      'The value at $path is a ${value.runtimeType}; a template takes a '
+          'String, num, FormatDecimal, bool, DateTime, Duration, OfficeImage, '
+          'DocxTemplatePicture, null, or a List or Map of them.',
+    );
+  }
+
+  final _CheckFrame? root = visit(data, null, 'data');
+  if (root != null) stack.add(root);
+  while (stack.isNotEmpty) {
+    final _CheckFrame frame = stack.last;
+    final Object container = frame.container;
+    _CheckFrame? child;
+    if (container is Map) {
+      final Iterator<MapEntry<Object?, Object?>> entries = frame.entries ??=
+          container.entries.iterator;
+      while (child == null && entries.moveNext()) {
+        final Object? key = entries.current.key;
         if (key is! String) {
+          final String path = _checkPath(frame.parent, frame.step);
           throw ArgumentError.value(
             path,
             'data',
@@ -56,25 +82,49 @@ void _check(Object? value, String path, Set<Object> onPath, Set<Object> done) {
                 '(${key.runtimeType}).',
           );
         }
-        _check(entry.value, "$path['$key']", onPath, done);
+        child = visit(entries.current.value, frame, "['$key']");
       }
     } else {
-      final List<Object?> list = value as List<Object?>;
-      for (int i = 0; i < list.length; i++) {
-        _check(list[i], '$path[$i]', onPath, done);
+      final List<Object?> list = container as List<Object?>;
+      while (child == null && frame.index < list.length) {
+        final int i = frame.index++;
+        child = visit(list[i], frame, '[$i]');
       }
     }
-    onPath.remove(value);
-    done.add(value);
-    return;
+    if (child != null) {
+      stack.add(child);
+    } else {
+      stack.removeLast();
+      onPath.remove(container);
+      done.add(container);
+    }
   }
-  throw ArgumentError.value(
-    path,
-    'data',
-    'The value at $path is a ${value.runtimeType}; a template takes a String, '
-        'num, FormatDecimal, bool, DateTime, Duration, OfficeImage, '
-        'DocxTemplatePicture, null, or a List or Map of them.',
-  );
+}
+
+/// A map or list on the check's stack: where it is and how far it is read.
+final class _CheckFrame {
+  _CheckFrame(this.container, this.parent, this.step);
+
+  final Object container;
+  final _CheckFrame? parent;
+
+  /// Its own step of the path: `data`, `['key']` or `[i]`.
+  final String step;
+
+  /// The next element of a list to read.
+  int index = 0;
+
+  /// The entries of a map, once reading them has begun.
+  Iterator<MapEntry<Object?, Object?>>? entries;
+}
+
+/// The path of the value at [step] under [parent], such as `data['a'][2]`.
+String _checkPath(_CheckFrame? parent, String step) {
+  final List<String> steps = <String>[step];
+  for (_CheckFrame? f = parent; f != null; f = f.parent) {
+    steps.add(f.step);
+  }
+  return steps.reversed.join();
 }
 
 /// [value] as a picture: a [DocxTemplatePicture] as it is, a bare

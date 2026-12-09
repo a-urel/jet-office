@@ -303,6 +303,30 @@ void main() {
       );
     });
 
+    test('a drawing without a docPr id is renamed Picture, no space', () {
+      final String drawing = _wordInline
+          .replaceAll(
+            '<wp:docPr id="2" name="Picture 2" descr="{{logo}}"/>',
+            '<wp:docPr name="{{logo}}"/>',
+          )
+          .replaceAll(
+            '<pic:cNvPr id="2" name="Picture 2" descr="{{logo}}"/>',
+            '<pic:cNvPr id="0" name="{{logo}}"/>',
+          );
+      final String out = _rewrite(
+        drawing,
+        const DrawingImageRewrite(
+          cx: 2000000,
+          cy: 1000000,
+          renameFromTag: true,
+        ),
+      );
+      expect(out, contains('<wp:docPr name="Picture"/>'));
+      expect(out, contains('<pic:cNvPr id="0" name="Picture"/>'));
+      expect(renamedPictureName(null), 'Picture');
+      expect(renamedPictureName('7'), 'Picture 7');
+    });
+
     test('rewrite removes descr when the value has none', () {
       final String out = _rewrite(
         _wordInline,

@@ -291,7 +291,7 @@ List<DocxFixture> docxFixtures() => <DocxFixture>[
     expectedWarnings: const <DocxWarningCode, int>{
       DocxWarningCode.templateValueNotPicture: 1,
       DocxWarningCode.templateValueMissing: 1,
-      DocxWarningCode.templatePlaceholderInRevision: 1,
+      DocxWarningCode.templateTagInRevision: 1,
     },
   ),
   DocxFixture(

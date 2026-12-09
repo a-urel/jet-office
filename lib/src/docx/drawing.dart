@@ -344,7 +344,7 @@ void writeRewrittenDrawing(
   final String cx = '${rewrite.cx}';
   final String cy = '${rewrite.cy}';
   final String? newName = rewrite.renameFromTag
-      ? 'Picture ${facts.docPrId ?? ''}'
+      ? renamedPictureName(facts.docPrId)
       : null;
   // The namespace and local name of each open element, innermost last.
   final List<(String, String)> open = <(String, String)>[];
@@ -493,6 +493,11 @@ _DrawingFacts _drawingFacts(OpaqueXml drawing) {
   }
   return facts;
 }
+
+/// The name a picture whose name held a template tag takes: `Picture <id>`
+/// with its `wp:docPr` id [docPrId] as read, or `Picture` when it has none.
+String renamedPictureName(String? docPrId) =>
+    docPrId == null ? 'Picture' : 'Picture $docPrId';
 
 /// The box of the read picture [drawing], its `wp:extent` in exact EMU
 /// (each side `null` when missing or not a non-negative whole number, as

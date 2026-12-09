@@ -11,8 +11,9 @@ Pre-release (`0.1.0-dev.1`). The package is not published to pub.dev
 (`publish_to: none`) until the owner decides. Phase 1 writes XLSX files and
 phase 2 reads them, and phase 3 opens, edits and saves them (milestones W1
 to W6; the model's names are fixed). Phase 4, DOCX,
-is built (milestones D1 to D6) and each milestone is checked in Word; see
-"DOCX" below.
+is built (milestones D1 to D6) and each milestone is checked in Word, and so
+is the DOCX template fill (milestones T1 to T3; the owner's Word check of T3
+is open); see "DOCX" below.
 
 ## Installing
 
@@ -334,6 +335,35 @@ document you have, and `OfficeProperties.copyWith` changes one property of a
 file and keeps the rest. [`example/jet_office_example.dart`](example/jet_office_example.dart)
 writes the Excel list above and the same rows as a Word list.
 
+`DocxTemplate` fills a Word template with data. A `{{path}}` or
+`{{path:format}}` tag in the text, and a Word `MERGEFIELD`, show a value as
+`NumberFormatter` does; `{{#lines}}` … `{{/lines}}` repeats the table rows or
+paragraphs between them for each item of a list, shows them or not by a
+condition (`{{^paid}}` for the opposite), or makes a map the scope of the tags
+inside; a picture whose alternative text is `{{logo}}` shows the image you
+give in its box, keeping the image's proportions unless you ask for
+`DocxTemplatePictureFit.stretch`, and a picture given to a text tag becomes an
+inline picture. The template is read once; each `fill` makes a new document.
+Exact amounts go in as `FormatDecimal`:
+
+```dart
+final DocxTemplate template = DocxTemplate(templateBytes);
+final DocxResult invoice = template.fill(<String, Object?>{
+  'customer': <String, Object?>{'name': 'Acme A.Ş.'},
+  'total': FormatDecimal('1234.56'),
+  'lines': <Map<String, Object?>>[
+    <String, Object?>{'item': 'Tea', 'amount': FormatDecimal('3.50')},
+    <String, Object?>{'item': 'Cake', 'amount': FormatDecimal('12')},
+  ],
+  'logo': DocxTemplatePicture(OfficeImage(logoPng), widthPt: 72),
+}, options: const DocxTemplateOptions(locale: FormatLocale.trTR));
+// invoice.warnings lists every tag that could not be filled.
+```
+
+What cannot be filled (a missing value, a malformed tag, a tag in a tracked
+change, a content control or a text box) stays as written and is reported in
+the result's warnings; `template.tags` lists every tag before a fill.
+
 Paragraphs, runs and their text, tabs and breaks, their formatting, the
 styles, the numbering, tables, sections, headers, footers, complex fields,
 inline pictures, hyperlinks, bookmarks and the document properties are typed
@@ -454,8 +484,9 @@ with lower bounds: time and memory follow the size of the XML.
 
 - XLSX is complete; DOCX is complete for phase 4 (paragraphs, text, formatting,
   styles, lists, tables, sections, headers, footers, fields, inline pictures,
-  hyperlinks, bookmarks, properties and `DocxListExport`); floating pictures,
-  charts, notes and comments are kept as written but not typed. The writer
+  hyperlinks, bookmarks, properties, `DocxListExport` and `DocxTemplate`);
+  floating pictures, charts, notes and comments are kept as written but not
+  typed (a template fill swaps the image of a floating picture placeholder). The writer
   writes no charts, pivot tables, macros or encryption.
 - The reader reads values, formulas, number formats and merged ranges; it
   reads no other styles, notes, pictures or tables, and does not calculate
