@@ -38,7 +38,10 @@ and the three fill limits, and the rules of `0024` a review found wrong;
 supersedes six sentences of `0024`: a missing section name, which problems
 throw, how tags and merge fields look names up, what a fill consumes, what
 `comparePackages` proves and the limits; it also fixes the fill rules a spec
-review found loose) before any design change.
+review found loose) and `0026` (T3: DOCX template pictures, a placeholder
+found by its alt text or name and filled in its box, anchored placeholders
+swapped too, and the template fill's public names fixed; supersedes parts of
+`0024` and `0025`) before any design change.
 
 Phase 3, the workbook model, is complete at W6 (proof and release readiness):
 its names are fixed, so a rename of a public name of `XlsxWorkbook` is breaking
