@@ -10,13 +10,18 @@ import 'package:jet_office/jet_office.dart';
 import 'package:test/test.dart';
 
 import '../../../tool/src/part_compare.dart';
+import '../../support/owner_docx.dart';
 
 void main() {
   final List<File> files =
       Directory('test/fixtures/owner/docx')
           .listSync()
           .whereType<File>()
-          .where((File f) => f.path.endsWith('.docx'))
+          .where(
+            (File f) =>
+                f.path.endsWith('.docx') &&
+                !isWordLockFile(f.uri.pathSegments.last),
+          )
           .toList()
         ..sort((File a, File b) => a.path.compareTo(b.path));
 
