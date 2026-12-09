@@ -12,6 +12,7 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart' show ZLibEncoder, getCrc32;
 import 'package:jet_office/src/opc/ooxml.dart';
 
 import '../../fixtures/m4_fixtures.dart' show png4x2;
@@ -262,3 +263,166 @@ Uint8List drawingsByHandDocx() => buildZip(<String, List<int>>{
   'word/header1.xml': utf8.encode(_header),
   'word/_rels/header1.xml.rels': utf8.encode(_headerRels),
 }, store: true);
+
+/// The Word 2010 drawing namespace, of `a14:imgProps` and `a14:useLocalDpi`.
+const String _a14 = 'http://schemas.microsoft.com/office/drawing/2010/main';
+
+/// The Office 2016 SVG namespace, of `asvg:svgBlip`.
+const String _asvg =
+    'http://schemas.microsoft.com/office/drawing/2016/SVG/main';
+
+/// The `w:drawing` of a template's placeholder as Word for Mac writes an
+/// inline picture: `wp:docPr` id 2 with [descr] and [name] (each left out
+/// when `null`), `pic:cNvPr` repeating them, a box of [extentCx] by
+/// [extentCy] EMU, the template's image by `rId4`, a brightness effect and,
+/// with [svgBlip], an SVG extension naming `rId5` beside `a14:useLocalDpi`,
+/// with [crop] an `a:srcRect`.
+String placeholderDrawing({
+  String? descr = '{{logo}}',
+  String? name = 'Picture 2',
+  int extentCx = 2000000,
+  int extentCy = 1000000,
+  bool svgBlip = false,
+  bool crop = false,
+}) {
+  final String alt =
+      '${name == null ? '' : ' name="$name"'}'
+      '${descr == null ? '' : ' descr="$descr"'}';
+  return '<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+      '<wp:extent cx="$extentCx" cy="$extentCy"/>'
+      '<wp:effectExtent l="0" t="0" r="0" b="0"/>'
+      '<wp:docPr id="2"$alt/>'
+      '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/>'
+      '</wp:cNvGraphicFramePr>'
+      '<a:graphic><a:graphicData uri="$_pic"><pic:pic>'
+      '<pic:nvPicPr><pic:cNvPr id="2"$alt/><pic:cNvPicPr/></pic:nvPicPr>'
+      '<pic:blipFill><a:blip r:embed="rId4"><a:lum bright="20000"/>'
+      '${svgBlip ? '<a:extLst>'
+                '<a:ext uri="{28A0092B-C50C-407E-A947-70E740481C1C}">'
+                '<a14:useLocalDpi val="0"/></a:ext>'
+                '<a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">'
+                '<asvg:svgBlip r:embed="rId5"/></a:ext></a:extLst>' : ''}'
+      '</a:blip>${crop ? '<a:srcRect l="10000" t="5000" r="10000"/>' : ''}'
+      '<a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+      '<pic:spPr><a:xfrm><a:off x="0" y="0"/>'
+      '<a:ext cx="$extentCx" cy="$extentCy"/></a:xfrm>'
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+      '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing>';
+}
+
+/// A template holding one placeholder picture ([placeholderDrawing] with
+/// [descr], [name], [extentCx], [extentCy], [svgBlip] and [crop]) after the
+/// text `Logo: ` in its run: in the body's first paragraph, in the one cell
+/// of a table when [inCell], or in the header when [inHeader] (the body then
+/// holds text only). The part holding it relates `rId4` to
+/// `word/media/image1.png` ([png4x2]) and, with [svgBlip], `rId5` to
+/// `word/media/image2.svg`. Every entry is stored.
+Uint8List inlinePlaceholderDocument({
+  String? descr = '{{logo}}',
+  String? name = 'Picture 2',
+  int extentCx = 2000000,
+  int extentCy = 1000000,
+  bool inHeader = false,
+  bool inCell = false,
+  bool svgBlip = false,
+  bool crop = false,
+}) {
+  final String drawing = placeholderDrawing(
+    descr: descr,
+    name: name,
+    extentCx: extentCx,
+    extentCy: extentCy,
+    svgBlip: svgBlip,
+    crop: crop,
+  );
+  final String run =
+      '<w:r><w:t xml:space="preserve">Logo: </w:t>$drawing</w:r>';
+  final String paragraph = '<w:p>$run</w:p>';
+  const String decls =
+      '$_decls xmlns:a14="$_a14" xmlns:asvg="$_asvg" '
+      'xmlns:mc="${Ns.mc}" mc:Ignorable="a14"';
+  final String placed = inCell
+      ? '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>'
+            '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>'
+            '<w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>$paragraph'
+            '</w:tc></w:tr></w:tbl>'
+      : paragraph;
+  final String body = inHeader ? _p('Body text') : placed;
+  final String sectPr =
+      '<w:sectPr>${inHeader ? '<w:headerReference w:type="default" r:id="rId11"/>' : ''}'
+      '<w:pgSz w:w="11906" w:h="16838"/></w:sectPr>';
+  final String images =
+      '${_rel('rId4', RelType.image, 'media/image1.png')}'
+      '${svgBlip ? _rel('rId5', RelType.image, 'media/image2.svg') : ''}';
+  String rels(String inner) =>
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+      '<Relationships xmlns="$packageRelsNs">$inner</Relationships>';
+  return buildZip(<String, List<int>>{
+    '[Content_Types].xml': utf8.encode(
+      '<Types xmlns="$contentTypesNs">'
+      '<Default Extension="rels" ContentType="${ContentType.relationships}"/>'
+      '<Default Extension="xml" ContentType="application/xml"/>'
+      '<Default Extension="png" ContentType="${ContentType.png}"/>'
+      '${svgBlip ? '<Default Extension="svg" ContentType="image/svg+xml"/>' : ''}'
+      '<Override PartName="/word/document.xml" '
+      'ContentType="${ContentType.wmlDocument}"/>'
+      '${inHeader ? '<Override PartName="/word/header1.xml" '
+                'ContentType="${ContentType.wmlHeader}"/>' : ''}'
+      '</Types>',
+    ),
+    '_rels/.rels': utf8.encode(
+      rels(_rel('rId1', RelType.officeDocument, 'word/document.xml')),
+    ),
+    'word/document.xml': utf8.encode(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+      '<w:document $decls><w:body>$body$sectPr</w:body></w:document>',
+    ),
+    'word/_rels/document.xml.rels': utf8.encode(
+      rels(inHeader ? _rel('rId11', RelType.header, 'header1.xml') : images),
+    ),
+    if (inHeader)
+      'word/header1.xml': utf8.encode(
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n'
+        '<w:hdr $decls>$paragraph</w:hdr>',
+      ),
+    if (inHeader) 'word/_rels/header1.xml.rels': utf8.encode(rels(images)),
+    'word/media/image1.png': png4x2,
+    if (svgBlip)
+      'word/media/image2.svg': utf8.encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="2"/>',
+      ),
+  }, store: true);
+}
+
+/// A PNG of [width] by [height] pixels, opaque RGB, every pixel the colour
+/// [rgb]: a whole image a decoder reads, not only its header, so a file that
+/// shows it opens in Word.
+Uint8List pngOfSize(int width, int height, {int rgb = 0x3366CC}) {
+  List<int> be32(int v) => <int>[
+    (v >> 24) & 0xFF,
+    (v >> 16) & 0xFF,
+    (v >> 8) & 0xFF,
+    v & 0xFF,
+  ];
+  List<int> chunk(String type, List<int> data) {
+    final List<int> typed = <int>[...ascii.encode(type), ...data];
+    return <int>[...be32(data.length), ...typed, ...be32(getCrc32(typed))];
+  }
+
+  final List<int> rows = <int>[
+    for (int y = 0; y < height; y++) ...<int>[
+      0,
+      for (int x = 0; x < width; x++) ...<int>[
+        (rgb >> 16) & 0xFF,
+        (rgb >> 8) & 0xFF,
+        rgb & 0xFF,
+      ],
+    ],
+  ];
+  return Uint8List.fromList(<int>[
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, //
+    ...chunk('IHDR', <int>[...be32(width), ...be32(height), 8, 2, 0, 0, 0]),
+    ...chunk('IDAT', const ZLibEncoder().encode(rows)),
+    ...chunk('IEND', const <int>[]),
+  ]);
+}

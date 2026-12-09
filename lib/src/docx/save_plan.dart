@@ -22,7 +22,8 @@
 /// objects use it, while a hyperlink, its own key, gets one of its own, as
 /// Word writes two links to one address.
 ///
-/// A built picture's image goes in a media part: one of the package that
+/// A built picture's image, and the new image of a read picture whose image
+/// was replaced, goes in a media part: one of the package that
 /// holds the same image ([DrawingMediaIndex.partFor]: the same bytes, then
 /// equal ones), else a new `word/media/image<n>.png` or `.jpeg` with the
 /// next free number and a default content type for its extension. A part of
@@ -122,10 +123,12 @@ final class SavePlan {
     );
   }
 
-  /// Gives the built [picture] of [part] its media part and the image
+  /// Gives the built [picture] of [part], or a read one whose image was
+  /// replaced (T3, plan P1, Ruling 10), its media part and the image
   /// relationship of [part] to it, under the picture for the writer.
   void _planPicture(String part, DocxPicture picture) {
-    final OfficeImage? image = builtPictureImage(picture);
+    final OfficeImage? image =
+        builtPictureImage(picture) ?? pictureReplacement(picture)?.image;
     if (image == null) return;
     final String media = _mediaPartFor(image);
     final Map<Object, String> ids = _relationships.putIfAbsent(

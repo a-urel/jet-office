@@ -26,6 +26,8 @@ library;
 
 import '../drawingml/picture.dart';
 import '../opc/ooxml.dart' show Ns;
+import '../opc/opaque_xml.dart';
+import '../xml/xml_escape.dart';
 import '../xml/xml_pull_reader.dart';
 import '../xml/xml_writer.dart';
 
@@ -259,4 +261,355 @@ DrawingPic? _readGraphicData(XmlPullReader r) {
 double? _points(String? emu) {
   if (emu == null || !_wholeNumber.hasMatch(emu)) return null;
   return int.parse(emu) / _emuPerPoint;
+}
+
+/// What [writeRewrittenDrawing] gives a read picture's drawing for a new
+/// image (T3, plan P1, Rulings 7 and 8): the box, `cx` by `cy` EMU, which
+/// `wp:extent` and the picture's `a:xfrm/a:ext` take; the [description],
+/// which `wp:docPr/@descr` becomes (removed when `null`); and whether the
+/// `wp:docPr/@name` held the template's tag, so it becomes `Picture <id>`
+/// after the drawing's `wp:docPr/@id` as read ([renameFromTag]).
+final class DrawingImageRewrite {
+  /// A rewrite to a box of [cx] by [cy] EMU (each at least 1), with
+  /// [description] and [renameFromTag] as the class says.
+  const DrawingImageRewrite({
+    required this.cx,
+    required this.cy,
+    this.description,
+    this.renameFromTag = false,
+  });
+
+  /// The width of the box in EMU.
+  final int cx;
+
+  /// The height of the box in EMU.
+  final int cy;
+
+  /// The new alternative text, or `null` to remove it.
+  final String? description;
+
+  /// Whether `wp:docPr/@name` held the tag and becomes `Picture <id>`.
+  final bool renameFromTag;
+}
+
+/// The Word 2010 drawing namespace, of `wp14:sizeRelH` and `wp14:sizeRelV`.
+const String _wp14 =
+    'http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing';
+
+/// Writes the `w:drawing` [drawing], a read picture's (a `wp:inline` or a
+/// `wp:anchor` showing one `pic:pic`), to [w] with [rewrite] applied, and
+/// nothing else changed (plan P1, Ruling 8):
+///
+/// - `wp:extent` and the `a:ext` of the picture's `a:xfrm` take the box,
+///   except in a drawing sized relative to the page (`wp14:sizeRelH` or
+///   `wp14:sizeRelV`), which keeps its size;
+/// - `wp:docPr/@descr` becomes the description or goes, and `@name` becomes
+///   `Picture <id>` when [DrawingImageRewrite.renameFromTag];
+/// - `pic:cNvPr/@descr` and `@name` follow the `wp:docPr` attribute they
+///   were equal to as read (a `descr` both lacked stays absent there);
+/// - `a:blip/@r:embed` becomes [embedId] (goes when `null`), `a:blip/@r:link`
+///   goes, and every `a:ext` of the blip's `a:extLst` that names a part by an
+///   attribute of the relationships namespace (`asvg:svgBlip`,
+///   `a14:imgProps`) goes, as it would show the old image.
+///
+/// Position, wrapping, effect extent, crop, rotation, border, blip effects
+/// and every other extension are written as read. The prefixes the drawing
+/// uses and the bindings [declaredAbove] lack are declared on its start tag,
+/// as [OpaqueXml.writeTo] declares them.
+void writeRewrittenDrawing(
+  XmlWriter w,
+  OpaqueXml drawing,
+  DrawingImageRewrite rewrite, {
+  required String? embedId,
+  Map<String, String> declaredAbove = const <String, String>{},
+}) {
+  final _DrawingFacts facts = _drawingFacts(drawing);
+  final XmlPullReader r = _readerOver(drawing);
+  final StringBuffer out = StringBuffer();
+  int copied = r.eventEnd;
+  void flush(int to) {
+    if (to > copied) out.write(r.sourceText(copied, to));
+  }
+
+  final bool resize = !facts.sizeRelative;
+  final String cx = '${rewrite.cx}';
+  final String cy = '${rewrite.cy}';
+  final String? newName = rewrite.renameFromTag
+      ? 'Picture ${facts.docPrId ?? ''}'
+      : null;
+  // The namespace and local name of each open element, innermost last.
+  final List<(String, String)> open = <(String, String)>[];
+  while (r.next()) {
+    final XmlEventType type = r.eventType;
+    if (type == XmlEventType.endElement) {
+      if (r.depth == 0) break;
+      if (r.eventEnd - r.eventStart != 2 && open.isNotEmpty) open.removeLast();
+      continue;
+    }
+    if (type != XmlEventType.startElement) continue;
+    final String ns = r.namespaceUri;
+    final String name = r.localName;
+    final (String, String)? parent = open.lastOrNull;
+    final (String, String)? grand = open.length > 1
+        ? open[open.length - 2]
+        : null;
+    final int depth = open.length;
+    if (facts.droppedExtensions.contains(r.eventStart)) {
+      flush(r.eventStart);
+      r.skip();
+      copied = r.eventEnd;
+      continue;
+    }
+    _Edit? edit;
+    if (depth == 2 && ns == Ns.wp && name == 'extent' && resize) {
+      edit = _Edit()
+        ..set('', 'cx', cx)
+        ..set('', 'cy', cy);
+    } else if (depth == 2 && ns == Ns.wp && name == 'docPr') {
+      edit = _Edit()..set('', 'descr', rewrite.description);
+      if (newName != null) edit.set('', 'name', newName);
+    } else if (ns == drawingPictureNamespace &&
+        name == 'cNvPr' &&
+        parent == (drawingPictureNamespace, 'nvPicPr')) {
+      edit = _Edit();
+      final String? descr = r.getAttribute('descr', namespaceUri: '');
+      if (descr != null && descr == facts.docPrDescr) {
+        edit.set('', 'descr', rewrite.description);
+      }
+      final String? own = r.getAttribute('name', namespaceUri: '');
+      if (newName != null && own != null && own == facts.docPrName) {
+        edit.set('', 'name', newName);
+      }
+    } else if (ns == _drawingMain &&
+        name == 'blip' &&
+        parent == (drawingPictureNamespace, 'blipFill')) {
+      edit = _Edit()
+        ..set(Ns.rel, 'embed', embedId)
+        ..set(Ns.rel, 'link', null);
+    } else if (ns == _drawingMain &&
+        name == 'ext' &&
+        parent == (_drawingMain, 'xfrm') &&
+        grand == (drawingPictureNamespace, 'spPr') &&
+        resize) {
+      edit = _Edit()
+        ..set('', 'cx', cx)
+        ..set('', 'cy', cy);
+    }
+    if (edit != null) {
+      final String? tag = edit.startTag(r);
+      if (tag != null) {
+        flush(r.eventStart);
+        out.write(tag);
+        copied = r.eventEnd;
+      }
+    }
+    if (!r.isEmptyElement) open.add((ns, name));
+  }
+  flush(r.eventStart);
+  w.raw(_withDeclarations(out.toString(), drawing, declaredAbove));
+}
+
+/// What [writeRewrittenDrawing] reads of a drawing before it writes it.
+final class _DrawingFacts {
+  bool sizeRelative = false;
+  String? docPrId;
+  String? docPrName;
+  String? docPrDescr;
+  int? extentCx;
+  int? extentCy;
+
+  /// The source offsets, in [_readerOver]'s text, of the blip extensions
+  /// that name another image.
+  final Set<int> droppedExtensions = <int>{};
+}
+
+_DrawingFacts _drawingFacts(OpaqueXml drawing) {
+  final _DrawingFacts facts = _DrawingFacts();
+  final XmlPullReader r = _readerOver(drawing);
+  final List<(String, String)> open = <(String, String)>[];
+  // The start of the blip extension open, and whether it names a part.
+  int? extension;
+  int extensionDepth = 0;
+  bool docPr = false;
+  bool extent = false;
+  while (r.next()) {
+    final XmlEventType type = r.eventType;
+    if (type == XmlEventType.endElement) {
+      if (r.depth == 0) break;
+      if (r.eventEnd - r.eventStart != 2 && open.isNotEmpty) open.removeLast();
+      if (extension != null && open.length < extensionDepth) extension = null;
+      continue;
+    }
+    if (type != XmlEventType.startElement) continue;
+    final String ns = r.namespaceUri;
+    final String name = r.localName;
+    final int depth = open.length;
+    final (String, String)? parent = open.lastOrNull;
+    if (depth == 2 &&
+        ns == _wp14 &&
+        (name == 'sizeRelH' || name == 'sizeRelV')) {
+      facts.sizeRelative = true;
+    } else if (depth == 2 && ns == Ns.wp && name == 'extent' && !extent) {
+      extent = true;
+      facts
+        ..extentCx = _wholeEmu(r.getAttribute('cx', namespaceUri: ''))
+        ..extentCy = _wholeEmu(r.getAttribute('cy', namespaceUri: ''));
+    } else if (depth == 2 && ns == Ns.wp && name == 'docPr' && !docPr) {
+      docPr = true;
+      facts
+        ..docPrId = r.getAttribute('id', namespaceUri: '')
+        ..docPrName = r.getAttribute('name', namespaceUri: '')
+        ..docPrDescr = r.getAttribute('descr', namespaceUri: '');
+    } else if (ns == _drawingMain &&
+        name == 'ext' &&
+        parent == (_drawingMain, 'extLst') &&
+        depth >= 2 &&
+        open[depth - 2] == (_drawingMain, 'blip')) {
+      extension = r.eventStart;
+      extensionDepth = depth + 1;
+    }
+    if (extension != null) {
+      for (int i = 0; i < r.attributeCount; i++) {
+        if (r.attributeNamespace(i) == Ns.rel) {
+          facts.droppedExtensions.add(extension);
+          break;
+        }
+      }
+    }
+    if (!r.isEmptyElement) {
+      open.add((ns, name));
+    } else if (extension != null && open.length < extensionDepth) {
+      extension = null;
+    }
+  }
+  return facts;
+}
+
+/// The box of the read picture [drawing], its `wp:extent` in exact EMU
+/// (each side `null` when missing or not a non-negative whole number, as
+/// `readInlineDrawing` reads it), and its `wp:docPr/@id` as written, `null`
+/// when absent: what a picture whose image is replaced is fitted in and
+/// renamed after (plan P1, Rulings 7 and 8).
+({int? cx, int? cy, String? docPrId}) readDrawingBox(OpaqueXml drawing) {
+  final _DrawingFacts facts = _drawingFacts(drawing);
+  return (cx: facts.extentCx, cy: facts.extentCy, docPrId: facts.docPrId);
+}
+
+int? _wholeEmu(String? emu) =>
+    emu == null || !_wholeNumber.hasMatch(emu) ? null : int.parse(emu);
+
+/// A reader of [drawing] inside a root that binds what it inherits, on that
+/// root's start.
+XmlPullReader _readerOver(OpaqueXml drawing) {
+  final StringBuffer source = StringBuffer('<r');
+  drawing.inheritedNamespaces.forEach((String prefix, String uri) {
+    source
+      ..write(prefix.isEmpty ? ' xmlns="' : ' xmlns:$prefix="')
+      ..write(escapeXmlAttribute(scrubXmlText(uri).text))
+      ..write('"');
+  });
+  source
+    ..write('>')
+    ..write(drawing.xml)
+    ..write('</r>');
+  // The element was read under the part's limits; it nests no deeper now.
+  final XmlPullReader r = XmlPullReader(source.toString(), maxDepth: 1 << 16);
+  r.next();
+  return r;
+}
+
+/// [xml], the rewritten [drawing], with the bindings it inherits that
+/// [declaredAbove] lacks declared on its start tag.
+String _withDeclarations(
+  String xml,
+  OpaqueXml drawing,
+  Map<String, String> declaredAbove,
+) {
+  final StringBuffer missing = StringBuffer();
+  drawing.inheritedNamespaces.forEach((String prefix, String uri) {
+    final String? above = declaredAbove[prefix] ?? (prefix.isEmpty ? '' : null);
+    if (above == uri) return;
+    missing
+      ..write(prefix.isEmpty ? ' xmlns="' : ' xmlns:$prefix="')
+      ..write(escapeXmlAttribute(scrubXmlText(uri).text))
+      ..write('"');
+  });
+  if (missing.isEmpty) return xml;
+  int at = 1;
+  while (at < xml.length) {
+    final int c = xml.codeUnitAt(at);
+    if (c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D || c == 0x2F) break;
+    if (c == 0x3E) break;
+    at++;
+  }
+  return '${xml.substring(0, at)}$missing${xml.substring(at)}';
+}
+
+/// The attributes one start tag of a drawing takes: each by namespace and
+/// local name, a new value or `null` to remove it.
+final class _Edit {
+  final Map<(String, String), String?> _values = <(String, String), String?>{};
+
+  void set(String namespace, String local, String? value) {
+    _values[(namespace, local)] = value;
+  }
+
+  /// The start tag [r] is on with the edits applied (a value it lacks added
+  /// last), or `null` when nothing changes.
+  String? startTag(XmlPullReader r) {
+    final Map<(String, String), String?> pending = <(String, String), String?>{
+      ..._values,
+    };
+    bool changed = false;
+    String relPrefix = '';
+    String? declaredR;
+    final StringBuffer tag = StringBuffer('<')..write(r.qualifiedName);
+    for (int i = 0; i < r.attributeCount; i++) {
+      final String qualified = r.attributeQualifiedName(i);
+      final String value = r.attributeValue(i);
+      if (qualified == 'xmlns:r') declaredR = value;
+      final String ns = r.attributeNamespace(i);
+      if (ns == Ns.rel && relPrefix.isEmpty) relPrefix = r.attributePrefix(i);
+      final (String, String) key = (ns, r.attributeLocalName(i));
+      String? written = value;
+      if (pending.containsKey(key)) {
+        written = pending.remove(key);
+        if (written != value) changed = true;
+      }
+      if (written == null) continue;
+      tag
+        ..write(' ')
+        ..write(qualified)
+        ..write('="')
+        ..write(escapeXmlAttribute(scrubXmlText(written).text))
+        ..write('"');
+    }
+    pending.forEach(((String, String) key, String? value) {
+      if (value == null) return;
+      changed = true;
+      String qualified = key.$2;
+      if (key.$1 == Ns.rel) {
+        if (relPrefix.isEmpty) {
+          // No attribute of the tag binds the namespace: bind one here.
+          relPrefix = declaredR == null || declaredR == Ns.rel ? 'r' : 'rel';
+          if (declaredR != Ns.rel) {
+            tag
+              ..write(' xmlns:')
+              ..write(relPrefix)
+              ..write('="${Ns.rel}"');
+          }
+        }
+        qualified = '$relPrefix:${key.$2}';
+      }
+      tag
+        ..write(' ')
+        ..write(qualified)
+        ..write('="')
+        ..write(escapeXmlAttribute(scrubXmlText(value).text))
+        ..write('"');
+    });
+    if (!changed) return null;
+    tag.write(r.isEmptyElement ? '/>' : '>');
+    return tag.toString();
+  }
 }

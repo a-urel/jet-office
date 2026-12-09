@@ -27,7 +27,8 @@ import '../opc/opaque_xml.dart';
 import '../xml/xml_escape.dart' show escapeXmlAttribute, scrubXmlText;
 import '../xml/xml_pull_reader.dart';
 import '../xml/xml_writer.dart';
-import 'drawing.dart' show writeInlineDrawing;
+import 'drawing.dart'
+    show DrawingImageRewrite, writeInlineDrawing, writeRewrittenDrawing;
 import 'model/blocks.dart';
 import 'model/formatting.dart' show DocxNumberingRef;
 import 'model/inlines.dart';
@@ -602,7 +603,21 @@ final class StoryWriter {
         }
       case DocxPicture():
         final OpaqueXml? xml = pictureXml(c);
-        if (xml != null) {
+        final PictureReplacement? replacement = pictureReplacement(c);
+        if (xml != null && replacement != null) {
+          writeRewrittenDrawing(
+            w,
+            xml,
+            DrawingImageRewrite(
+              cx: replacement.cx,
+              cy: replacement.cy,
+              description: replacement.description,
+              renameFromTag: replacement.renameFromTag,
+            ),
+            embedId: _relationshipId?.call(c),
+            declaredAbove: scope,
+          );
+        } else if (xml != null) {
           xml.writeTo(w, declaredAbove: scope);
         } else {
           _builtPicture(c);

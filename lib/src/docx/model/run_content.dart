@@ -17,6 +17,7 @@ library;
 import '../../common/image.dart' show OfficeImage, checkImage;
 import '../../opc/opaque_xml.dart';
 import '../../xml/xml_escape.dart' show scrubXmlText;
+import '../drawing.dart' show readDrawingBox;
 
 part 'pictures.dart';
 

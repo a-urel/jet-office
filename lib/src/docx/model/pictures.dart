@@ -6,7 +6,10 @@
 /// A picture read from a file keeps its element and is written as read, so
 /// nothing of it changes in the part (plan D5, Ruling 5); the model reads its
 /// size, name, description and image and does not edit them. It is removed
-/// with its run.
+/// with its run. Internally its image can be replaced ([replacedPicture], T3
+/// plan P1): the new picture shares the read element, and each save rewrites
+/// that drawing for the new image and gives the image its media part and
+/// relationship as for a built picture.
 ///
 /// A picture the API builds (`DocxParagraph.addPicture`, Ruling 6) holds its
 /// image, its size and what it was given; [checkedPicture] checks them before
@@ -35,6 +38,19 @@ final class DocxPicture extends DocxRunContent {
     this._resolveImage,
   ) : _built = null,
       _givenName = null,
+      _replacement = null,
+      super(const <KeptAttribute>[]);
+
+  DocxPicture._replaced(OpaqueXml this._xml, PictureReplacement replacement)
+    : _replacement = replacement,
+      widthPt = replacement.cx / _emuPerPoint,
+      heightPt = replacement.cy / _emuPerPoint,
+      name = replacement.name,
+      description = replacement.description,
+      _embedId = null,
+      _resolveImage = null,
+      _built = null,
+      _givenName = null,
       super(const <KeptAttribute>[]);
 
   DocxPicture._built(
@@ -47,6 +63,7 @@ final class DocxPicture extends DocxRunContent {
       _embedId = null,
       _resolveImage = null,
       _givenName = name,
+      _replacement = null,
       name = name ?? '',
       super(const <KeptAttribute>[]);
 
@@ -60,6 +77,10 @@ final class DocxPicture extends DocxRunContent {
 
   /// The name the API gave a built picture, `null` for none.
   final String? _givenName;
+
+  /// What replaced the image of a read picture; `null` for one as read and
+  /// for one built.
+  final PictureReplacement? _replacement;
 
   /// The width in points (`wp:extent`'s `cx`, 12,700 EMU to the point), or
   /// `null` when it is missing or not a non-negative whole number.
@@ -93,7 +114,7 @@ final class DocxPicture extends DocxRunContent {
   late final OfficeImage? image = _findImage();
 
   OfficeImage? _findImage() {
-    final OfficeImage? built = _built;
+    final OfficeImage? built = _built ?? _replacement?.image;
     if (built != null) return built;
     final String? id = _embedId;
     final OfficeImage? Function(String)? resolve = _resolveImage;
@@ -133,6 +154,10 @@ DocxPicture readPicture(
 /// description. A save gives each its own drawing id.
 DocxPicture copyOfPicture(DocxPicture picture) {
   final OpaqueXml? xml = picture._xml;
+  final PictureReplacement? replacement = picture._replacement;
+  if (xml != null && replacement != null) {
+    return DocxPicture._replaced(xml, replacement);
+  }
   if (xml != null) {
     return DocxPicture._read(
       xml,
@@ -154,6 +179,8 @@ DocxPicture copyOfPicture(DocxPicture picture) {
 }
 
 /// The element [picture] keeps, for the writer; `null` for a built picture.
+/// A picture whose image was replaced keeps the element it was read with,
+/// which the writer rewrites by [pictureReplacement].
 OpaqueXml? pictureXml(DocxPicture picture) => picture._xml;
 
 /// The image a built [picture] shows, or `null` for one read.
@@ -231,4 +258,135 @@ void _checkText(String? text, String which) {
       'must not hold a character XML forbids',
     );
   }
+}
+
+/// The size, in EMU, of an image of [pixelWidth] by [pixelHeight] pixels
+/// shown in a template's box of [cx] by [cy] EMU (T3, plan P1, Ruling 7).
+///
+/// Unless [stretch], the image keeps its ratio r = width / height: when the
+/// box is wider than r its height stays [cy] and its width is
+/// round([cy] × r), else its width stays [cx] and its height round([cx] /
+/// r); never larger than the box, at least 1 EMU each side. With [stretch]
+/// the box is the size. A box with a side `null` (it did not read) or 0
+/// gives the image's own size, as `DocxParagraph.addPicture` computes it: 96
+/// pixels to the inch, scaled down so no side passes [maxPictureSidePt].
+/// The pixel sides must be above 0, as [checkImage] gives them.
+({int cx, int cy}) fitImageInBox({
+  required int? cx,
+  required int? cy,
+  required int pixelWidth,
+  required int pixelHeight,
+  bool stretch = false,
+}) {
+  if (cx == null || cy == null || cx <= 0 || cy <= 0) {
+    final double w = pixelWidth * 0.75;
+    final double h = pixelHeight * 0.75;
+    final double longest = w > h ? w : h;
+    final double scale = longest > maxPictureSidePt
+        ? maxPictureSidePt / longest
+        : 1;
+    return (cx: _emuOf(w * scale), cy: _emuOf(h * scale));
+  }
+  if (stretch) return (cx: cx, cy: cy);
+  int clamp(int value, int box) => value < 1 ? 1 : (value > box ? box : value);
+  // cx / cy > w / h, compared without dividing. In doubles: 15-digit sides
+  // by uint32 pixel sides pass int64, where the VM would wrap and the web
+  // would not; IEEE doubles give both the same answer, exact below 2^53.
+  final double w = pixelWidth.toDouble();
+  final double h = pixelHeight.toDouble();
+  if (cx * h > cy * w) {
+    return (cx: clamp((cy * w / h).round(), cx), cy: cy);
+  }
+  return (cx: cx, cy: clamp((cx * h / w).round(), cy));
+}
+
+/// [points] in EMU, 12,700 to the point, rounded, at least 1.
+int _emuOf(double points) {
+  final int emu = (points * 12700).round();
+  return emu < 1 ? 1 : emu;
+}
+
+/// EMU per point.
+const int _emuPerPoint = 12700;
+
+/// What replaced the image of a read picture (T3, plan P1): the new `image`;
+/// the box it shows in, `cx` by `cy` EMU; its alternative text
+/// (`description`, `null` for none); whether the drawing's name held the
+/// template's tag (`renameFromTag`); and the `name` the picture reads, the
+/// read one or `Picture <id>`.
+typedef PictureReplacement = ({
+  OfficeImage image,
+  int cx,
+  int cy,
+  String? description,
+  bool renameFromTag,
+  String name,
+});
+
+/// A picture that shows [image] where the read picture [read] stood: it
+/// shares [read]'s element, and reads [image], a size of [cx] by [cy] EMU,
+/// [description] and its name: [read]'s, or `Picture <id>` after the
+/// drawing's `wp:docPr/@id` as read when [renameFromTag] (plan P1, Ruling
+/// 8). Each save rewrites the drawing (`writeRewrittenDrawing`) and gives
+/// [image] a media part and a relationship of the part as for a built
+/// picture (Ruling 10); the template's image stays (Ruling 9).
+///
+/// [read] is left as it is: the caller puts the new picture in its place
+/// with a recorded run content edit, so undo shows [read] again. [read] may
+/// itself be a replaced picture, whose element is used. The caller checks
+/// [image] ([checkImage]) and fits it ([fitImageInBox]) first, and scrubs
+/// [description]. Throws [ArgumentError] for a built [read], which has no
+/// element, and [RangeError] for a side below 1 EMU.
+DocxPicture replacedPicture(
+  DocxPicture read,
+  OfficeImage image, {
+  required int cx,
+  required int cy,
+  String? description,
+  bool renameFromTag = false,
+}) {
+  final OpaqueXml? xml = read._xml;
+  if (xml == null) {
+    throw ArgumentError.value(read, 'read', 'must be a picture read');
+  }
+  RangeError.checkValueInInterval(cx, 1, _maxEmu, 'cx');
+  RangeError.checkValueInInterval(cy, 1, _maxEmu, 'cy');
+  // A picture renamed by an earlier replacement stays renamed.
+  final bool rename =
+      renameFromTag || (read._replacement?.renameFromTag ?? false);
+  final String name = rename
+      ? 'Picture ${readDrawingBox(xml).docPrId ?? ''}'
+      : read.name;
+  return DocxPicture._replaced(xml, (
+    image: image,
+    cx: cx,
+    cy: cy,
+    description: description,
+    renameFromTag: rename,
+    name: name,
+  ));
+}
+
+/// The largest side [replacedPicture] takes, in EMU: the largest whole number
+/// of EMU `readInlineDrawing` reads, 15 digits.
+const int _maxEmu = 999999999999999;
+
+/// What replaced the image of [picture], for the save and the writer; `null`
+/// for a picture as read or built.
+PictureReplacement? pictureReplacement(DocxPicture picture) =>
+    picture._replacement;
+
+/// The box of [picture] in exact EMU (plan P1, Ruling 7): a read picture's
+/// `wp:extent` as written (each side `null` when it does not read, `0` for a
+/// zero side), a replaced picture's new box, and a built picture's size,
+/// rounded to EMU.
+({int? cx, int? cy}) pictureExtentEmu(DocxPicture picture) {
+  final PictureReplacement? replacement = picture._replacement;
+  if (replacement != null) return (cx: replacement.cx, cy: replacement.cy);
+  final OpaqueXml? xml = picture._xml;
+  if (xml != null) {
+    final ({int? cx, int? cy, String? docPrId}) box = readDrawingBox(xml);
+    return (cx: box.cx, cy: box.cy);
+  }
+  return (cx: _emuOf(picture.widthPt!), cy: _emuOf(picture.heightPt!));
 }
