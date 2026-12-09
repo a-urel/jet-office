@@ -261,7 +261,10 @@ void main() {
     expect(options.maxCopies, 100000);
     expect(options.maxSectionDepth, 32);
     expect(options.maxTags, 1000000);
-    expect(DocxTemplateTagKind.values, hasLength(7));
+    expect(DocxTemplateTagKind.values, hasLength(8));
+    expect(DocxTemplateTagKind.picture, isNotNull);
+    expect(DocxTemplatePictureFit.values, hasLength(2));
+    expect(DocxTemplatePicture, isNotNull);
     expect(DocxTemplate, isNotNull);
     expect(DocxTemplateTag, isNotNull);
   });

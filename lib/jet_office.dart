@@ -448,6 +448,8 @@ export 'src/docx/template/template.dart'
     show
         DocxTemplate,
         DocxTemplateOptions,
+        DocxTemplatePicture,
+        DocxTemplatePictureFit,
         DocxTemplateTag,
         DocxTemplateTagKind;
 export 'src/docx/warnings.dart' show DocxWarning, DocxWarningCode;

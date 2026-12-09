@@ -43,8 +43,8 @@ final class DocxPicture extends DocxRunContent {
 
   DocxPicture._replaced(OpaqueXml this._xml, PictureReplacement replacement)
     : _replacement = replacement,
-      widthPt = replacement.cx / _emuPerPoint,
-      heightPt = replacement.cy / _emuPerPoint,
+      widthPt = replacement.cx / emuPerPoint,
+      heightPt = replacement.cy / emuPerPoint,
       name = replacement.name,
       description = replacement.description,
       _embedId = null,
@@ -236,6 +236,11 @@ DocxPicture checkedPicture(
 }
 
 /// [side], when it is finite, above 0 and at most [maxPictureSidePt]; a
+/// [RangeError] naming [which] otherwise. The size rule of [checkedPicture],
+/// for a value that holds a side before any picture is built.
+double checkPictureSide(double side, String which) => _checkSide(side, which);
+
+/// [side], when it is finite, above 0 and at most [maxPictureSidePt]; a
 /// [RangeError] naming [which] otherwise.
 double _checkSide(double side, String which) {
   if (!side.isFinite || side <= 0 || side > maxPictureSidePt) {
@@ -300,14 +305,11 @@ void _checkText(String? text, String which) {
   return (cx: cx, cy: clamp((cx * h / w).round(), cy));
 }
 
-/// [points] in EMU, 12,700 to the point, rounded, at least 1.
+/// [points] in EMU, [emuPerPoint] to the point, rounded, at least 1.
 int _emuOf(double points) {
-  final int emu = (points * 12700).round();
+  final int emu = (points * emuPerPoint).round();
   return emu < 1 ? 1 : emu;
 }
-
-/// EMU per point.
-const int _emuPerPoint = 12700;
 
 /// What replaced the image of a read picture (T3, plan P1): the new `image`;
 /// the box it shows in, `cx` by `cy` EMU; its alternative text
@@ -390,3 +392,67 @@ PictureReplacement? pictureReplacement(DocxPicture picture) =>
   }
   return (cx: _emuOf(picture.widthPt!), cy: _emuOf(picture.heightPt!));
 }
+
+/// Opaque content that shows [image] where the anchored picture [read]
+/// stood (T3, plan Ruling 16): a `w:drawing` holding one `wp:anchor` that
+/// shows one `pic:pic`, which the model keeps opaque. The new content shares
+/// [read]'s element, and each save rewrites it (`writeRewrittenDrawing`) to
+/// a box of [cx] by [cy] EMU, with [description] and, when [renameFromTag],
+/// the name `Picture <id>`, and gives [image] a media part and a
+/// relationship of the part as for a built picture. The position, the
+/// wrapping and its polygon stay as read; a drawing sized relative to the
+/// page keeps its size.
+///
+/// [read] is left as it is: the caller puts the new content in its place
+/// with a recorded run content edit, so undo shows [read] again. [read] may
+/// itself be replaced content, whose element is used. The caller checks that
+/// [read] is such a picture, checks [image] ([checkImage]) and fits it
+/// ([fitImageInBox], with `stretch` when [anchoredSizedToPage]) first, and
+/// scrubs [description]. Throws [RangeError] for a side below 1 EMU.
+DocxOpaqueRunContent replacedAnchoredPicture(
+  DocxOpaqueRunContent read,
+  OfficeImage image, {
+  required int cx,
+  required int cy,
+  String? description,
+  bool renameFromTag = false,
+}) {
+  RangeError.checkValueInInterval(cx, 1, _maxEmu, 'cx');
+  RangeError.checkValueInInterval(cy, 1, _maxEmu, 'cy');
+  final OpaqueXml xml = read._xml;
+  final PictureReplacement? before = read._replacement;
+  final bool rename = renameFromTag || (before?.renameFromTag ?? false);
+  final String name = rename
+      ? 'Picture ${readDrawingBox(xml).docPrId ?? ''}'
+      : before?.name ?? drawingName(xml);
+  return DocxOpaqueRunContent._replaced(xml, (
+    image: image,
+    cx: cx,
+    cy: cy,
+    description: description,
+    renameFromTag: rename,
+    name: name,
+  ));
+}
+
+/// What replaced the image of the anchored picture [content], for the save
+/// and the writer; `null` for content as read.
+PictureReplacement? anchoredPictureReplacement(DocxOpaqueRunContent content) =>
+    content._replacement;
+
+/// The box of the anchored picture [content] in exact EMU, as
+/// [pictureExtentEmu] gives a read picture's: its `wp:extent` as written, or
+/// the new box when its image was replaced.
+({int? cx, int? cy}) anchoredExtentEmu(DocxOpaqueRunContent content) {
+  final PictureReplacement? replacement = content._replacement;
+  if (replacement != null) return (cx: replacement.cx, cy: replacement.cy);
+  final ({int? cx, int? cy, String? docPrId}) box = readDrawingBox(
+    content._xml,
+  );
+  return (cx: box.cx, cy: box.cy);
+}
+
+/// Whether the anchored picture [content] is sized relative to the page
+/// (`wp14:sizeRelH` or `wp14:sizeRelV`), so a new image keeps its size.
+bool anchoredSizedToPage(DocxOpaqueRunContent content) =>
+    drawingSizedToPage(content._xml);

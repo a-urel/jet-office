@@ -80,7 +80,19 @@ final class SavePlan {
     visitStoryInlines(blocks, (DocxInline inline) {
       if (inline is DocxRun) {
         for (final DocxRunContent content in inline.content) {
-          if (content is DocxPicture) _planPicture(part, content);
+          if (content is DocxPicture) {
+            _planPicture(
+              part,
+              content,
+              builtPictureImage(content) ?? pictureReplacement(content)?.image,
+            );
+          } else if (content is DocxOpaqueRunContent) {
+            _planPicture(
+              part,
+              content,
+              anchoredPictureReplacement(content)?.image,
+            );
+          }
         }
         return;
       }
@@ -123,12 +135,12 @@ final class SavePlan {
     );
   }
 
-  /// Gives the built [picture] of [part], or a read one whose image was
-  /// replaced (T3, plan P1, Ruling 10), its media part and the image
-  /// relationship of [part] to it, under the picture for the writer.
-  void _planPicture(String part, DocxPicture picture) {
-    final OfficeImage? image =
-        builtPictureImage(picture) ?? pictureReplacement(picture)?.image;
+  /// Gives [picture] of [part], a built picture or a read one whose image
+  /// was replaced, or an anchored picture's opaque content whose image was
+  /// (T3, plan Rulings 10 and 16), the media part of [image] and the image
+  /// relationship of [part] to it, under the picture for the writer; nothing
+  /// when [image] is `null`.
+  void _planPicture(String part, DocxRunContent picture, OfficeImage? image) {
     if (image == null) return;
     final String media = _mediaPartFor(image);
     final Map<Object, String> ids = _relationships.putIfAbsent(

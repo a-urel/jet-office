@@ -623,7 +623,24 @@ final class StoryWriter {
           _builtPicture(c);
         }
       case DocxOpaqueRunContent():
-        opaqueRunContentXml(c).writeTo(w, declaredAbove: scope);
+        final PictureReplacement? replacement = anchoredPictureReplacement(c);
+        if (replacement != null) {
+          // An anchored picture whose image was replaced (T3 plan Ruling 16).
+          writeRewrittenDrawing(
+            w,
+            opaqueRunContentXml(c),
+            DrawingImageRewrite(
+              cx: replacement.cx,
+              cy: replacement.cy,
+              description: replacement.description,
+              renameFromTag: replacement.renameFromTag,
+            ),
+            embedId: _relationshipId?.call(c),
+            declaredAbove: scope,
+          );
+        } else {
+          opaqueRunContentXml(c).writeTo(w, declaredAbove: scope);
+        }
     }
   }
 

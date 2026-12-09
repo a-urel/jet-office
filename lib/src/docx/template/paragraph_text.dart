@@ -332,7 +332,19 @@ final class _Builder {
             default:
               break;
           }
-          _add(nonText, null, -1, -1, region);
+          // Any such position in a loose field's result (a tab, a break, a
+          // picture, opaque content) is in that result, as text there is;
+          // a tag cannot cross it, so only a placeholder picture there is
+          // affected: it is not filled.
+          _add(
+            nonText,
+            null,
+            -1,
+            -1,
+            region == Region.fillable && fields.inResult
+                ? Region.fieldResult
+                : region,
+          );
           _cut();
       }
     }

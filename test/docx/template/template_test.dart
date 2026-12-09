@@ -11,11 +11,13 @@ import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/docx/docx_document.dart' show changeLogOf;
 import 'package:test/test.dart';
 
+import '../../../tool/src/docx_ids.dart';
 import '../../../tool/src/fill_data.dart';
 import '../../../tool/src/images.dart';
 import '../../../tool/src/part_compare.dart';
 import '../../../tool/src/text_compare.dart' show docxFullText, docxStoriesText;
 import '../../fixtures/docx_fixtures.dart';
+import '../../fixtures/m4_fixtures.dart' show jpeg3x5, png4x2;
 import '../../support/read_xlsx.dart';
 import '../support/styles_documents.dart' show readDocxText;
 import '../support/t3_documents.dart';
@@ -438,16 +440,38 @@ void main() {
       expect(table.rows.first.properties.repeatAsHeader, isTrue);
       expect(table.rows, hasLength(1 + 12 + 3));
       // The comment on the invoice number stays with its range and
-      // reference; the placeholders are left as they are until T3's fill.
+      // reference; the placeholders show the data's images.
       final Map<String, Uint8List> parts = readXlsxBytes(result.bytes);
       final String main = utf8.decode(parts['word/document.xml']!);
       expect(RegExp('<w:commentRangeStart').allMatches(main), hasLength(1));
       expect(RegExp('<w:commentReference').allMatches(main), hasLength(1));
-      expect(main, contains('descr="{{imza}}"'));
+      expect(main, isNot(contains('{{imza}}')));
+      expect(utf8.decode(parts['word/header1.xml']!), isNot(contains('{{')));
+      final DocxPicture imza = _picturesOf(doc.body.blocks).single;
+      expect(imza.image!.bytes, jpeg3x5);
+      // Stretched: the 3 by 1.2 cm box as it is.
+      expect(imza.widthPt, closeTo(3 * 360000 / 12700, 1e-9));
+      expect(imza.heightPt, closeTo(432000 / 12700, 1e-9));
+      final DocxPicture logo = _picturesOf(
+        doc.sections.single.header.blocks,
+      ).single;
+      // The data's red logo, not the template's blue one.
+      expect(logo.image!.bytes, stripedPng(240, 80, 0xB22222));
+      expect(logo.image!.bytes, isNot(stripedPng()));
+      // Its ratio kept in the 4 by 1.5 cm box: 4 cm wide, a third as high.
+      expect(logo.widthPt, closeTo(4 * 360000 / 12700, 1e-9));
+      expect(logo.heightPt, closeTo(480000 / 12700, 1e-9));
+      // The template's image stays; the logo and the signature each get a
+      // media part of their own.
       expect(
-        utf8.decode(parts['word/header1.xml']!),
-        contains('descr="{{logo}}"'),
+        parts.keys.where((String k) => k.startsWith('word/media/')),
+        unorderedEquals(<String>[
+          'word/media/image1.png',
+          'word/media/image2.jpeg',
+          'word/media/image3.png',
+        ]),
       );
+      expect(parts['word/media/image1.png'], stripedPng());
     });
 
     test('t3_contract: fixed data fills the whole contract', () {
@@ -469,9 +493,184 @@ void main() {
       );
       expect(main, contains('w:name="gizlilik"'));
       expect(RegExp('<w:ins ').allMatches(main), hasLength(1));
-      expect(main, contains('name="{{imza.veren}}"'));
-      expect(main, contains('name="{{imza.alan}}"'));
+      // The signatures, named by `name`, show the data's images and are
+      // renamed `Picture <id>`.
+      expect(main, isNot(contains('{{imza')));
+      expect(main, contains('name="Picture 3"'));
+      expect(main, contains('name="Picture 4"'));
+      final List<DocxPicture> signatures = _picturesOf(doc.body.blocks);
+      expect(signatures, hasLength(2));
+      expect(signatures[0].image!.bytes, jpeg3x5);
+      expect(signatures[1].image!.bytes, stripedPng(160, 60));
       expect(main, isNot(contains('MERGEFIELD')));
+    });
+
+    test('t3_pictures: every kind of placeholder and picture value', () {
+      final Uint8List template = t3PicturesTemplate();
+      final DocxResult result = DocxTemplate(
+        template,
+      ).fill(fillDocxData(), options: trTR);
+      final DocxDocument doc = DocxDocument.open(result.bytes);
+      expect(docxFullText(doc), t3PicturesText.join('\n'));
+      expect(docxStoriesText(doc), t3PicturesStories.join('\n'));
+      expect(warningsOf(result), t3PicturesWarnings);
+      final Map<String, Object?> data = fillDocxData();
+      Uint8List image(Object? v) => switch (v) {
+        DocxTemplatePicture() => v.image.bytes,
+        OfficeImage() => v.bytes,
+        _ => throw StateError('$v'),
+      };
+      final List<DocxPicture> pictures = _picturesOf(doc.body.blocks);
+      final List<Map<String, Object?>> products = <Map<String, Object?>>[
+        for (final Object? p in data['urunler']! as List<Object?>)
+          p! as Map<String, Object?>,
+      ];
+      // Reading order: by name, wide, tall, cropped, SVG, the cell, three
+      // products, the two text tags, then the two kept placeholders; the
+      // tracked insertion's picture is opaque content, not a picture.
+      expect(pictures, hasLength(13));
+      final Uint8List logo = image(data['logo']);
+      expect(pictures[0].image!.bytes, logo);
+      expect(pictures[0].name, 'Picture 2');
+      const double cm = 360000 / 12700;
+      void sized(DocxPicture p, double w, double h, String what) {
+        expect(p.widthPt, closeTo(w, 1e-6), reason: what);
+        expect(p.heightPt, closeTo(h, 1e-6), reason: what);
+      }
+
+      sized(pictures[0], 4 * cm, 4 * cm / 3, 'by name');
+      expect(pictures[1].image!.bytes, image(data['genis']));
+      sized(pictures[1], 3 * cm, cm, 'wide');
+      expect(pictures[2].image!.bytes, image(data['uzun']));
+      sized(pictures[2], cm, 3 * cm, 'tall');
+      expect(pictures[3].image!.bytes, logo);
+      expect(pictures[4].image!.bytes, logo);
+      expect(pictures[5].image!.bytes, jpeg3x5);
+      sized(pictures[5], 4 * cm, cm, 'stretched');
+      for (int i = 0; i < 3; i++) {
+        expect(
+          pictures[6 + i].image!.bytes,
+          image(products[i]['resim']),
+          reason: 'product $i',
+        );
+      }
+      expect(pictures[9].image!.bytes, png4x2);
+      sized(pictures[9], 60, 30, 'sized text tag');
+      expect(pictures[10].image!.bytes, image(data['simge']));
+      sized(pictures[10], 36, 12, 'text tag of a bare image');
+      // The text value, the missing name and the tracked insertion keep the
+      // template's image and alt text.
+      expect(pictures[11].description, '{{firma.unvan}}');
+      expect(pictures[12].description, '{{yok_resim}}');
+      for (final DocxPicture kept in pictures.skip(11).take(2)) {
+        expect(kept.image!.bytes, stripedPng());
+      }
+      expect(
+        _picturesOf(doc.sections.single.header.blocks).single.image!.bytes,
+        logo,
+      );
+      final Map<String, Uint8List> parts = readXlsxBytes(result.bytes);
+      final String main = utf8.decode(parts['word/document.xml']!);
+      // The crop stays; the SVG extension goes, its image part stays.
+      expect(
+        main,
+        contains('<a:srcRect l="10000" t="5000" r="10000" b="5000"/>'),
+      );
+      expect(main, isNot(contains('svgBlip')));
+      expect(main, isNot(contains('{{resim}}')));
+      // One media part per distinct image: the template's PNG, which
+      // Sandalye's equal picture shares, the SVG, and eight new ones.
+      expect(
+        parts.keys.where((String k) => k.startsWith('word/media/')),
+        unorderedEquals(<String>[
+          'word/media/image1.png',
+          'word/media/image2.svg',
+          for (int i = 3; i <= 10; i++)
+            'word/media/image$i.${i == 6 ? 'jpeg' : 'png'}',
+        ]),
+      );
+      expect(parts['word/media/image1.png'], stripedPng());
+      expect(image(products[1]['resim']), stripedPng());
+      expect(parts['word/media/image2.svg'], isNotNull);
+      // Only the tracked insertion's drawing keeps `{{logo}}`, in its
+      // `wp:docPr` and its `pic:cNvPr`.
+      expect(RegExp(r'descr="\{\{logo\}\}"').allMatches(main), hasLength(2));
+      expect(duplicateIds(result.bytes), isEmpty);
+      expect(
+        utf8.decode(parts['[Content_Types].xml']!),
+        contains('<Default Extension="jpeg" ContentType="image/jpeg"/>'),
+      );
+      expect(
+        comparePackages(
+          template,
+          DocxTemplate(template).fill(const <String, Object?>{}).bytes,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('t3_anchored: floating placeholders show the data at their '
+        'top-left', () {
+      final Uint8List template = t3AnchoredTemplate();
+      final DocxResult result = DocxTemplate(
+        template,
+      ).fill(fillDocxData(), options: trTR);
+      expect(result.warnings, isEmpty);
+      final DocxDocument doc = DocxDocument.open(result.bytes);
+      expect(docxFullText(doc), t3AnchoredText.join('\n'));
+      expect(docxStoriesText(doc), t3AnchoredStories.join('\n'));
+      final Map<String, Object?> data = fillDocxData();
+      final Map<String, Uint8List> before = readXlsxBytes(template);
+      final Map<String, Uint8List> after = readXlsxBytes(result.bytes);
+      String anchorOf(Map<String, Uint8List> parts, String part) => RegExp(
+        r'<wp:anchor\b[\s\S]*?</wp:anchor>',
+      ).firstMatch(utf8.decode(parts['word/$part']!))!.group(0)!;
+      Uint8List shown(String part) {
+        final String embed = RegExp(
+          r'r:embed="([^"]+)"',
+        ).firstMatch(anchorOf(after, part))!.group(1)!;
+        final String rels = utf8.decode(after['word/_rels/$part.rels']!);
+        final String target = RegExp(
+          '<Relationship [^>]*Id="$embed"[^>]*Target="([^"]+)"',
+        ).firstMatch(rels)!.group(1)!;
+        return after['word/$target']!;
+      }
+
+      for (final (String part, Object? value, String extent)
+          in <(String, Object?, String)>[
+            // The logo, 3:1, in a 4 by 1.5 cm box: 4 by 4/3 cm.
+            (
+              'header1.xml',
+              data['logo'],
+              '<wp:extent cx="1440000" cy="480000"/>',
+            ),
+            // The wide image, 3:1, in a 3 cm square: 3 by 1 cm.
+            (
+              'document.xml',
+              data['genis'],
+              '<wp:extent cx="1080000" cy="360000"/>',
+            ),
+          ]) {
+        final String was = anchorOf(before, part);
+        final String now = anchorOf(after, part);
+        final String position = RegExp(
+          r'<wp:simplePos[\s\S]*</wp:positionV>',
+        ).firstMatch(was)!.group(0)!;
+        expect(now, contains(position), reason: part);
+        expect(now, contains(extent), reason: part);
+        expect(now, isNot(contains('descr=')), reason: part);
+        expect(
+          shown(part),
+          (value! as DocxTemplatePicture).image.bytes,
+          reason: part,
+        );
+      }
+      expect(anchorOf(after, 'document.xml'), contains('<wp:wrapSquare '));
+      expect(anchorOf(after, 'header1.xml'), contains('<wp:wrapNone/>'));
+      expect(DocxTemplate(result.bytes).tags, isEmpty);
+      expect(duplicateIds(result.bytes), isEmpty);
+      // The template's image stays.
+      expect(after['word/media/image1.png'], stripedPng());
     });
 
     test('t3_removed_comment: a removed section takes its comment\'s range '
@@ -500,6 +699,7 @@ void main() {
         ('t3_invoice', t3InvoiceTemplate()),
         ('t3_contract', t3ContractTemplate()),
         ('t3_removed_comment', t3RemovedCommentTemplate()),
+        ('t3_anchored', t3AnchoredTemplate()),
       ]) {
         final DocxResult result = DocxTemplate(
           bytes,
@@ -539,4 +739,36 @@ void main() {
       );
     });
   });
+}
+
+/// The pictures of [blocks] in reading order: in runs, hyperlinks and
+/// table cells.
+List<DocxPicture> _picturesOf(List<DocxBlock> blocks) {
+  final List<DocxPicture> out = <DocxPicture>[];
+  void inlines(List<DocxInline> list) {
+    for (final DocxInline inline in list) {
+      if (inline is DocxRun) {
+        out.addAll(inline.content.whereType<DocxPicture>());
+      } else if (inline is DocxHyperlink) {
+        inlines(inline.inlines);
+      }
+    }
+  }
+
+  void walk(List<DocxBlock> list) {
+    for (final DocxBlock block in list) {
+      if (block is DocxParagraph) {
+        inlines(block.inlines);
+      } else if (block is DocxTable) {
+        for (final DocxTableRow row in block.rows) {
+          for (final DocxTableCell cell in row.cells) {
+            walk(cell.blocks);
+          }
+        }
+      }
+    }
+  }
+
+  walk(blocks);
+  return out;
 }

@@ -10,14 +10,16 @@ import 'package:jet_core/jet_core.dart';
 
 import '../../common/image.dart';
 import '../warnings.dart';
+import 'template.dart' show DocxTemplatePicture;
 
 /// Throws [ArgumentError], naming the path (`data['a'][2]`), unless [data]
 /// holds only values a template can take.
 ///
 /// A value is a `String`, `num`, `FormatDecimal`, `bool`, `DateTime`,
-/// `Duration`, `OfficeImage` or `null`, or a `List` or a `Map` with `String`
-/// keys of such values. A `Map` or `List` that contains itself, directly or
-/// through others, is refused; one shared twice side by side is fine.
+/// `Duration`, `OfficeImage`, `DocxTemplatePicture` or `null`, or a `List` or a
+/// `Map` with `String` keys of such values. A `Map` or `List` that contains
+/// itself, directly or through others, is refused; one shared twice side by
+/// side is fine.
 void checkTemplateData(Map<String, Object?> data) {
   _check(data, 'data', Set<Object>.identity(), Set<Object>.identity());
 }
@@ -30,7 +32,8 @@ void _check(Object? value, String path, Set<Object> onPath, Set<Object> done) {
       value is bool ||
       value is DateTime ||
       value is Duration ||
-      value is OfficeImage) {
+      value is OfficeImage ||
+      value is DocxTemplatePicture) {
     return;
   }
   if (value is Map || value is List) {
@@ -69,9 +72,17 @@ void _check(Object? value, String path, Set<Object> onPath, Set<Object> done) {
     path,
     'data',
     'The value at $path is a ${value.runtimeType}; a template takes a String, '
-        'num, FormatDecimal, bool, DateTime, Duration, OfficeImage, null, or '
-        'a List or Map of them.',
+        'num, FormatDecimal, bool, DateTime, Duration, OfficeImage, '
+        'DocxTemplatePicture, null, or a List or Map of them.',
   );
+}
+
+/// [value] as a picture: a [DocxTemplatePicture] as it is, a bare
+/// `OfficeImage` as `DocxTemplatePicture(image)`, `null` for anything else.
+DocxTemplatePicture? pictureOf(Object? value) {
+  if (value is DocxTemplatePicture) return value;
+  if (value is OfficeImage) return DocxTemplatePicture(value);
+  return null;
 }
 
 /// The result of a lookup in the data.
@@ -135,10 +146,10 @@ enum SectionEffect {
 /// a scope, the map the one item; `false`, `null`, `''` and an empty `List`
 /// remove, with no items; any other value (`true`, any `num`, `0` too, a
 /// `FormatDecimal`, a non-empty `String`, a `DateTime`, a `Duration`, an
-/// `OfficeImage`) shows once, the value the one item. An inverted section
-/// shows once, with no items, exactly when the section would remove, and
-/// removes otherwise. A missing name is not a value: the caller handles it
-/// (Ruling 12). Never throws.
+/// `OfficeImage`, a `DocxTemplatePicture`) shows once, the value the one item.
+/// An inverted section shows once, with no items, exactly when the section
+/// would remove, and removes otherwise. A missing name is not a value: the
+/// caller handles it (Ruling 12). Never throws.
 ({SectionEffect effect, List<Object?> items}) sectionEffect(
   Object? value, {
   required bool inverted,
@@ -216,7 +227,7 @@ final class ValueText {
 /// `FormatDecimal` or `bool` shows with [format] or `General`; a `DateTime`
 /// without a code shows as Excel's built-in format 14, a `Duration` as
 /// `[h]:mm:ss`; `null` is the empty text. A `List`, a `Map` or an
-/// `OfficeImage` is not text.
+/// `OfficeImage` or `DocxTemplatePicture` is not text.
 ValueText valueText(Object? value, String? format, NumberFormatter formatter) {
   if (value == null) return const ValueText(text: '');
   if (value is String && format == null) return ValueText(text: value);

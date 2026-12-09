@@ -5,7 +5,9 @@
 /// The fill cannot edit a text box, an anchored drawing, `mc:AlternateContent`,
 /// a block content control, or the footnotes, endnotes and comments parts, but
 /// it must say what it left there. Text is joined per `w:p`, so a tag split
-/// over two paragraphs is no tag, as it would be none in the body.
+/// over two paragraphs is no tag, as it would be none in the body. A
+/// drawing's alt text (`wp:docPr/@descr` and `@name`) that asks to be a
+/// picture placeholder is found too (T3 plan Ruling 15).
 library;
 
 import '../../opc/ooxml.dart' show Ns;
@@ -14,23 +16,32 @@ import '../../xml/xml_pull_reader.dart';
 import '../docx_package.dart';
 import '../story_reader.dart' show readerOfCaptured;
 import 'merge_field.dart';
+import 'pictures.dart';
 import 'tag_scanner.dart';
 
-/// Every tag text and `MERGEFIELD` instruction found in [xml], in document
-/// order: the `{{…}}` matches closed by `}}` in the `w:t` text of each `w:p`
-/// (joined over its runs; text outside any `w:p` counts as one paragraph),
-/// the text of each `w:instrText`, and each `w:fldSimple`'s `w:instr`, that
-/// `parseMergeField` reads as a `MERGEFIELD`.
+/// One finding of the scan: a tag or `MERGEFIELD` instruction as written,
+/// or a drawing's alt text that asks to be a placeholder (`picture`, whose
+/// text is `text`).
+typedef OpaqueFind = ({String text, PlaceholderAltText? picture});
+
+/// Every tag text, `MERGEFIELD` instruction and placeholder alt text found
+/// in [xml], in document order: the `{{…}}` matches closed by `}}` in the
+/// `w:t` text of each `w:p` (joined over its runs; text outside any `w:p`
+/// counts as one paragraph), the text of each `w:instrText`, and each
+/// `w:fldSimple`'s `w:instr`, that `parseMergeField` reads as a
+/// `MERGEFIELD`, and each `wp:docPr` whose `descr` or `name` holds `{{`
+/// (`placeholderAltText`), found where it starts.
 ///
 /// Without [outsideParagraphs], text outside any `w:p` is not scanned: for an
 /// inline whose visible text the paragraph's own scan reads already, so only
-/// what it holds out of sight (a text box's paragraphs) is found here.
+/// what it holds out of sight (a text box's paragraphs) is found here. A
+/// `wp:docPr` is read wherever it stands.
 ///
 /// `mc:Fallback` is skipped: it repeats its `mc:Choice`. A `w:instrText` or a
 /// `w:p` nested in another, which the schema forbids but a file may hold, is
 /// read without failing. [xml] is read again, nested at most [maxDepth] deep;
 /// anything that cannot be read gives an empty list.
-List<String> placeholdersIn(
+List<OpaqueFind> placeholdersIn(
   OpaqueXml xml, {
   int maxDepth = 256,
   bool outsideParagraphs = true,
@@ -39,14 +50,14 @@ List<String> placeholdersIn(
     final XmlPullReader r = readerOfCaptured(xml, maxDepth);
     return _scan(r, outsideParagraphs: outsideParagraphs);
   } on Exception {
-    return const <String>[];
+    return const <OpaqueFind>[];
   }
 }
 
 /// [placeholdersIn] for the whole XML part [part] of [package], or an empty
 /// list when the package lacks it or it cannot be read.
-List<String> placeholdersInPart(DocxPackage package, String part) {
-  if (!package.package.hasPart(part)) return const <String>[];
+List<OpaqueFind> placeholdersInPart(DocxPackage package, String part) {
+  if (!package.package.hasPart(part)) return const <OpaqueFind>[];
   try {
     final XmlPullReader r = package.openXml(part);
     while (r.next()) {
@@ -54,9 +65,9 @@ List<String> placeholdersInPart(DocxPackage package, String part) {
         return _scan(r);
       }
     }
-    return const <String>[];
+    return const <OpaqueFind>[];
   } on Exception {
-    return const <String>[];
+    return const <OpaqueFind>[];
   }
 }
 
@@ -64,8 +75,8 @@ List<String> placeholdersInPart(DocxPackage package, String part) {
 enum _Open { paragraph, text, instruction, skipped, other }
 
 /// Scans the element [r] is on, from its start tag to its end.
-List<String> _scan(XmlPullReader r, {bool outsideParagraphs = true}) {
-  final List<String> found = <String>[];
+List<OpaqueFind> _scan(XmlPullReader r, {bool outsideParagraphs = true}) {
+  final List<OpaqueFind> found = <OpaqueFind>[];
   final List<_Open> open = <_Open>[];
   // The text of the paragraphs open, innermost last; the first is the text
   // outside any paragraph.
@@ -78,12 +89,14 @@ List<String> _scan(XmlPullReader r, {bool outsideParagraphs = true}) {
 
   void flush(StringBuffer text) {
     for (final TagMatch m in scanTags(text.toString())) {
-      if (m.text.endsWith('}}')) found.add(m.text);
+      if (m.text.endsWith('}}')) found.add((text: m.text, picture: null));
     }
   }
 
   void addInstruction(String text) {
-    if (parseMergeField(text) != null) found.add(text);
+    if (parseMergeField(text) != null) {
+      found.add((text: text, picture: null));
+    }
   }
 
   while (true) {
@@ -108,6 +121,12 @@ List<String> _scan(XmlPullReader r, {bool outsideParagraphs = true}) {
           if (w && name == 'fldSimple') {
             final String? instr = r.getAttribute('instr', namespaceUri: Ns.w);
             if (instr != null) addInstruction(instr);
+          } else if (r.namespaceUri == Ns.wp && name == 'docPr') {
+            final PlaceholderAltText? alt = placeholderAltText(
+              descr: r.getAttribute('descr', namespaceUri: ''),
+              name: r.getAttribute('name', namespaceUri: ''),
+            );
+            if (alt != null) found.add((text: alt.text, picture: alt));
           }
         }
         open.add(kind);

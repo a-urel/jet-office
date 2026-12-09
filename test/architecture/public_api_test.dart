@@ -83,6 +83,19 @@ void main() {
     }
   });
 
+  test('the barrel exports the template picture names', () {
+    final Set<String> fromTemplate =
+        exports['src/docx/template/template.dart'] ?? <String>{};
+    expect(
+      fromTemplate,
+      containsAll(<String>[
+        'DocxTemplatePicture',
+        'DocxTemplatePictureFit',
+        'DocxTemplateTagKind',
+      ]),
+    );
+  });
+
   test('every export of the barrel has a show list', () {
     final int directives = RegExp(
       r'^export\s',

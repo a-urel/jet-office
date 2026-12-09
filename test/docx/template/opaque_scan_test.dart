@@ -13,7 +13,8 @@ import 'package:jet_office/src/opc/ooxml.dart';
 import 'package:test/test.dart';
 
 import '../support/docx_builder.dart';
-import '../support/template_documents.dart' show textBoxDrawing;
+import '../support/t3_documents.dart' show placeholderRun;
+import '../support/template_documents.dart' show textBoxAround, textBoxDrawing;
 
 /// The body's first paragraph's first run's content of a document whose
 /// one paragraph is a run of [runContent].
@@ -29,9 +30,14 @@ DocxRunContent _contentOf(String runContent) {
   return (p.inlines.first as DocxRun).content.first;
 }
 
+/// The texts of [finds].
+List<String> _texts(List<OpaqueFind> finds) => <String>[
+  for (final OpaqueFind f in finds) f.text,
+];
+
 List<String> _scan(String runContent) {
   final DocxRunContent c = _contentOf(runContent);
-  return placeholdersIn(opaqueRunContentXml(c as DocxOpaqueRunContent));
+  return _texts(placeholdersIn(opaqueRunContentXml(c as DocxOpaqueRunContent)));
 }
 
 void main() {
@@ -66,7 +72,7 @@ void main() {
         ),
       );
       final DocxOpaqueBlock block = doc.body.blocks.first as DocxOpaqueBlock;
-      expect(placeholdersIn(opaqueBlockXml(block)), <String>[
+      expect(_texts(placeholdersIn(opaqueBlockXml(block))), <String>[
         ' MERGEFIELD Ad ',
       ]);
     });
@@ -85,7 +91,7 @@ void main() {
         ),
       );
       final DocxOpaqueBlock block = doc.body.blocks.first as DocxOpaqueBlock;
-      expect(placeholdersIn(opaqueBlockXml(block)), <String>[
+      expect(_texts(placeholdersIn(opaqueBlockXml(block))), <String>[
         ' MERGEFIELD Soyad ',
       ]);
     });
@@ -97,6 +103,77 @@ void main() {
           '$drawing</mc:Choice><mc:Fallback><w:pict><w:p><w:r><w:t>{{a}}'
           '</w:t></w:r></w:p></w:pict></mc:Fallback></mc:AlternateContent>';
       expect(_scan(alternate), <String>['{{a}}']);
+    });
+  });
+
+  group('drawings', () {
+    test('opaque scan reads descr and name of drawings', () {
+      // A text box holding a placeholder by descr and one by name, in
+      // document order with the text box's own text tag.
+      String run(int id, {String? descr, String? name}) => placeholderRun(
+        id: id,
+        cx: 100,
+        cy: 100,
+        rId: 'rId1',
+        descr: descr,
+        name: name,
+      );
+      final String drawing = textBoxAround(
+        '<w:p>${run(2, descr: '{{logo}}', name: '{{not}}')}</w:p>'
+        '<w:p><w:r><w:t>{{a}}</w:t></w:r></w:p>'
+        '<w:p>${run(3, descr: 'A seal', name: ' {{seal}} ')}</w:p>'
+        '<w:p>${run(4, descr: 'Logo {{x}}')}</w:p>'
+        '<w:p>${run(5, descr: 'No tag')}</w:p>',
+      );
+      final List<OpaqueFind> finds = placeholdersIn(
+        opaqueRunContentXml(_contentOf(drawing) as DocxOpaqueRunContent),
+      );
+      expect(_texts(finds), <String>[
+        '{{logo}}',
+        '{{a}}',
+        '{{seal}}',
+        'Logo {{x}}',
+      ]);
+      expect(finds.map((OpaqueFind f) => f.picture?.tag?.path), <List<String>?>[
+        <String>['logo'],
+        null,
+        <String>['seal'],
+        null,
+      ]);
+      expect(finds.map((OpaqueFind f) => f.picture != null), <bool>[
+        true,
+        false,
+        true,
+        true,
+      ]);
+    });
+
+    test('the alt text of a drawing in a footnote is found', () {
+      final String run = placeholderRun(
+        id: 1,
+        cx: 1,
+        cy: 1,
+        rId: 'rId1',
+        descr: '{{logo}}',
+      );
+      final DocxDocument doc = DocxDocument.open(
+        buildDocx(
+          extra: <String, List<int>>{
+            'word/footnotes.xml': utf8.encode(
+              '<w:footnotes xmlns:w="${Ns.w}" xmlns:r="${Ns.rel}">'
+              '<w:footnote w:id="1"><w:p>'
+              '$run'
+              '</w:p></w:footnote></w:footnotes>',
+            ),
+          },
+        ),
+      );
+      final List<OpaqueFind> finds = placeholdersInPart(
+        docxPackageOf(doc),
+        '/word/footnotes.xml',
+      );
+      expect(_texts(finds), <String>['{{logo}}']);
+      expect(finds.single.picture!.tag!.path, <String>['logo']);
     });
   });
 
@@ -115,7 +192,7 @@ void main() {
         ),
       );
       expect(
-        placeholdersInPart(docxPackageOf(doc), '/word/footnotes.xml'),
+        _texts(placeholdersInPart(docxPackageOf(doc), '/word/footnotes.xml')),
         <String>['{{not}}'],
       );
     });
@@ -132,7 +209,7 @@ void main() {
         ),
       );
       expect(
-        placeholdersInPart(docxPackageOf(doc), '/word/footnotes.xml'),
+        _texts(placeholdersInPart(docxPackageOf(doc), '/word/footnotes.xml')),
         isEmpty,
       );
     });
@@ -140,7 +217,7 @@ void main() {
     test('a part the package lacks gives nothing', () {
       final DocxDocument doc = DocxDocument.open(buildDocx());
       expect(
-        placeholdersInPart(docxPackageOf(doc), '/word/endnotes.xml'),
+        _texts(placeholdersInPart(docxPackageOf(doc), '/word/endnotes.xml')),
         isEmpty,
       );
     });

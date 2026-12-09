@@ -232,13 +232,22 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   optional confidentiality block with a tracked insertion and a bookmark, a
   payment table, a `MERGEFIELD` date and a signature table whose
   placeholders are named by `name`; `t3_removed_comment_template`, a
-  section holding a whole comment; and `t3_invoice`, `t3_contract` and
-  `t3_removed_comment`, them filled with `fillDocxInvoiceData()`,
-  `fillDocxContractData()` and `{'ek': false}`; the placeholders are left
-  as they are until T3's picture fill). A fixture with a
+  section holding a whole comment; `t3_pictures_template`, every kind of
+  picture placeholder and value: by `descr` and by `name`, a wide and a tall
+  image in a square box, a stretch, a crop, an `svgBlip`, one in the header
+  and in a cell, a repeated row of product pictures, two text tags of
+  pictures, a text value, a missing `{{yok_resim}}` and one in a tracked
+  insertion; `t3_anchored_template`, anchored placeholders: a floating
+  header logo (`{{logo}}`, "In Front of Text") and a square-wrapped body
+  picture (`{{genis}}`); and `t3_invoice`, `t3_contract`, `t3_pictures`,
+  `t3_anchored` and `t3_removed_comment`, them filled with
+  `fillDocxInvoiceData()`, `fillDocxContractData()`, `fillDocxData()`
+  (twice) and `{'ek': false}`, their placeholders filled with the data's
+  images, the anchored ones at their top-left). A fixture with a
   `DocxFixture.headerFooterText` (`d4_headers`, `d4_fields`, `d5_pictures`,
   `d5_links`, `d6_list`, `d6_list_landscape`, the four `t1_*`, `t2_template`,
-  `t2_values`, `t2_empty`, the four `t3_invoice*` and `t3_contract*`) also
+  `t2_values`, `t2_empty`, the eight `t3_invoice*`, `t3_contract*`,
+  `t3_pictures*` and `t3_anchored*`) also
   gets
   `<name>.stories.txt`,
   what its headers and footers show. No fixture ends in a table, because
@@ -537,20 +546,31 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   (`tool/src/fill_data.dart`, the data the `t1_*` fixtures are filled with:
   `firma.unvan`, `firma.adres`, `tarih` 2026-11-14, `musteri.ad`, `tutar`
   1234.56, `miktar` 2.5, the merge field keys `Ad`, `Müşteri Adı` and
-  `Tarih`, and for the `t2_*` sections `kalemler`, `odendi`, `notlar`,
-  `iskonto` and `gruplar`) in Turkish, saves to the second directory and reads the result back
+  `Tarih`, for the `t2_*` sections `kalemler`, `odendi`, `notlar`,
+  `iskonto` and `gruplar`, and the pictures `logo`, `imza`, `imza_metin`,
+  `genis`, `uzun`, `simge` and `urunler`) in Turkish, saves to the second
+  directory and reads the result back
   with `DocxDocument`: no fillable tag (a value tag of the body, a header or a
   footer whose form raises no warning) whose name the data has may be left,
   listed or in its part's text; every fillable tag and merge field the data
   lacks must still be there and warned `templateValueMissing`; no
   `MERGEFIELD` the data names may be left; a tag inside a section, or a
   section tag, is checked by the fill's warnings: warned missing, it stays;
-  otherwise it is gone; the saved story parts hold no drawing, revision or
+  otherwise it is gone; a picture placeholder is checked by the fill's
+  warnings too: warned `templateValueMissing`, `templateValueNotPicture`,
+  `templateLimitExceeded` or `templateTagMalformed`, or with a `null` value,
+  it stays with its alt text; otherwise it is gone and its part shows the
+  data's image (an anchored one's by the media its `wp:anchor` names), and
+  a text tag whose value is a picture leaves the picture
+  in its part; the saved story parts hold no drawing, revision or
   content control id twice (`tool/src/docx_ids.dart`); `comparePackages`
   must find
   differences only in the main part and in the header and footer parts that
-  held a tag the fill fills (fillable, named by the data), never in
-  `[Content_Types].xml`; and `fill({})`
+  held a tag the fill fills (fillable, named by the data), and for pictures
+  (decision 0026, point 5) new parts under `word/media/`, those stories'
+  relationships parts gaining only image relationships to `media/`, and
+  `[Content_Types].xml` gaining only a `Default` for `png` or `jpeg` of an
+  added media part; and `fill({})`
   must give the input back, with no difference at all. It prints each problem
   as `<file>: <problem>` and exits 1 on any (a file that cannot be read is
   one), 2 on unusable arguments. CI runs it on the fixtures and on the owner's
@@ -790,8 +810,8 @@ four T1 fixtures, 1350 left `word/footer4.xml` of `d4_headers` unmutated).
 When a new part name or corpus entry joins the corpus, run that test and raise
 the count again if it fails.
 
-`test/docx/template/template_fuzz_test.dart` fuzzes `DocxTemplate` (T1 and
-T2, decision 0024; seeds 1 to 4, 300 cases each, the same cases on the VM and in
+`test/docx/template/template_fuzz_test.dart` fuzzes `DocxTemplate` (T1 to
+T3, decisions 0024 to 0026; seeds 1 to 4, 300 cases each, the same cases on the VM and in
 Chrome, which a digest of the cases proves; a change to the corpus or the
 mutations changes it). Its corpus (`test/docx/support/template_fuzz.dart`) is
 the template of `t1_values` (`t1_template`), the template of
@@ -801,14 +821,18 @@ tracked insertion, in a content control, a section and a malformed tag), the
 templates of `t2_values` and `t2_nested` and a document of the section hard
 cases (`sections_by_hand`: crossing, unclosed, a stray closer, across a
 hyperlink edge, a section break, a tag paragraph with other text, a vertical
-merge, 34 levels deep, a bookmark half inside an inline section). The
+merge, 34 levels deep, a bookmark half inside an inline section), and the
+templates of `t3_invoice`, `t3_contract`, `t3_pictures` and `t3_anchored`. The
 mutations are the DOCX fuzz's (the archive and byte mutations with its tokens,
 and the attribute mutation) and, on the main, header and footer parts, `{{`,
 `}}`, `{{a}}`, `{{#a}}`, `{{/a}}`, `{{^a}}` or a random tag body inserted into a `w:t` text and a
 switch (`\* Upper`, `\@ "`, `\v`, a lone `\`, `MERGEFIELD Ad` and the like)
-into a `w:instrText` text. Only `DocxReadException` may come out of
-`DocxTemplate(...)` or a fill (with `fillDocxData()` and `a`, a list of two
-maps that each have an `a`); the tags read, the filled file must read back
+into a `w:instrText` text, and a `wp:docPr/@descr` or `@name` set to
+`{{a}}`, `{{logo}}`, `{{`, `{{#a}}`, `{{a:0}}`, `{{kotu}}` or a random tag
+body. Only `DocxReadException` may come out of
+`DocxTemplate(...)` or a fill (with the invoice's and the contract's data,
+`a`, a list of two maps that each have an `a`, and `kotu`, an image of three
+bytes); the tags read, the filled file must read back
 (body and every story) and write no drawing, revision or content control id
 twice in the filled file, and `fill({})` must change nothing: `comparePackages`
 finds no difference from the template opened, its stories loaded and saved

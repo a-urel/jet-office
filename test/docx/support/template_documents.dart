@@ -335,3 +335,9 @@ String textBoxDrawing(List<String> paragraphs) =>
     '${paragraphs.map((String p) => '<w:p><w:r><w:t>$p</w:t></w:r></w:p>').join()}'
     '</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp>'
     '</a:graphicData></a:graphic></wp:anchor></w:drawing>';
+
+/// An anchored `w:drawing` whose text box holds [blocks], block XML such as
+/// a paragraph holding a picture.
+String textBoxAround(String blocks) => textBoxDrawing(const <String>[
+  '',
+]).replaceFirst('<w:p><w:r><w:t></w:t></w:r></w:p>', blocks);

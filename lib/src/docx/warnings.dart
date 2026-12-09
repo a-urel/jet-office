@@ -79,14 +79,17 @@ enum DocxWarningCode {
   /// [DocxWarning.detail] is the tag as written.
   templateSectionMalformed,
 
-  /// A list, a map or a picture (filled from T3) was given for a value tag;
-  /// the tag stays as written and [DocxWarning.detail] is the tag as
-  /// written.
+  /// A list or a map was given for a value tag, or a picture for a merge
+  /// field; the tag or the field stays as written and [DocxWarning.detail]
+  /// is the tag or the field instruction as written.
   templateValueNotText,
 
-  /// Something that is not a picture was given for a picture placeholder; the
-  /// placeholder picture stays and [DocxWarning.detail] is the tag as
-  /// written. Raised from T3.
+  /// Something that is not a picture was given for a picture placeholder,
+  /// or an image that is not a PNG or a JPEG (or whose size does not read)
+  /// for a placeholder or a value tag, or for a value tag a picture whose
+  /// side computed from the one given passes 1584 points; the placeholder
+  /// picture or the tag stays and [DocxWarning.detail] is the tag as
+  /// written.
   templateValueNotPicture,
 
   /// The number format engine warned about a format code on a tag;
@@ -113,9 +116,9 @@ enum DocxWarningCode {
   templatePlaceholderInContentControl,
 
   /// A tag lies where the model keeps content opaque (footnotes, endnotes,
-  /// comments, text boxes, `mc:AlternateContent`, an anchored picture's alt
-  /// text) and was left as written; [DocxWarning.detail] is the tag as
-  /// written.
+  /// comments, text boxes, `mc:AlternateContent`, the alt text of a drawing
+  /// that is not one picture, such as a chart or an anchor of two graphics)
+  /// and was left as written; [DocxWarning.detail] is the tag as written.
   templatePlaceholderNotTyped,
 
   /// A comment, note reference or bookmark was kept in the first copy of a

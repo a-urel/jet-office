@@ -36,12 +36,31 @@
 ///   missing names were folded into a warning without detail (it may be one
 ///   of them);
 /// * no `MERGEFIELD` is left whose name the data has;
+/// * a picture placeholder (an inline or anchored picture whose alt text is
+///   a value tag, `DocxTemplateTagKind.picture`) is checked by the fill's
+///   warnings, as a section tag is: one the fill warned (`templateValueMissing`,
+///   `templateValueNotPicture`, `templateLimitExceeded` or
+///   `templateTagMalformed` with its alt text) is still there, its alt text
+///   unchanged; so is one whose value is `null`, unwarned; one whose name the
+///   data lacks was warned `templateValueMissing`; every other one outside
+///   every section is gone (no placeholder of its alt text is left beyond
+///   those kept) and its part shows the data's image (`DocxPicture.image`,
+///   or for an anchored placeholder the media its `wp:anchor` names);
+///   inside a section, one warned missing stays and one never warned is
+///   gone;
+/// * a value tag whose value is a picture is gone from the text, as any
+///   filled tag, and its part shows the value's image;
 /// * `comparePackages` (`tool/src/part_compare.dart`) finds differences only
 ///   in the main part and in the header and footer parts that held a tag
 ///   the fill fills (a fillable one whose name the data has, or one inside a
 ///   section; a tag it cannot fill, such as one in a tracked insertion,
-///   allows nothing): never in `[Content_Types].xml`, nor in any other part,
-///   the comments and media parts included (copies share them);
+///   allows nothing), and, for the pictures the fill places (decision 0026,
+///   point 5): new parts under `word/media/`; the relationships part of such
+///   a changed story, which may only gain relationships of the image type
+///   to `media/`; and `[Content_Types].xml`, which may only gain a `Default`
+///   for `png` or `jpeg` (`image/png`, `image/jpeg`) when a media part of
+///   that extension was added. Nothing else may change: no media part that
+///   was there, no comments part (copies share them), no other part;
 /// * the saved story parts write no drawing, revision or content control id
 ///   more often than the input did (`duplicateIds`, `tool/src/docx_ids.dart`);
 /// * and `fill({})`, data that names nothing, gives the input back:
@@ -58,8 +77,11 @@
 /// Not ported from Quds; written for jet_office.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:archive/archive.dart' show ZipDecoder;
 
 import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/docx/docx_document.dart'
@@ -85,12 +107,15 @@ const DocxTemplateOptions fillDocxOptions = DocxTemplateOptions(
 ///
 /// [corruptForTest], when given, changes the filled bytes of the file it is
 /// called with before they are written and checked; the tests use it to
-/// prove that the checks fail.
+/// prove that the checks fail. [dataForTest], when given, is the data of
+/// every fill in place of [fillDocxData], for values the fixed data has not
+/// (a `null` picture, say); the checks read it as they read the fixed data.
 int runFillDocx(
   List<String> args, {
   required StringSink out,
   required StringSink err,
   Uint8List Function(String name, Uint8List saved)? corruptForTest,
+  Map<String, Object?> Function()? dataForTest,
 }) {
   if (args.length != 2) {
     err.writeln('Usage: dart run tool/fill_docx.dart <inDir> <outDir>');
@@ -113,7 +138,13 @@ int runFillDocx(
   int failed = 0;
   for (final File file in files) {
     final String name = file.uri.pathSegments.last;
-    final List<String> problems = _fill(file, output, name, corruptForTest);
+    final List<String> problems = _fill(
+      file,
+      output,
+      name,
+      corruptForTest,
+      dataForTest ?? fillDocxData,
+    );
     for (final String line in problems) {
       out.writeln('$name: $line');
     }
@@ -133,9 +164,10 @@ List<String> _fill(
   Directory output,
   String name,
   Uint8List Function(String name, Uint8List saved)? corruptForTest,
+  Map<String, Object?> Function() dataOf,
 ) {
   final Uint8List input = file.readAsBytesSync();
-  final Map<String, Object?> data = fillDocxData();
+  final Map<String, Object?> data = dataOf();
   final DocxTemplate template;
   final DocxResult result;
   final DocxResult empty;
@@ -167,6 +199,15 @@ List<String> _fill(
     return <String>[...problems, 'reading the filled file failed: $e'];
   }
   problems.addAll(_tagProblems(template.tags, left, texts, result, data));
+  problems.addAll(
+    _pictureProblems(
+      template.tags,
+      left,
+      _partImages(doc, mainPart, saved),
+      result,
+      data,
+    ),
+  );
   problems.addAll(_partProblems(input, saved, template.tags, mainPart, data));
   problems.addAll(duplicateIds(saved, template: input));
   return problems;
@@ -209,7 +250,50 @@ bool _scoped(DocxTemplateTag tag) =>
     tag.problem == null &&
     tag.location != null &&
     tag.kind != DocxTemplateTagKind.malformed &&
+    tag.kind != DocxTemplateTagKind.picture &&
     (tag.depth > 0 || _section(tag));
+
+/// Whether [tag] is a picture placeholder the fill may fill: well formed,
+/// in the body, a header or a footer.
+bool _placeholder(DocxTemplateTag tag) =>
+    tag.kind == DocxTemplateTagKind.picture &&
+    tag.problem == null &&
+    tag.location != null;
+
+/// The value at [name], a tag's path joined by `.`, in [data]; call it only
+/// when [dataHasPath] is true.
+Object? _valueAt(Map<String, Object?> data, String name) {
+  Object? current = data;
+  for (final String segment in name.split('.')) {
+    current = (current! as Map<Object?, Object?>)[segment];
+  }
+  return current;
+}
+
+/// The image bytes [value] shows as a picture value, or `null` when it is
+/// none.
+List<int>? _imageOf(Object? value) => switch (value) {
+  DocxTemplatePicture() => value.image.bytes,
+  OfficeImage() => value.bytes,
+  _ => null,
+};
+
+/// Whether the bytes [a] and [b] are equal.
+bool _sameBytes(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// The warning codes that keep a placeholder as the template has it.
+const Set<DocxWarningCode> _keepingCodes = <DocxWarningCode>{
+  DocxWarningCode.templateValueMissing,
+  DocxWarningCode.templateValueNotPicture,
+  DocxWarningCode.templateLimitExceeded,
+  DocxWarningCode.templateTagMalformed,
+};
 
 /// The problems of the tags: [before] the template's, [left] the filled
 /// file's, [texts] its paragraphs' text per part.
@@ -235,11 +319,13 @@ List<String> _tagProblems(
   // Outside every section, a tag the data does not name keeps it too.
   final Set<(String, String)> kept = <(String, String)>{
     for (final DocxTemplateTag t in before)
-      if (t.problem != null ||
-          t.location == null ||
-          t.kind == DocxTemplateTagKind.malformed ||
-          (t.depth == 0 &&
-              (t.kind == DocxTemplateTagKind.current || !_named(t, data))))
+      // A placeholder's alt text is in no paragraph's text: it keeps none.
+      if (t.kind != DocxTemplateTagKind.picture &&
+          (t.problem != null ||
+              t.location == null ||
+              t.kind == DocxTemplateTagKind.malformed ||
+              (t.depth == 0 &&
+                  (t.kind == DocxTemplateTagKind.current || !_named(t, data)))))
         (t.part, t.text),
   };
   for (final DocxTemplateTag tag in before) {
@@ -324,9 +410,140 @@ List<String> _tagProblems(
   return problems;
 }
 
+/// The problems of the placeholders and of the text tags whose value is a
+/// picture: [before] the template's tags, [left] the filled file's, [images]
+/// the image bytes each part's pictures show.
+List<String> _pictureProblems(
+  List<DocxTemplateTag> before,
+  List<DocxTemplateTag> left,
+  Map<String, List<List<int>>> images,
+  DocxResult result,
+  Map<String, Object?> data,
+) {
+  final List<String> problems = <String>[];
+  final Set<String> folded = <String>{
+    for (final DocxWarning w in result.warnings)
+      if (w.code == DocxWarningCode.templateValueMissing && w.detail == null)
+        w.part,
+  };
+  bool warned(Set<DocxWarningCode> codes, String text) => result.warnings.any(
+    (DocxWarning w) => codes.contains(w.code) && w.detail == text,
+  );
+  bool shows(String part, List<int> bytes) =>
+      (images[part] ?? const <List<int>>[]).any(
+        (List<int> b) => _sameBytes(b, bytes),
+      );
+  int leftOf((String, String) key) => left
+      .where(
+        (DocxTemplateTag t) =>
+            t.kind == DocxTemplateTagKind.picture && (t.part, t.text) == key,
+      )
+      .length;
+  // An alt text a placeholder inside a section (or a `{{.}}` outside one)
+  // has: copies make how many are left unknowable, so it is not counted.
+  final Set<(String, String)> uncounted = <(String, String)>{};
+  // How many placeholders of each alt text must be left.
+  final Map<(String, String), int> kept = <(String, String), int>{};
+  void keep((String, String) key) => kept[key] = (kept[key] ?? 0) + 1;
+  for (final DocxTemplateTag tag in before) {
+    if (tag.kind != DocxTemplateTagKind.picture) continue;
+    final (String, String) key = (tag.part, tag.text);
+    final String? name = tag.name;
+    if (!_placeholder(tag)) {
+      // One the fill cannot fill (in a tracked insertion, say) stays.
+      keep(key);
+    } else if (tag.depth > 0 || name == null) {
+      uncounted.add(key);
+      final bool present = leftOf(key) > 0;
+      if (warned(const <DocxWarningCode>{
+        DocxWarningCode.templateValueMissing,
+      }, tag.text)) {
+        if (!present) {
+          problems.add(
+            'the placeholder ${tag.text} was warned missing but is gone '
+            'from ${tag.part}',
+          );
+        }
+      } else if (present &&
+          !folded.contains(tag.part) &&
+          !result.warnings.any((DocxWarning w) => w.detail == tag.text)) {
+        problems.add(
+          'the placeholder ${tag.text} in a section in ${tag.part} was not '
+          'filled',
+        );
+      }
+    } else if (!dataHasPath(data, name)) {
+      keep(key);
+      if (!folded.contains(tag.part) &&
+          !warned(const <DocxWarningCode>{
+            DocxWarningCode.templateValueMissing,
+          }, tag.text)) {
+        problems.add(
+          'the placeholder ${tag.text} is missing but was not warned',
+        );
+      }
+    } else {
+      final Object? value = _valueAt(data, name);
+      if (value == null || warned(_keepingCodes, tag.text)) {
+        keep(key);
+        continue;
+      }
+      kept[key] ??= 0;
+      final List<int>? bytes = _imageOf(value);
+      if (bytes == null) {
+        problems.add(
+          'the placeholder ${tag.text} has no picture value but was not '
+          'warned',
+        );
+      } else if (!shows(tag.part, bytes)) {
+        problems.add(
+          'the placeholder ${tag.text} in ${tag.part} does not show the '
+          "data's image",
+        );
+      }
+    }
+  }
+  for (final MapEntry<(String, String), int> entry in kept.entries) {
+    if (uncounted.contains(entry.key)) continue;
+    final int count = leftOf(entry.key);
+    final (String part, String text) = entry.key;
+    if (count > entry.value) {
+      problems.add('the placeholder $text in $part was not filled');
+    } else if (count < entry.value) {
+      problems.add('the placeholder $text in $part was kept but is gone');
+    }
+  }
+  // A value tag whose value is a picture: gone from the text (checked with
+  // the other tags) and its picture in its part.
+  for (final DocxTemplateTag tag in before) {
+    final String? name = tag.name;
+    if (!_fillable(tag) ||
+        tag.kind != DocxTemplateTagKind.value ||
+        name == null ||
+        !dataHasPath(data, name)) {
+      continue;
+    }
+    final List<int>? bytes = _imageOf(_valueAt(data, name));
+    if (bytes == null ||
+        warned(const <DocxWarningCode>{
+          DocxWarningCode.templateValueNotPicture,
+        }, tag.text)) {
+      continue;
+    }
+    if (!shows(tag.part, bytes)) {
+      problems.add('${tag.text} in ${tag.part} shows no picture of its value');
+    }
+  }
+  return problems;
+}
+
 /// The problems of the parts: `comparePackages` of [input] and [saved] may
 /// find differences only in [mainPart] and in the parts of [tags] the fill
-/// fills: fillable ones whose name the data has.
+/// fills: fillable ones whose name the data has, the tags inside sections
+/// and the placeholders it may fill. For the pictures it places, new media
+/// parts, the relationships of those story parts gaining image
+/// relationships only, and `[Content_Types].xml` gaining only a `Default`
+/// for an added media part's `png` or `jpeg`.
 List<String> _partProblems(
   Uint8List input,
   Uint8List saved,
@@ -340,11 +557,165 @@ List<String> _partProblems(
     for (final DocxTemplateTag t in tags)
       if ((_fillable(t) || _scoped(t)) && (_named(t, data) || t.depth > 0))
         entry(t.part),
+    for (final DocxTemplateTag t in tags)
+      if (_placeholder(t) &&
+          (t.depth > 0 || t.name == null || dataHasPath(data, t.name!)))
+        entry(t.part),
   };
+  final List<String> differences = comparePackages(input, saved);
+  // The extensions of the media parts the fill added.
+  final Set<String> addedMedia = <String>{
+    for (final String d in differences)
+      if (_partOf(d).startsWith('word/media/') &&
+          d.endsWith(': added to the actual package'))
+        _partOf(d).split('.').last.toLowerCase(),
+  };
+  final List<String> problems = <String>[];
+  Map<String, Uint8List>? inParts;
+  Map<String, Uint8List>? outParts;
+  for (final String d in differences) {
+    final String part = _partOf(d);
+    if (allowed.contains(part)) continue;
+    if (part.startsWith('word/media/') &&
+        d.endsWith(': added to the actual package')) {
+      continue;
+    }
+    final String? story = _storyOfRels(part);
+    if (story != null && allowed.contains(story)) {
+      inParts ??= _zipParts(input);
+      outParts ??= _zipParts(saved);
+      final List<String> gained = _relsProblems(inParts[part], outParts[part]);
+      problems.addAll(<String>[for (final String g in gained) '$part: $g']);
+      continue;
+    }
+    if (part == '[Content_Types].xml') {
+      inParts ??= _zipParts(input);
+      outParts ??= _zipParts(saved);
+      problems.addAll(<String>[
+        for (final String g in _contentTypeProblems(
+          inParts[part],
+          outParts[part],
+          addedMedia,
+        ))
+          '$part: $g',
+      ]);
+      continue;
+    }
+    problems.add('a part outside the allowed set: $d');
+  }
+  return problems;
+}
+
+/// The story part whose relationships part is [part]
+/// (`word/_rels/header1.xml.rels` for `word/header1.xml`), or `null`.
+String? _storyOfRels(String part) {
+  final RegExpMatch? m = RegExp(r'^(.*)_rels/([^/]+)\.rels$').firstMatch(part);
+  return m == null ? null : '${m[1]}${m[2]}';
+}
+
+/// Every entry of the ZIP [bytes] by name.
+Map<String, Uint8List> _zipParts(Uint8List bytes) => <String, Uint8List>{
+  for (final f in ZipDecoder().decodeBytes(bytes).files)
+    if (f.isFile) f.name: Uint8List.fromList(f.content as List<int>),
+};
+
+/// The attributes of every element [element] (`Relationship`, `Default`,
+/// `Override`) of [xml], each as a map.
+List<Map<String, String>> _elements(
+  String xml,
+  String element,
+) => <Map<String, String>>[
+  for (final RegExpMatch m in RegExp('<$element\\b([^>]*?)/?>').allMatches(xml))
+    <String, String>{
+      for (final RegExpMatch a in RegExp(
+        r'([\w:]+)="([^"]*)"',
+      ).allMatches(m[1]!))
+        a[1]!: a[2]!,
+    },
+];
+
+/// Whether the attribute maps [a] and [b] are equal.
+bool _sameAttributes(Map<String, String> a, Map<String, String> b) =>
+    a.length == b.length &&
+    a.entries.every((MapEntry<String, String> e) => b[e.key] == e.value);
+
+/// What is wrong with a story's relationships part [after] the fill, given
+/// it was [before] (`null` when absent): every relationship must stay as it
+/// was, and the ones gained must be image relationships to `media/`.
+List<String> _relsProblems(Uint8List? before, Uint8List? after) {
+  if (after == null) return <String>['the relationships part is gone'];
+  final List<Map<String, String>> was = before == null
+      ? const <Map<String, String>>[]
+      : _elements(utf8.decode(before), 'Relationship');
+  final List<Map<String, String>> now = _elements(
+    utf8.decode(after),
+    'Relationship',
+  );
   return <String>[
-    for (final String d in comparePackages(input, saved))
-      if (!allowed.contains(_partOf(d))) 'a part outside the allowed set: $d',
+    for (final Map<String, String> r in was)
+      if (!now.any((Map<String, String> n) => _sameAttributes(r, n)))
+        'relationship ${r['Id']} changed or gone',
+    for (final Map<String, String> n in now)
+      if (!was.any((Map<String, String> r) => _sameAttributes(r, n)) &&
+          (n['Type'] != _imageRelType ||
+              n.containsKey('TargetMode') ||
+              !(n['Target'] ?? '').startsWith('media/')))
+        'relationship ${n['Id']} gained is not an image in media/',
   ];
+}
+
+/// The image relationship type.
+const String _imageRelType =
+    'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+
+/// The content types a fill may add, by extension.
+const Map<String, String> _pictureTypes = <String, String>{
+  'png': 'image/png',
+  'jpeg': 'image/jpeg',
+};
+
+/// What is wrong with `[Content_Types].xml` [after] the fill, given it was
+/// [before]: every entry must stay, and the ones gained must be a `Default`
+/// for `png` or `jpeg` of an extension in [addedMedia].
+List<String> _contentTypeProblems(
+  Uint8List? before,
+  Uint8List? after,
+  Set<String> addedMedia,
+) {
+  if (before == null || after == null) {
+    return <String>['the content types part is gone or new'];
+  }
+  final String was = utf8.decode(before);
+  final String now = utf8.decode(after);
+  final List<String> problems = <String>[];
+  for (final String element in <String>['Default', 'Override']) {
+    final List<Map<String, String>> a = _elements(was, element);
+    final List<Map<String, String>> b = _elements(now, element);
+    for (final Map<String, String> e in a) {
+      if (!b.any((Map<String, String> n) => _sameAttributes(e, n))) {
+        problems.add(
+          '$element ${e['Extension'] ?? e['PartName']} changed or gone',
+        );
+      }
+    }
+    for (final Map<String, String> n in b) {
+      if (a.any((Map<String, String> e) => _sameAttributes(e, n))) continue;
+      final String? extension = n['Extension'];
+      final bool picture =
+          element == 'Default' &&
+          n.length == 2 &&
+          extension != null &&
+          _pictureTypes[extension] == n['ContentType'] &&
+          addedMedia.contains(extension);
+      if (!picture) {
+        problems.add(
+          '$element ${extension ?? n['PartName']} added that is not a png or '
+          'jpeg of an added media part',
+        );
+      }
+    }
+  }
+  return problems;
 }
 
 /// The part a `comparePackages` line names.
@@ -390,3 +761,113 @@ List<String> _paragraphTexts(Iterable<DocxBlock> blocks) => <String>[
       _ => const <String>[],
     },
 ];
+
+/// The image bytes every picture of the body (under [mainPart]) and of every
+/// header and footer part of [doc] shows, by absolute part name: its inline
+/// pictures' (`DocxPicture.image`) and its anchored pictures', which the
+/// model keeps opaque, read from [saved] (`_anchoredImages`).
+Map<String, List<List<int>>> _partImages(
+  DocxDocument doc,
+  String mainPart,
+  Uint8List saved,
+) {
+  final Map<String, List<List<int>>> images = _inlineImages(doc, mainPart);
+  final Map<String, Uint8List> parts = _zipParts(saved);
+  for (final MapEntry<String, List<List<int>>> e in images.entries) {
+    e.value.addAll(_anchoredImages(parts, e.key));
+  }
+  return images;
+}
+
+/// The image bytes each `wp:anchor` of [part] (an absolute part name) of
+/// the package [parts] shows: the media part its blip's `r:embed` names in
+/// the part's relationships; an anchor whose image is not found shows none.
+List<List<int>> _anchoredImages(Map<String, Uint8List> parts, String part) {
+  final String entry = part.startsWith('/') ? part.substring(1) : part;
+  final Uint8List? xml = parts[entry];
+  final int slash = entry.lastIndexOf('/');
+  final Uint8List? rels =
+      parts['${entry.substring(0, slash + 1)}_rels/'
+          '${entry.substring(slash + 1)}.rels'];
+  if (xml == null || rels == null) return const <List<int>>[];
+  final Map<String, String> targets = <String, String>{
+    for (final Map<String, String> r in _elements(
+      utf8.decode(rels),
+      'Relationship',
+    ))
+      if (r['Id'] != null && r['Target'] != null && r['TargetMode'] == null)
+        r['Id']!: r['Target']!,
+  };
+  final List<List<int>> out = <List<int>>[];
+  for (final RegExpMatch anchor in RegExp(
+    r'<wp:anchor\b[\s\S]*?</wp:anchor>',
+  ).allMatches(utf8.decode(xml))) {
+    final String? id = RegExp(
+      r'r:embed="([^"]+)"',
+    ).firstMatch(anchor.group(0)!)?.group(1);
+    final String? target = id == null ? null : targets[id];
+    if (target == null) continue;
+    final String media = Uri.parse('/$entry').resolve(target).path.substring(1);
+    final Uint8List? bytes = parts[media];
+    if (bytes != null) out.add(bytes);
+  }
+  return out;
+}
+
+/// The image bytes every inline picture of the body (under [mainPart]) and
+/// of every header and footer part of [doc] shows, by absolute part name.
+Map<String, List<List<int>>> _inlineImages(DocxDocument doc, String mainPart) {
+  final Map<String, List<List<int>>> images = <String, List<List<int>>>{
+    mainPart: _blockImages(doc.body.blocks),
+  };
+  for (final DocxSection section in doc.sections) {
+    for (final DocxHeaderFooter story in <DocxHeaderFooter>[
+      section.header,
+      section.firstHeader,
+      section.evenHeader,
+      section.footer,
+      section.firstFooter,
+      section.evenFooter,
+    ]) {
+      final String? part = storyPartNameOf(story);
+      if (part == null || images.containsKey(part)) continue;
+      images[part] = _blockImages(story.blocks);
+    }
+  }
+  return images;
+}
+
+/// The image bytes of every picture of [blocks]: in runs, hyperlinks and
+/// tables' cells.
+List<List<int>> _blockImages(Iterable<DocxBlock> blocks) {
+  final List<List<int>> out = <List<int>>[];
+  void inlines(Iterable<DocxInline> list) {
+    for (final DocxInline inline in list) {
+      if (inline is DocxRun) {
+        for (final DocxPicture p in inline.content.whereType<DocxPicture>()) {
+          final OfficeImage? image = p.image;
+          if (image != null) out.add(image.bytes);
+        }
+      } else if (inline is DocxHyperlink) {
+        inlines(inline.inlines);
+      }
+    }
+  }
+
+  void walk(Iterable<DocxBlock> list) {
+    for (final DocxBlock block in list) {
+      if (block is DocxParagraph) {
+        inlines(block.inlines);
+      } else if (block is DocxTable) {
+        for (final DocxTableRow row in block.rows) {
+          for (final DocxTableCell cell in row.cells) {
+            walk(cell.blocks);
+          }
+        }
+      }
+    }
+  }
+
+  walk(blocks);
+  return out;
+}

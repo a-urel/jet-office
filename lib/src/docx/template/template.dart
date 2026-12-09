@@ -12,7 +12,9 @@ import 'dart:typed_data';
 
 import 'package:jet_core/jet_core.dart';
 
+import '../../common/image.dart';
 import '../docx_document.dart';
+import '../model/run_content.dart' show checkPictureSide;
 import '../read_limits.dart';
 import '../warnings.dart';
 import 'fill.dart';
@@ -124,6 +126,8 @@ final class DocxTemplate {
       kind = DocxTemplateTagKind.mergeField;
     } else if (t.kind == null) {
       kind = DocxTemplateTagKind.malformed;
+    } else if (t.picture) {
+      kind = DocxTemplateTagKind.picture;
     } else {
       kind = switch (t.kind!) {
         TagKind.value => DocxTemplateTagKind.value,
@@ -216,6 +220,68 @@ enum DocxTemplateTagKind {
 
   /// Braces that do not form a tag.
   malformed,
+
+  /// A picture placeholder: a picture whose alternative text (or name) is
+  /// one `{{path}}` tag, filled with an image.
+  picture,
+}
+
+/// How an image fills the box of a picture placeholder.
+enum DocxTemplatePictureFit {
+  /// The image keeps its proportions and is as large as the box allows; the
+  /// box's other side is left short.
+  keepRatio,
+
+  /// The image takes the box's width and height exactly, whatever its
+  /// proportions.
+  stretch,
+}
+
+/// A picture to put into a template, with how to size and describe it.
+///
+/// A bare `OfficeImage` in the data means `DocxTemplatePicture(image)`. For
+/// a picture placed by a text tag, [widthPt] and [heightPt] give its size as
+/// they do for `addPicture` (one side alone keeps the image's proportions;
+/// none takes the image's own size at 96 pixels to the inch, scaled down to
+/// fit 1584 points). For a placeholder picture the template's box decides
+/// the size, and [widthPt] and [heightPt] are not used; [fit] says how the
+/// image fills the box.
+///
+/// The sizes are checked as `addPicture` checks them, but the image is not
+/// read here: a PNG or JPEG that cannot be read shows when the template is
+/// filled.
+final class DocxTemplatePicture {
+  /// Creates a picture of [image].
+  ///
+  /// Throws [RangeError] when [widthPt] or [heightPt] is not finite, not
+  /// above 0, or above 1584 points.
+  DocxTemplatePicture(
+    this.image, {
+    double? widthPt,
+    double? heightPt,
+    this.fit = DocxTemplatePictureFit.keepRatio,
+    this.description,
+  }) : widthPt = widthPt == null ? null : checkPictureSide(widthPt, 'widthPt'),
+       heightPt = heightPt == null
+           ? null
+           : checkPictureSide(heightPt, 'heightPt');
+
+  /// The image, a PNG or a JPEG.
+  final OfficeImage image;
+
+  /// The width in points of a picture placed by a text tag; `null` takes it
+  /// from the height or the image.
+  final double? widthPt;
+
+  /// The height in points of a picture placed by a text tag; `null` takes it
+  /// from the width or the image.
+  final double? heightPt;
+
+  /// How the image fills a placeholder's box.
+  final DocxTemplatePictureFit fit;
+
+  /// The alternative text of the filled picture; `null` leaves it empty.
+  final String? description;
 }
 
 /// A tag or merge field of a template, as [DocxTemplate.tags] lists it.
@@ -235,14 +301,18 @@ final class DocxTemplateTag {
   final DocxTemplateTagKind kind;
 
   /// The tag's path joined by `.`, or the merge field's name as written;
-  /// `null` for a malformed tag and for the current item.
+  /// `null` for a malformed tag and for the current item (a picture
+  /// placeholder of `{{.}}` too).
   final String? name;
 
   /// The tag's format code, or the merge field's number or date picture as a
-  /// format code; `null` when it has none.
+  /// format code; `null` when it has none, and always for a picture
+  /// placeholder.
   final String? format;
 
-  /// The tag or the field instruction as written.
+  /// The tag or the field instruction as written; for a picture placeholder,
+  /// its alternative text (or name) without the spaces and line breaks
+  /// around it.
   final String text;
 
   /// The absolute name of the part it is in, such as `/word/document.xml`.

@@ -1,6 +1,6 @@
-/// Images the T3 templates and their data use: [stripedPng], a 240 by 80
-/// PNG large enough to see in Word, unlike the 4 by 2 `png4x2` of the M4
-/// fixtures.
+/// Images the T3 templates and their data use: [stripedPng], by default a
+/// 240 by 80 PNG large enough to see in Word, unlike the 4 by 2 `png4x2` of
+/// the M4 fixtures.
 ///
 /// Not ported from Quds; written for jet_office (decision 0024, T3). The PNG
 /// is built by hand with `package:archive`'s pure-Dart zlib
@@ -15,14 +15,16 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart' show ZLibEncoderWeb, getCrc32;
 
-/// A 240 by 80 PNG of eight diagonal stripes, dark blue on white, with a
-/// solid dark band at the top and bottom: a stand-in logo. Colour type 3 (a
-/// palette of two colours), bit depth 1, no interlace. A new list every
-/// call, the same bytes every time.
-Uint8List stripedPng() {
-  const int width = 240;
-  const int height = 80;
-  const int rowBytes = width ~/ 8;
+/// A PNG of [width] by [height] pixels (240 by 80 by default) of diagonal
+/// stripes 15 pixels wide, of the colour [rgb] (dark blue, `0x1F3A68`, by
+/// default) on white, with a solid band of it six pixels high at the top and
+/// bottom: a stand-in logo, or a tall picture with the sides swapped.
+/// Colour type 3 (a palette of two colours), bit depth 1, no interlace. A
+/// new list every call, the same bytes every time for the same arguments.
+Uint8List stripedPng([int width = 240, int height = 80, int rgb = 0x1F3A68]) {
+  RangeError.checkValueInInterval(width, 1, 0x7FFFFFFF, 'width');
+  RangeError.checkValueInInterval(height, 1, 0x7FFFFFFF, 'height');
+  final int rowBytes = (width + 7) ~/ 8;
   final Uint8List raw = Uint8List((rowBytes + 1) * height);
   for (int y = 0; y < height; y++) {
     final int row = y * (rowBytes + 1);
@@ -48,7 +50,14 @@ Uint8List stripedPng() {
 
   chunk('IHDR', <int>[..._uint32(width), ..._uint32(height), 1, 3, 0, 0, 0]);
   // Palette index 1 (a set bit) is the stripe colour, index 0 white.
-  chunk('PLTE', const <int>[0xFF, 0xFF, 0xFF, 0x1F, 0x3A, 0x68]);
+  chunk('PLTE', <int>[
+    0xFF,
+    0xFF,
+    0xFF,
+    (rgb >> 16) & 0xFF,
+    (rgb >> 8) & 0xFF,
+    rgb & 0xFF,
+  ]);
   chunk('IDAT', const ZLibEncoderWeb().encodeBytes(raw, level: 9));
   chunk('IEND', const <int>[]);
   return out.toBytes();

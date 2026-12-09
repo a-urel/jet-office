@@ -6,8 +6,9 @@
 /// contract and [t3RemovedCommentTemplate] a section holding a whole comment.
 /// The invoice and the contract hold picture placeholders, inline pictures
 /// whose alt text (`wp:docPr/@descr`, or `@name` in the contract) is a value
-/// tag; until T3's picture fill they are left as they are, and the expected
-/// text and warnings here say so. Their image is [stripedPng], 240 by 80.
+/// tag, which their data fills with its images in each picture's box.
+/// Their image is [stripedPng], 240 by 80. [t3PicturesTemplate] holds every
+/// kind of placeholder and picture value the fill meets.
 ///
 /// New in jet_office. Everything is fictional: the firm Acme A.Ş., the
 /// customer Ayşe Yılmaz and the second party Örnek Ticaret Ltd. Şti. of
@@ -28,6 +29,13 @@ import 'template_documents.dart';
 
 const String _a = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const String _pic = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+
+/// The Office 2016 SVG namespace, of `asvg:svgBlip`.
+const String _asvg =
+    'http://schemas.microsoft.com/office/drawing/2016/SVG/main';
+
+/// The `uri` of the `a:ext` that holds an `asvg:svgBlip`.
+const String _svgExt = '{96DAC541-7B7A-43D3-8B79-37D633B846F1}';
 
 /// EMU in a centimetre.
 const int _cm = 360000;
@@ -68,7 +76,11 @@ String _row(List<String> texts, int width, {bool header = false}) =>
 /// id [id], the name [name] (by default `Picture <id>`) and, when given, the
 /// description [descr]; a box of [cx] by [cy] EMU (`wp:extent` and the
 /// `a:xfrm/a:ext` of `pic:spPr`); and the image of the relationship [rId].
-/// The DrawingML namespaces are declared on its `w:drawing`.
+/// The DrawingML namespaces are declared on its `w:drawing`. With [crop]
+/// the image is cropped (`a:srcRect`, a tenth off each side, a twentieth off
+/// the top); with [svgRId] the blip also names an SVG image of that
+/// relationship (`asvg:svgBlip` in an `a:ext`), as Word writes an inserted
+/// SVG beside its PNG fallback.
 String placeholderRun({
   required int id,
   required int cx,
@@ -76,9 +88,16 @@ String placeholderRun({
   required String rId,
   String? descr,
   String? name,
+  bool crop = false,
+  String? svgRId,
 }) {
   final String named = name ?? 'Picture $id';
   final String described = descr == null ? '' : ' descr="$descr"';
+  final String blip = svgRId == null
+      ? '<a:blip r:embed="$rId"/>'
+      : '<a:blip r:embed="$rId"><a:extLst><a:ext uri="$_svgExt">'
+            '<asvg:svgBlip xmlns:asvg="$_asvg" r:embed="$svgRId"/></a:ext>'
+            '</a:extLst></a:blip>';
   return '<w:r w:rsidR="00A1B2C3"><w:rPr><w:noProof/></w:rPr>'
       '<w:drawing xmlns:wp="${Ns.wp}" xmlns:a="$_a" xmlns:pic="$_pic">'
       '<wp:inline distT="0" distB="0" distL="0" distR="0">'
@@ -88,7 +107,8 @@ String placeholderRun({
       '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/>'
       '</wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="$_pic">'
       '<pic:pic><pic:nvPicPr><pic:cNvPr id="$id" name="$named"$described/>'
-      '<pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="$rId"/>'
+      '<pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>$blip'
+      '${crop ? '<a:srcRect l="10000" t="5000" r="10000" b="5000"/>' : ''}'
       '<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr>'
       '<a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>'
       '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
@@ -267,7 +287,7 @@ const List<String> t3InvoiceTemplateStories = <String>[
 /// Turkish: 12 lines (each `miktar` an odd number of halves, `birim_fiyat`
 /// 250.00 rising by 12.50, `tutar` their product), the totals 8,675.00, 20
 /// percent 1,735.00 and 10,410.00, unpaid with the due date, two notes, and
-/// an empty line for the signature placeholder, left as it is.
+/// an empty line for the signature, a picture.
 const List<String> t3InvoiceText = <String>[
   'FATURA',
   'Fatura No: FTR-2026-000123',
@@ -308,9 +328,8 @@ const List<String> t3InvoiceStories = <String>[
   '1 footer: Sayfa {PAGE} / {NUMPAGES}',
 ];
 
-/// The warnings of `t3_invoice`, as `(code, detail)`: none. The comment is on
-/// a tag outside any section, and the placeholders are not read until T3's
-/// picture fill.
+/// The warnings of `t3_invoice`, as `(code, detail)`: none. The data fills
+/// both placeholders, and the comment is on a tag outside any section.
 const List<(DocxWarningCode, String?)> t3InvoiceWarnings =
     <(DocxWarningCode, String?)>[];
 
@@ -442,7 +461,7 @@ const List<String> t3ContractStories = <String>['1 footer: Sayfa {PAGE}'];
 /// The text of `t3_contract`, written by hand from `fillDocxContractData()`
 /// in Turkish: the two parties, five clauses, the confidentiality clause,
 /// three payments, the merge field's date with the month's Turkish name, and
-/// the signature cells' names over their placeholders, left as they are.
+/// the signature cells' names over their pictures.
 const List<String> t3ContractText = <String>[
   'HİZMET SÖZLEŞMESİ',
   'Hizmet Veren: Acme A.Ş.',
@@ -476,9 +495,9 @@ const List<String> t3ContractText = <String>[
   'Tarih: 01.12.2026',
 ];
 
-/// The warnings of `t3_contract`, as `(code, detail)`: none. The tracked
-/// insertion is in a kept block, and the placeholders are not read until
-/// T3's picture fill.
+/// The warnings of `t3_contract`, as `(code, detail)`: none. The data fills
+/// both signature placeholders, and the tracked insertion is in a kept
+/// block.
 const List<(DocxWarningCode, String?)> t3ContractWarnings =
     <(DocxWarningCode, String?)>[];
 
@@ -515,3 +534,308 @@ const List<String> t3RemovedCommentTemplateText = <String>[
 
 /// The text of `t3_removed_comment`, filled with `ek` `false`.
 const List<String> t3RemovedCommentText = <String>['Ana metin.', 'Son.'];
+
+/// [docx] with an SVG image, `word/media/image2.svg` (a dark blue
+/// rectangle, 240 by 80), its `Default` content type and the main part's
+/// relationship `rId15` to it.
+Uint8List _withSvg(Uint8List docx) {
+  final Map<String, Uint8List> parts = readXlsxBytes(docx);
+  String text(String name) => utf8.decode(parts[name]!);
+  return buildZip(<String, List<int>>{
+    ...parts,
+    '[Content_Types].xml': utf8.encode(
+      text('[Content_Types].xml').replaceFirst(
+        '</Types>',
+        '<Default Extension="svg" ContentType="image/svg+xml"/></Types>',
+      ),
+    ),
+    'word/_rels/document.xml.rels': utf8.encode(
+      text('word/_rels/document.xml.rels').replaceFirst(
+        '</Relationships>',
+        '<Relationship Id="rId15" Type="${RelType.image}" '
+            'Target="media/image2.svg"/></Relationships>',
+      ),
+    ),
+    'word/media/image2.svg': utf8.encode(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="80" '
+      'viewBox="0 0 240 80"><rect width="240" height="80" fill="#1F3A68"/>'
+      '</svg>',
+    ),
+  });
+}
+
+/// The template of `t3_pictures_template` and `t3_pictures`: every kind of
+/// picture placeholder and picture value, as Word for Mac writes them, each
+/// after a label in its paragraph.
+///
+/// * Header: a placeholder `descr="{{logo}}"` (4 by 1.5 cm) and the line
+///   `Resimli şablon`.
+/// * Body: the title; a placeholder named by `name="{{logo}}"` (4 by 1.5
+///   cm); `{{genis}}` and `{{uzun}}`, each in a 3 cm square, for a wide and a
+///   tall image; `{{logo}}` cropped (`a:srcRect`); `{{logo}}` whose blip also
+///   names an SVG image (`asvg:svgBlip`); a table whose cell holds `{{imza}}`
+///   (4 by 1 cm); a product table under a header row whose row repeats
+///   `urunler`, each a name `{{ad}}` and a placeholder `{{resim}}` (2 cm
+///   square); the text tags `{{imza_metin}}` and `{{simge}}`; a placeholder
+///   `{{firma.unvan}}`, whose value is text; a placeholder `{{yok_resim}}`,
+///   which the data lacks; a placeholder `{{logo}}` in a tracked insertion;
+///   and `Son.`
+///
+/// The template's image is [stripedPng], 240 by 80, in the header and the
+/// body; the SVG is `word/media/image2.svg`. The body ends in a paragraph.
+Uint8List t3PicturesTemplate() {
+  const int box = 3 * _cm;
+  const int half = 4536;
+  String labelled(String label, String picture) =>
+      _p(templateRun(label) + picture);
+  String body(int id, String descr, {int cx = 4 * _cm, int cy = 540000}) =>
+      placeholderRun(id: id, descr: descr, cx: cx, cy: cy, rId: 'rId14');
+  return _withSvg(
+    _withLogo(
+      templateDocx(
+        body: <String>[
+          _line('RESİMLER'),
+          labelled(
+            'Ad ile: ',
+            placeholderRun(
+              id: 2,
+              name: '{{logo}}',
+              cx: 4 * _cm,
+              cy: 540000,
+              rId: 'rId14',
+            ),
+          ),
+          labelled('Geniş: ', body(3, '{{genis}}', cx: box, cy: box)),
+          labelled('Uzun: ', body(4, '{{uzun}}', cx: box, cy: box)),
+          labelled(
+            'Kırpık: ',
+            placeholderRun(
+              id: 5,
+              descr: '{{logo}}',
+              cx: 4 * _cm,
+              cy: 540000,
+              rId: 'rId14',
+              crop: true,
+            ),
+          ),
+          labelled(
+            'SVG: ',
+            placeholderRun(
+              id: 6,
+              descr: '{{logo}}',
+              cx: 4 * _cm,
+              cy: 540000,
+              rId: 'rId14',
+              svgRId: 'rId15',
+            ),
+          ),
+          _table(2, <String>[
+            '<w:tr>${_cell(templateRun('İmza'), half)}'
+                '${_cell(body(7, '{{imza}}', cy: _cm), half)}</w:tr>',
+          ]),
+          _line('Ürünler'),
+          _table(2, <String>[
+            _row(<String>['Ürün', 'Resim'], half, header: true),
+            '<w:tr>${_cell(templateRun('{{#urunler}}{{ad}}'), half)}'
+                '${_cell(body(8, '{{resim}}', cx: 2 * _cm, cy: 2 * _cm) + templateRun('{{/urunler}}'), half)}'
+                '</w:tr>',
+          ]),
+          _line('Paraf: {{imza_metin}}'),
+          _line('Simge: {{simge}}'),
+          labelled('Unvan: ', body(9, '{{firma.unvan}}')),
+          labelled('Yok: ', body(10, '{{yok_resim}}')),
+          labelled(
+            'Değişiklik: ',
+            '<w:ins w:id="31" w:author="Ada" w:date="2026-01-01T00:00:00Z">'
+                '${body(11, '{{logo}}')}</w:ins>',
+          ),
+          _line('Son.'),
+        ].join(),
+        header: <String>[
+          _p(
+            placeholderRun(
+              id: 1,
+              descr: '{{logo}}',
+              cx: 4 * _cm,
+              cy: 540000,
+              rId: 'rId1',
+            ),
+          ),
+          _line('Resimli şablon'),
+        ].join(),
+        picture: true,
+      ),
+      headerPicture: true,
+    ),
+  );
+}
+
+/// The text of `t3_pictures_template`: the tags as written, each label
+/// before its picture, an empty cell for a picture alone in its cell.
+const List<String> t3PicturesTemplateText = <String>[
+  'RESİMLER',
+  'Ad ile: ',
+  'Geniş: ',
+  'Uzun: ',
+  'Kırpık: ',
+  'SVG: ',
+  'İmza\t',
+  'Ürünler',
+  'Ürün\tResim',
+  '{{#urunler}}{{ad}}\t{{/urunler}}',
+  'Paraf: {{imza_metin}}',
+  'Simge: {{simge}}',
+  'Unvan: ',
+  'Yok: ',
+  'Değişiklik: ',
+  'Son.',
+];
+
+/// What the header of `t3_pictures_template` and `t3_pictures` shows: the
+/// logo's paragraph no line.
+const List<String> t3PicturesStories = <String>['1 header: Resimli şablon'];
+
+/// The text of `t3_pictures`, filled with `fillDocxData()`: the labels, a
+/// row per product, and the text tags gone, their pictures after the label.
+const List<String> t3PicturesText = <String>[
+  'RESİMLER',
+  'Ad ile: ',
+  'Geniş: ',
+  'Uzun: ',
+  'Kırpık: ',
+  'SVG: ',
+  'İmza\t',
+  'Ürünler',
+  'Ürün\tResim',
+  'Masa\t',
+  'Sandalye\t',
+  'Lamba\t',
+  'Paraf: ',
+  'Simge: ',
+  'Unvan: ',
+  'Yok: ',
+  'Değişiklik: ',
+  'Son.',
+];
+
+/// The warnings of `t3_pictures`, as `(code, detail)`, in reading order:
+/// the text value of `{{firma.unvan}}`, the missing `{{yok_resim}}` and the
+/// placeholder in the tracked insertion, each left as it is.
+const List<(DocxWarningCode, String?)> t3PicturesWarnings =
+    <(DocxWarningCode, String?)>[
+      (DocxWarningCode.templateValueNotPicture, '{{firma.unvan}}'),
+      (DocxWarningCode.templateValueMissing, '{{yok_resim}}'),
+      (DocxWarningCode.templatePlaceholderInRevision, '{{logo}}'),
+    ];
+
+/// A run holding an anchored (floating) picture placeholder, as Word for Mac
+/// writes a picture set to "In Front of Text": [placeholderRun]'s drawing
+/// with `wp:anchor` in place of `wp:inline`, its position [posH] EMU right
+/// of the column and [posV] EMU below the paragraph, and the wrapping [wrap]
+/// (none by default; `<wp:wrapSquare wrapText="bothSides"/>` for "Square").
+/// With [sizeRel] the drawing is sized relative to the page
+/// (`wp14:sizeRelH` and `wp14:sizeRelV` after its graphic).
+String anchoredPlaceholderRun({
+  required int id,
+  required int cx,
+  required int cy,
+  required String rId,
+  String? descr,
+  String? name,
+  int posH = 0,
+  int posV = 0,
+  String wrap = '<wp:wrapNone/>',
+  bool sizeRel = false,
+}) => placeholderRun(id: id, cx: cx, cy: cy, rId: rId, descr: descr, name: name)
+    .replaceFirst(
+      '<wp:inline distT="0" distB="0" distL="0" distR="0">',
+      '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" '
+          'relativeHeight="2" behindDoc="0" locked="0" layoutInCell="1" '
+          'allowOverlap="1"><wp:simplePos x="0" y="0"/>'
+          '<wp:positionH relativeFrom="column"><wp:posOffset>$posH'
+          '</wp:posOffset></wp:positionH><wp:positionV '
+          'relativeFrom="paragraph"><wp:posOffset>$posV</wp:posOffset>'
+          '</wp:positionV>',
+    )
+    .replaceFirst(
+      '<wp:effectExtent l="0" t="0" r="0" b="0"/>',
+      '<wp:effectExtent l="0" t="0" r="0" b="0"/>$wrap',
+    )
+    .replaceFirst(
+      '</wp:inline>',
+      sizeRel
+          ? '<wp14:sizeRelH xmlns:wp14="$wp14Namespace" relativeFrom="page">'
+                '<wp14:pctWidth>20000</wp14:pctWidth></wp14:sizeRelH>'
+                '<wp14:sizeRelV xmlns:wp14="$wp14Namespace" '
+                'relativeFrom="page"><wp14:pctHeight>5000</wp14:pctHeight>'
+                '</wp14:sizeRelV></wp:anchor>'
+          : '</wp:anchor>',
+    );
+
+/// The Word 2010 drawing namespace, of `wp14:sizeRelH` and `wp14:sizeRelV`.
+const String wp14Namespace =
+    'http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing';
+
+/// The template of `t3_anchored_template` and `t3_anchored`: anchored
+/// (floating) picture placeholders, as Word for Mac writes them.
+///
+/// * Header: a logo `descr="{{logo}}"` (4 by 1.5 cm) set to "In Front of
+///   Text" (`wp:wrapNone`), 12 cm right of the column, and the line
+///   `Yüzen logo`.
+/// * Body: the title; `Kare: ` and a placeholder `descr="{{genis}}"` (a 3 cm
+///   square) wrapped "Square" (`wp:wrapSquare`), 1 cm right of the column
+///   and 0.5 cm below the paragraph; a paragraph of text around it; and
+///   `Son.`
+///
+/// The template's image is [stripedPng], 240 by 80. The body ends in a
+/// paragraph.
+Uint8List t3AnchoredTemplate() => _withLogo(
+  templateDocx(
+    body: <String>[
+      _line('YÜZEN RESİMLER'),
+      _p(
+        templateRun('Kare: ') +
+            anchoredPlaceholderRun(
+              id: 2,
+              descr: '{{genis}}',
+              cx: 3 * _cm,
+              cy: 3 * _cm,
+              rId: 'rId14',
+              posH: _cm,
+              posV: _cm ~/ 2,
+              wrap: '<wp:wrapSquare wrapText="bothSides"/>',
+            ),
+      ),
+      _line('Metin resmin çevresinden akar.'),
+      _line('Son.'),
+    ].join(),
+    header: <String>[
+      _p(
+        anchoredPlaceholderRun(
+          id: 1,
+          descr: '{{logo}}',
+          cx: 4 * _cm,
+          cy: 540000,
+          rId: 'rId1',
+          posH: 12 * _cm,
+        ),
+      ),
+      _line('Yüzen logo'),
+    ].join(),
+    picture: true,
+  ),
+  headerPicture: true,
+);
+
+/// The text of `t3_anchored_template` and `t3_anchored`: a floating picture
+/// has no text, so filling it changes none.
+const List<String> t3AnchoredText = <String>[
+  'YÜZEN RESİMLER',
+  'Kare: ',
+  'Metin resmin çevresinden akar.',
+  'Son.',
+];
+
+/// What the header of `t3_anchored_template` and `t3_anchored` shows: the
+/// logo's paragraph shows no line.
+const List<String> t3AnchoredStories = <String>['1 header: Yüzen logo'];

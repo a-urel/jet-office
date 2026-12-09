@@ -17,7 +17,8 @@ library;
 import '../../common/image.dart' show OfficeImage, checkImage;
 import '../../opc/opaque_xml.dart';
 import '../../xml/xml_escape.dart' show scrubXmlText;
-import '../drawing.dart' show readDrawingBox;
+import '../drawing.dart'
+    show drawingName, drawingSizedToPage, emuPerPoint, readDrawingBox;
 
 part 'pictures.dart';
 
@@ -203,9 +204,19 @@ final class DocxFieldInstruction extends DocxRunContent {
 /// `w:delInstrText`, `w:sym` or `mc:AlternateContent`. It is kept as written
 /// and has no text.
 final class DocxOpaqueRunContent extends DocxRunContent {
-  DocxOpaqueRunContent._(this._xml) : super(const <KeptAttribute>[]);
+  DocxOpaqueRunContent._(this._xml)
+    : _replacement = null,
+      super(const <KeptAttribute>[]);
+
+  DocxOpaqueRunContent._replaced(this._xml, PictureReplacement replacement)
+    : _replacement = replacement,
+      super(const <KeptAttribute>[]);
 
   final OpaqueXml _xml;
+
+  /// What replaced the image of an anchored picture this content is
+  /// (`replacedAnchoredPicture`); `null` for content as read.
+  final PictureReplacement? _replacement;
 
   /// The element's local name, such as `drawing`.
   String get localName => _xml.localName;
@@ -256,8 +267,23 @@ bool textWasRead(DocxText text) => text._wasRead;
 DocxOpaqueRunContent opaqueRunContent(OpaqueXml xml) =>
     DocxOpaqueRunContent._(xml);
 
-/// The element [content] keeps, for the writer.
+/// The element [content] keeps, for the writer. Content whose anchored
+/// picture had its image replaced keeps the element it was read with, which
+/// the writer rewrites by [anchoredPictureReplacement].
 OpaqueXml opaqueRunContentXml(DocxOpaqueRunContent content) => content._xml;
+
+/// Opaque run content for [xml] that keeps what replaced the image of
+/// [like]'s anchored picture, for a copy of [like] whose element became
+/// [xml] (annotations taken out); plain content when [like] has none.
+DocxOpaqueRunContent opaqueRunContentLike(
+  DocxOpaqueRunContent like,
+  OpaqueXml xml,
+) {
+  final PictureReplacement? replacement = like._replacement;
+  return replacement == null
+      ? DocxOpaqueRunContent._(xml)
+      : DocxOpaqueRunContent._replaced(xml, replacement);
+}
 
 /// A mark of [type] for a field built by the API.
 DocxFieldMark newFieldMark(DocxFieldMarkType type) =>

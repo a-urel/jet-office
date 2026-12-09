@@ -1,5 +1,5 @@
 /// Test helper: seeded mutation fuzzing of `DocxTemplate` (decision 0024, T1
-/// and T2).
+/// to T3).
 ///
 /// New in jet_office. [templateFuzzCorpus] is the set of templates the fuzzer
 /// starts from, [templateFuzzCases] derives mutated copies of them from a
@@ -11,9 +11,11 @@
 /// and byte mutations of `test/support/fuzz_mutations.dart` with the DOCX
 /// tokens, and the attribute mutation), and two of the template's own, on the
 /// main, header and footer parts: [_insertTagText] puts `{{`, `}}`, `{{a}}` or
-/// a random tag body into the text of a `w:t`, and [_insertSwitch] puts a
-/// field switch into the text of a `w:instrText`. Each is inserted at a
-/// character boundary, so the part stays valid UTF-8.
+/// a random tag body into the text of a `w:t`, [_insertSwitch] puts a
+/// field switch into the text of a `w:instrText`, and [_setAltText] sets a
+/// picture's alt text (`wp:docPr/@descr` or `@name`) to a tag, a part of one
+/// or a random tag body. Each text is inserted at a character boundary, so
+/// the part stays valid UTF-8.
 ///
 /// A seed gives the same cases on the VM and in a browser: the corpus is
 /// rebuilt stored, not deflated (decision 0006).
@@ -63,7 +65,13 @@ export '../../support/fuzz_mutations.dart' show FuzzCase, mutatedPart;
 /// fields) and `t3_contract_template` (the template of `t3_contract`: party
 /// map sections, repeated clause blocks with a heading style, an optional
 /// block with a tracked insertion and a bookmark, a payment row, a merge
-/// field and a signature table of placeholders named by `name`), each
+/// field and a signature table of placeholders named by `name`) and
+/// `t3_pictures_template` (the template of `t3_pictures`: placeholders by
+/// `descr` and by `name`, wide, tall, stretched, cropped and SVG ones, in
+/// the header, a cell and a repeated row, text tags of pictures, a text
+/// value, a missing name and a placeholder in a tracked insertion) and
+/// `t3_anchored_template` (the template of `t3_anchored`: a floating logo
+/// placeholder in the header and a square-wrapped one in the body), each
 /// rebuilt with stored entries.
 List<({String name, Uint8List bytes})> templateFuzzCorpus() =>
     <({String name, Uint8List bytes})>[
@@ -96,6 +104,8 @@ List<({String name, Uint8List bytes})> templateFuzzCorpus() =>
       (name: 'sections_by_hand', bytes: _rebuild(sectionsByHand())),
       (name: 't3_invoice_template', bytes: _rebuild(t3InvoiceTemplate())),
       (name: 't3_contract_template', bytes: _rebuild(t3ContractTemplate())),
+      (name: 't3_pictures_template', bytes: _rebuild(t3PicturesTemplate())),
+      (name: 't3_anchored_template', bytes: _rebuild(t3AnchoredTemplate())),
     ];
 
 /// A paragraph of one run of [text].
@@ -269,10 +279,72 @@ const List<String> _switches = <String>[
       _insertAnywhere(part, random, insert);
 }
 
+/// The alt texts [_setAltText] gives a picture, besides a random body;
+/// `{{kotu}}` names the fill data's image that is no PNG or JPEG.
+const List<String> _altTexts = <String>[
+  '{{a}}',
+  '{{logo}}',
+  '{{',
+  '{{#a}}',
+  '{{a:0}}',
+  '{{kotu}}',
+];
+
+/// Sets the `descr` or the `name` of one `wp:docPr` of [part] (added when
+/// absent) to one of [_altTexts], or to a random tag body of
+/// [_bodyAlphabet] between `{{` and `}}`; a part with no `wp:docPr` takes a
+/// tag text in a `w:t` instead ([_insertTagText]).
+(String, List<int>) _setAltText(
+  String name,
+  Uint8List part,
+  Xorshift32 random,
+) {
+  final String text = latin1.decode(part);
+  final List<RegExpMatch> found = RegExp(
+    r'<wp:docPr\b[^>]*?(/?)>',
+  ).allMatches(text).toList();
+  if (found.isEmpty) return _insertTagText(name, part, random);
+  final RegExpMatch match = found[random.nextInt(found.length)];
+  final String attribute = random.nextInt(2) == 0 ? 'descr' : 'name';
+  final int pick = random.nextInt(_altTexts.length + 1);
+  final String value;
+  if (pick < _altTexts.length) {
+    value = _altTexts[pick];
+  } else {
+    final int length = 1 + random.nextInt(12);
+    final StringBuffer body = StringBuffer('{{');
+    for (int i = 0; i < length; i++) {
+      body.write(_bodyAlphabet[random.nextInt(_bodyAlphabet.length)]);
+    }
+    value = (body..write('}}')).toString();
+  }
+  final String escaped = value.replaceAll('"', '&quot;');
+  final String element = match.group(0)!;
+  // The element's own text is Latin-1 of the part's bytes; the new value is
+  // UTF-8, put in place of the old attribute or before the element's end.
+  final RegExpMatch? existing = RegExp(
+    '\\s$attribute="[^"]*"',
+  ).firstMatch(element);
+  final int cut =
+      existing?.start ?? element.length - match.group(1)!.length - 1;
+  final int resume = existing?.end ?? cut;
+  return (
+    'set $attribute ${jsonEncode(value)} of wp:docPr at ${match.start}',
+    <int>[
+      ...part.sublist(0, match.start),
+      ...latin1.encode(element.substring(0, cut)),
+      ...utf8.encode(' $attribute="$escaped"'),
+      ...latin1.encode(element.substring(resume)),
+      ...part.sublist(match.end),
+    ],
+  );
+}
+
 /// The extra mutations of a case, after the eight of
 /// `test/support/fuzz_mutations.dart`: the DOCX attribute mutation once, the
-/// tag text insert three times and the switch insert twice, so about one case
-/// in three changes a tag or a field.
+/// tag text insert three times, the switch insert twice and the alt text
+/// mutation twice, so about two cases in five change a tag, a field or a
+/// picture's alt text.
 const List<PartMutation> _extra = <PartMutation>[
   docxAttributeMutation,
   _insertTagText,
@@ -280,6 +352,8 @@ const List<PartMutation> _extra = <PartMutation>[
   _insertTagText,
   _insertSwitch,
   _insertSwitch,
+  _setAltText,
+  _setAltText,
 ];
 
 /// The first [count] cases of [seed], each one mutation of one corpus entry.
@@ -313,15 +387,17 @@ const DocxTemplateOptions _options = DocxTemplateOptions(
 );
 
 /// The data of every fill: `fillDocxInvoiceData()` (`fillDocxData()` with
-/// the invoice's keys), the keys of `fillDocxContractData()` it lacks, and
-/// `a`, a list of two maps that each have an `a`, so `{{#a}}` repeats and a
-/// nested `{{#a}}` finds the item's.
+/// the invoice's keys, its pictures `logo` and `imza` among them), the keys
+/// of `fillDocxContractData()` it lacks, `a`, a list of two maps that each
+/// have an `a`, so `{{#a}}` repeats and a nested `{{#a}}` finds the item's,
+/// and `kotu`, an image of three bytes that is no PNG or JPEG.
 Map<String, Object?> _data() =>
     <String, Object?>{...fillDocxContractData(), ...fillDocxInvoiceData()}
       ..['a'] = <Object?>[
         <String, Object?>{'a': 1},
         <String, Object?>{'a': 2},
-      ];
+      ]
+      ..['kotu'] = OfficeImage(Uint8List(3));
 
 /// Opens [bytes] as a template, reads every tag, fills it with
 /// the invoice and contract data (and `a`) and with data that names nothing, and checks

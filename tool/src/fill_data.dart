@@ -1,6 +1,7 @@
 /// The fixed Turkish data `tool/fill_docx.dart` fills every document with, and
 /// the T1 and T2 fixtures (`t1_values`, `t1_merge_fields`, `t2_values`,
-/// `t2_empty`, `t2_nested`) are filled with; and the data of T3's proof set,
+/// `t2_empty`, `t2_nested`) and `t3_pictures` are filled with; and the data
+/// of T3's proof set,
 /// the invoice ([fillDocxInvoiceData], [fillDocxInvoiceLines]) and the
 /// contract ([fillDocxContractData]) of `t3_invoice` and `t3_contract`.
 ///
@@ -10,6 +11,11 @@
 library;
 
 import 'package:jet_core/jet_core.dart';
+import 'package:jet_office/jet_office.dart'
+    show DocxTemplatePicture, DocxTemplatePictureFit, OfficeImage;
+
+import '../../test/fixtures/m4_fixtures.dart' show jpeg3x5, png4x2;
+import 'images.dart';
 
 /// The data of a fill: the values the T1 tags and merge fields name.
 ///
@@ -23,7 +29,16 @@ import 'package:jet_core/jet_core.dart';
 ///   `miktar` and `tutar` (the root `tutar` is their total); `odendi`,
 ///   `true`; `notlar`, two notes; `iskonto`, `false`; and `gruplar`, two
 ///   groups of a `baslik`, an `acil` flag and their own `kalemler` of `ad`
-///   and `tutar`.
+///   and `tutar`;
+/// * for T3's pictures: `logo`, a red `stripedPng(240, 80, 0xB22222)` (not
+///   the templates' blue one, so a swap shows) in its box keeping its ratio;
+///   `imza`, the 3 by 5 JPEG `jpeg3x5` stretched to its box; and
+///   `imza_metin`, the 4 by 2 PNG `png4x2` 60 points wide, for a text tag;
+///   and for
+///   `t3_pictures`: `genis` and `uzun`, a wide (300 by 100) and a tall (100
+///   by 300) [stripedPng]; `simge`, a bare `OfficeImage` of a 48 by 16 one;
+///   and `urunler`, three products of `ad` (`Masa`, `Sandalye`, `Lamba`) and
+///   `resim`, a picture value or a bare image.
 ///
 /// A new map every call, so a caller may change it.
 Map<String, Object?> fillDocxData() => <String, Object?>{
@@ -73,6 +88,26 @@ Map<String, Object?> fillDocxData() => <String, Object?>{
         <String, Object?>{'ad': 'Kurulum', 'tutar': FormatDecimal('300')},
         <String, Object?>{'ad': 'Eğitim', 'tutar': FormatDecimal('1250.5')},
       ],
+    },
+  ],
+  'logo': DocxTemplatePicture(OfficeImage(stripedPng(240, 80, 0xB22222))),
+  'imza': DocxTemplatePicture(
+    OfficeImage(jpeg3x5),
+    fit: DocxTemplatePictureFit.stretch,
+  ),
+  'imza_metin': DocxTemplatePicture(OfficeImage(png4x2), widthPt: 60),
+  'genis': DocxTemplatePicture(OfficeImage(stripedPng(300, 100))),
+  'uzun': DocxTemplatePicture(OfficeImage(stripedPng(100, 300))),
+  'simge': OfficeImage(stripedPng(48, 16)),
+  'urunler': <Object?>[
+    <String, Object?>{
+      'ad': 'Masa',
+      'resim': DocxTemplatePicture(OfficeImage(stripedPng(200, 100))),
+    },
+    <String, Object?>{'ad': 'Sandalye', 'resim': OfficeImage(stripedPng())},
+    <String, Object?>{
+      'ad': 'Lamba',
+      'resim': OfficeImage(stripedPng(100, 200)),
     },
   ],
 };
@@ -154,7 +189,7 @@ FormatDecimal _cents(int hundredths) => FormatDecimal(
 /// `DateTime(2026, 12, 14)`; the map `musteri` of `ad` (Ayşe Yılmaz, as in
 /// [fillDocxData]), `adres` and `vergi_no`; `firma.iban`, a fictional IBAN,
 /// beside the firm's name and address; `odendi` `false`; and the two
-/// `notlar` of [fillDocxData]. No picture keys: T3's picture fill adds them.
+/// `notlar` of [fillDocxData], with its pictures `logo` and `imza`.
 ///
 /// A new map every call.
 Map<String, Object?> fillDocxInvoiceLines(int count) {
@@ -198,7 +233,9 @@ Map<String, Object?> fillDocxInvoiceLines(int count) {
 /// each of `unvan`, `adres` and `temsilci`); five `maddeler` of `no`,
 /// `baslik` and `metin`; `gizlilik` `true`; three `odemeler` of `tarih` and
 /// `tutar`; the merge field key `Sözleşme_Tarihi` and `tarih`, both
-/// `DateTime(2026, 12, 1)`. No picture keys: T3's picture fill adds them.
+/// `DateTime(2026, 12, 1)`; and the signatures under `imza`: `veren`, the
+/// 3 by 5 JPEG `jpeg3x5` stretched to its box, and `alan`, `stripedPng(160,
+/// 60)` keeping its ratio. No `logo`.
 ///
 /// A new map every call.
 Map<String, Object?> fillDocxContractData() => <String, Object?>{
@@ -262,4 +299,11 @@ Map<String, Object?> fillDocxContractData() => <String, Object?>{
   ],
   'Sözleşme_Tarihi': DateTime(2026, 12, 1),
   'tarih': DateTime(2026, 12, 1),
+  'imza': <String, Object?>{
+    'veren': DocxTemplatePicture(
+      OfficeImage(jpeg3x5),
+      fit: DocxTemplatePictureFit.stretch,
+    ),
+    'alan': DocxTemplatePicture(OfficeImage(stripedPng(160, 60))),
+  },
 };

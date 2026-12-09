@@ -12,9 +12,11 @@ import 'package:test/test.dart';
 
 import '../../tool/fill_docx.dart';
 import '../../tool/src/text_compare.dart' show docxFullText, docxStoriesText;
-import '../docx/support/docx_builder.dart' show rewriteDocxPart;
+import '../docx/support/docx_builder.dart' show buildZip, rewriteDocxPart;
+import '../docx/support/t3_documents.dart';
 import '../docx/support/template_documents.dart';
 import '../fixtures/docx_fixtures.dart';
+import '../support/read_xlsx.dart';
 
 void main() {
   late Directory temp;
@@ -40,11 +42,13 @@ void main() {
     StringBuffer? out,
     StringBuffer? err,
     Uint8List Function(String name, Uint8List saved)? corruptForTest,
+    Map<String, Object?> Function()? dataForTest,
   }) => runFillDocx(
     <String>[input.path, output.path],
     out: out ?? StringBuffer(),
     err: err ?? StringBuffer(),
     corruptForTest: corruptForTest,
+    dataForTest: dataForTest,
   );
 
   List<String> written() => <String>[
@@ -372,5 +376,295 @@ void main() {
       1,
     );
     expect(out.toString(), contains('drawing id 7 written 2 times'));
+  });
+
+  test('accepts a filled placeholder', () {
+    // fillDocxData() has `logo` and `imza`: the invoice's two placeholders
+    // fill, a JPEG part, its relationship and its content type are added.
+    put('t3_invoice_template.docx', fixture('t3_invoice_template'));
+    final StringBuffer out = StringBuffer();
+    final StringBuffer err = StringBuffer();
+    expect(
+      run(out: out, err: err),
+      0,
+      reason: '$out$err',
+    );
+    final Uint8List filled = File(
+      '${output.path}/t3_invoice_template.docx',
+    ).readAsBytesSync();
+    expect(readXlsxBytes(filled)['word/media/image2.jpeg'], isNotNull);
+    expect(
+      DocxTemplate.tagsOf(
+        DocxDocument.open(filled),
+      ).where((DocxTemplateTag t) => t.kind == DocxTemplateTagKind.picture),
+      isEmpty,
+    );
+  });
+
+  test('accepts a placeholder kept with templateValueNotPicture', () {
+    // `{{firma.unvan}}` is text, `{{yok_resim}}` is missing and the tracked
+    // insertion's `{{logo}}` cannot be filled: each stays, the rest fill,
+    // and the filled file is the t3_pictures fixture's text.
+    put('t3_pictures_template.docx', fixture('t3_pictures_template'));
+    final StringBuffer out = StringBuffer();
+    final StringBuffer err = StringBuffer();
+    expect(
+      run(out: out, err: err),
+      0,
+      reason: '$out$err',
+    );
+    final DocxDocument filled = DocxDocument.open(
+      File('${output.path}/t3_pictures_template.docx').readAsBytesSync(),
+    );
+    expect(docxFullText(filled), t3PicturesText.join('\n'));
+    expect(
+      <String>[
+        for (final DocxTemplateTag t in DocxTemplate.tagsOf(filled)) t.text,
+      ],
+      <String>['{{firma.unvan}}', '{{yok_resim}}', '{{logo}}'],
+    );
+  });
+
+  test('reports a kept placeholder that is gone', () {
+    put('t3_pictures_template.docx', fixture('t3_pictures_template'));
+    final StringBuffer out = StringBuffer();
+    expect(
+      run(
+        out: out,
+        corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+          saved,
+          'word/document.xml',
+          (String xml) => xml.replaceAll(' descr="{{firma.unvan}}"', ''),
+        ),
+      ),
+      1,
+    );
+    expect(
+      out.toString(),
+      contains(
+        'the placeholder {{firma.unvan}} in /word/document.xml was kept but '
+        'is gone',
+      ),
+    );
+  });
+
+  test('reports a placeholder left with data', () {
+    put('t3_invoice_template.docx', fixture('t3_invoice_template'));
+    final StringBuffer out = StringBuffer();
+    expect(
+      run(
+        out: out,
+        corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+          saved,
+          'word/document.xml',
+          (String xml) => xml.replaceFirst(
+            '<wp:docPr id="2" name="Picture 2"/>',
+            '<wp:docPr id="2" name="Picture 2" descr="{{imza}}"/>',
+          ),
+        ),
+      ),
+      1,
+    );
+    expect(
+      out.toString(),
+      contains('the placeholder {{imza}} in /word/document.xml was not filled'),
+    );
+  });
+
+  test("reports a placeholder that does not show the data's image", () {
+    put('t3_invoice_template.docx', fixture('t3_invoice_template'));
+    final StringBuffer out = StringBuffer();
+    expect(
+      run(
+        out: out,
+        corruptForTest: (String name, Uint8List saved) {
+          // The signature shows the template's PNG again.
+          final Uint8List back = rewriteDocxPart(
+            saved,
+            'word/_rels/document.xml.rels',
+            (String xml) => xml.replaceFirst(
+              'Target="media/image2.jpeg"',
+              'Target="media/image1.png"',
+            ),
+          );
+          return back;
+        },
+      ),
+      1,
+    );
+    expect(
+      out.toString(),
+      contains(
+        'the placeholder {{imza}} in /word/document.xml does not show the '
+        "data's image",
+      ),
+    );
+  });
+
+  test('accepts filled anchored placeholders', () {
+    // The floating logo of the header and the square-wrapped picture of the
+    // body fill; their media and image relationships are added.
+    put('t3_anchored_template.docx', fixture('t3_anchored_template'));
+    final StringBuffer out = StringBuffer();
+    final StringBuffer err = StringBuffer();
+    expect(
+      run(out: out, err: err),
+      0,
+      reason: '$out$err',
+    );
+    final DocxDocument filled = DocxDocument.open(
+      File('${output.path}/t3_anchored_template.docx').readAsBytesSync(),
+    );
+    expect(DocxTemplate.tagsOf(filled), isEmpty);
+  });
+
+  test(
+    "reports an anchored placeholder that does not show the data's image",
+    () {
+      put('t3_anchored_template.docx', fixture('t3_anchored_template'));
+      final StringBuffer out = StringBuffer();
+      expect(
+        run(
+          out: out,
+          // The header's logo shows the template's PNG again.
+          corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+            saved,
+            'word/header1.xml',
+            (String xml) =>
+                xml.replaceFirst(RegExp(r'r:embed="[^"]+"'), 'r:embed="rId1"'),
+          ),
+        ),
+        1,
+      );
+      expect(
+        out.toString(),
+        contains(
+          'the placeholder {{logo}} in /word/header1.xml does not show the '
+          "data's image",
+        ),
+      );
+    },
+  );
+
+  test('reports a media part changed', () {
+    put('t3_invoice_template.docx', fixture('t3_invoice_template'));
+    final StringBuffer out = StringBuffer();
+    expect(
+      run(
+        out: out,
+        corruptForTest: (String name, Uint8List saved) {
+          final Map<String, Uint8List> parts = readXlsxBytes(saved);
+          return buildZip(<String, List<int>>{
+            ...parts,
+            'word/media/image1.png': <int>[
+              ...parts['word/media/image1.png']!,
+              0,
+            ],
+          });
+        },
+      ),
+      1,
+    );
+    expect(
+      out.toString(),
+      contains(
+        'a part outside the allowed set: word/media/image1.png: bytes differ',
+      ),
+    );
+  });
+
+  test('reports a content type other than png or jpeg added', () {
+    put('t3_invoice_template.docx', fixture('t3_invoice_template'));
+    final StringBuffer out = StringBuffer();
+    expect(
+      run(
+        out: out,
+        corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+          saved,
+          '[Content_Types].xml',
+          (String xml) => xml.replaceFirst(
+            '</Types>',
+            '<Default Extension="gif" ContentType="image/gif"/></Types>',
+          ),
+        ),
+      ),
+      1,
+    );
+    expect(
+      out.toString(),
+      contains('[Content_Types].xml: Default gif added that is not a png'),
+    );
+  });
+
+  test('reports a relationship gained that is not an image', () {
+    put('t3_invoice_template.docx', fixture('t3_invoice_template'));
+    final StringBuffer out = StringBuffer();
+    expect(
+      run(
+        out: out,
+        corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+          saved,
+          'word/_rels/header1.xml.rels',
+          (String xml) => xml.replaceFirst(
+            '</Relationships>',
+            '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/'
+                'officeDocument/2006/relationships/hyperlink" '
+                'Target="https://example.com" TargetMode="External"/>'
+                '</Relationships>',
+          ),
+        ),
+      ),
+      1,
+    );
+    expect(
+      out.toString(),
+      contains(
+        'word/_rels/header1.xml.rels: relationship rId99 gained is not an '
+        'image in media/',
+      ),
+    );
+  });
+
+  test('accepts a placeholder whose value is null, kept silently', () {
+    // `logo` is null: the header's placeholder stays with its alt text and
+    // no warning, and the tool accepts that; removing its alt text is
+    // reported.
+    put('t3_invoice_template.docx', fixture('t3_invoice_template'));
+    Map<String, Object?> data() => fillDocxData()..['logo'] = null;
+    final StringBuffer out = StringBuffer();
+    expect(
+      run(out: out, dataForTest: data),
+      0,
+      reason: '$out',
+    );
+    final DocxDocument filled = DocxDocument.open(
+      File('${output.path}/t3_invoice_template.docx').readAsBytesSync(),
+    );
+    expect(
+      <String>[
+        for (final DocxTemplateTag t in DocxTemplate.tagsOf(filled))
+          if (t.kind == DocxTemplateTagKind.picture) '${t.part} ${t.text}',
+      ],
+      <String>['/word/header1.xml {{logo}}'],
+    );
+    final StringBuffer gone = StringBuffer();
+    expect(
+      run(
+        out: gone,
+        dataForTest: data,
+        corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+          saved,
+          'word/header1.xml',
+          (String xml) => xml.replaceAll(' descr="{{logo}}"', ''),
+        ),
+      ),
+      1,
+    );
+    expect(
+      gone.toString(),
+      contains(
+        'the placeholder {{logo}} in /word/header1.xml was kept but is gone',
+      ),
+    );
   });
 }

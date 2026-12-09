@@ -32,7 +32,7 @@ import '../xml/xml_pull_reader.dart';
 import '../xml/xml_writer.dart';
 
 /// EMU per point: 914,400 per inch over 72.
-const int _emuPerPoint = 12700;
+const int emuPerPoint = 12700;
 
 final RegExp _wholeNumber = RegExp(r'^[0-9]{1,15}$');
 
@@ -147,7 +147,16 @@ typedef InlineDrawing = ({
 /// `null` for none (a linked picture has an `r:link` and none). Throws
 /// nothing for what the file holds; [r] must be on a start element and is
 /// consumed to the element's end, or past what it read.
-InlineDrawing? readInlineDrawing(XmlPullReader r) {
+InlineDrawing? readInlineDrawing(XmlPullReader r) => _readDrawing(r, 'inline');
+
+/// Reads the `w:drawing` [r] is on as [readInlineDrawing] does, but for an
+/// anchored (floating) picture: its one element child must be a `wp:anchor`,
+/// which holds what `wp:inline` holds there besides its position and
+/// wrapping. `null` when it is not one; [r] is consumed as there.
+InlineDrawing? readAnchoredDrawing(XmlPullReader r) =>
+    _readDrawing(r, 'anchor');
+
+InlineDrawing? _readDrawing(XmlPullReader r, String wrapper) {
   if (r.eventType != XmlEventType.startElement || r.isEmptyElement) {
     return null;
   }
@@ -163,7 +172,7 @@ InlineDrawing? readInlineDrawing(XmlPullReader r) {
     }
     children++;
     if (children == 1 &&
-        r.localName == 'inline' &&
+        r.localName == wrapper &&
         r.namespaceUri == Ns.wp &&
         !r.isEmptyElement) {
       found = _readInline(r);
@@ -260,14 +269,14 @@ DrawingPic? _readGraphicData(XmlPullReader r) {
 
 double? _points(String? emu) {
   if (emu == null || !_wholeNumber.hasMatch(emu)) return null;
-  return int.parse(emu) / _emuPerPoint;
+  return int.parse(emu) / emuPerPoint;
 }
 
 /// What [writeRewrittenDrawing] gives a read picture's drawing for a new
 /// image (T3, plan P1, Rulings 7 and 8): the box, `cx` by `cy` EMU, which
 /// `wp:extent` and the picture's `a:xfrm/a:ext` take; the [description],
 /// which `wp:docPr/@descr` becomes (removed when `null`); and whether the
-/// `wp:docPr/@name` held the template's tag, so it becomes `Picture <id>`
+/// `wp:docPr/@name` held a template tag, so it becomes `Picture <id>`
 /// after the drawing's `wp:docPr/@id` as read ([renameFromTag]).
 final class DrawingImageRewrite {
   /// A rewrite to a box of [cx] by [cy] EMU (each at least 1), with
@@ -494,6 +503,15 @@ _DrawingFacts _drawingFacts(OpaqueXml drawing) {
   final _DrawingFacts facts = _drawingFacts(drawing);
   return (cx: facts.extentCx, cy: facts.extentCy, docPrId: facts.docPrId);
 }
+
+/// Whether the read picture [drawing] is sized relative to the page: its
+/// wrapper holds `wp14:sizeRelH` or `wp14:sizeRelV`, so
+/// [writeRewrittenDrawing] keeps its size.
+bool drawingSizedToPage(OpaqueXml drawing) =>
+    _drawingFacts(drawing).sizeRelative;
+
+/// The `wp:docPr/@name` of the read picture [drawing], empty when absent.
+String drawingName(OpaqueXml drawing) => _drawingFacts(drawing).docPrName ?? '';
 
 int? _wholeEmu(String? emu) =>
     emu == null || !_wholeNumber.hasMatch(emu) ? null : int.parse(emu);

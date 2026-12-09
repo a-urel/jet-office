@@ -11,6 +11,84 @@ void main() {
   final NumberFormatter tr = NumberFormatter(locale: FormatLocale.trTR);
   final NumberFormatter en = NumberFormatter();
 
+  group('DocxTemplatePicture', () {
+    final OfficeImage image = OfficeImage(Uint8List.fromList(<int>[1]));
+
+    test('checks its sizes', () {
+      for (final double bad in <double>[0, -1, double.nan, 1585]) {
+        expect(
+          () => DocxTemplatePicture(image, widthPt: bad),
+          throwsRangeError,
+          reason: 'widthPt $bad',
+        );
+        expect(
+          () => DocxTemplatePicture(image, heightPt: bad),
+          throwsRangeError,
+          reason: 'heightPt $bad',
+        );
+      }
+      final DocxTemplatePicture ok = DocxTemplatePicture(
+        image,
+        widthPt: 1584,
+        heightPt: 0.5,
+      );
+      expect(ok.widthPt, 1584);
+      expect(ok.heightPt, 0.5);
+    });
+
+    test('a bare OfficeImage is a picture with the defaults', () {
+      final DocxTemplatePicture? picture = pictureOf(image);
+      expect(picture, isNotNull);
+      expect(picture!.image, same(image));
+      expect(picture.widthPt, isNull);
+      expect(picture.heightPt, isNull);
+      expect(picture.fit, DocxTemplatePictureFit.keepRatio);
+      expect(picture.description, isNull);
+      final DocxTemplatePicture own = DocxTemplatePicture(
+        image,
+        fit: DocxTemplatePictureFit.stretch,
+        description: 'Logo',
+      );
+      expect(pictureOf(own), same(own));
+      expect(own.fit, DocxTemplatePictureFit.stretch);
+      expect(own.description, 'Logo');
+      expect(pictureOf('x'), isNull);
+      expect(pictureOf(null), isNull);
+      expect(pictureOf(<Object?>[image]), isNull);
+    });
+
+    test('checkTemplateData accepts it in maps and lists', () {
+      final DocxTemplatePicture picture = DocxTemplatePicture(image);
+      expect(
+        () => checkTemplateData(<String, Object?>{
+          'logo': picture,
+          'rows': <Object?>[
+            <String, Object?>{'p': picture},
+            picture,
+          ],
+        }),
+        returnsNormally,
+      );
+    });
+
+    test('valueText of a picture is not text', () {
+      final DocxTemplatePicture picture = DocxTemplatePicture(image);
+      final ValueText result = valueText(picture, null, en);
+      expect(result.text, isNull);
+      expect(result.problem, DocxWarningCode.templateValueNotText);
+    });
+
+    test('a picture in a section shows once', () {
+      final DocxTemplatePicture picture = DocxTemplatePicture(image);
+      final ({SectionEffect effect, List<Object?> items}) r = sectionEffect(
+        picture,
+        inverted: false,
+      );
+      expect(r.effect, SectionEffect.once);
+      expect(r.items, <Object?>[picture]);
+    });
+  });
+
   group('valueText', () {
     test('numbers, dates, durations, booleans and text', () {
       expect(

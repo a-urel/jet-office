@@ -23,6 +23,10 @@ import 'paragraph_text.dart';
 /// stays (a tab before the tag in the same run). An end run left with nothing
 /// is removed.
 ///
+/// [inserted] (a picture) goes in the start run right after its text before
+/// the span, in place of [value]'s text: pass an empty [value] with it. In a
+/// span inside one run, the text after the span follows [inserted] there.
+///
 /// Replace the spans of one paragraph from the last to the first: the start
 /// run's text node that holds the span's first character keeps its index and
 /// its text before the span, so the positions of earlier spans stay valid.
@@ -31,7 +35,13 @@ import 'paragraph_text.dart';
 /// between reading it and calling this. Throws [ArgumentError] for a span
 /// that is empty, not inside the text or not fillable
 /// (`map.spanOf(start, end)`).
-void replaceSpan(ParagraphText map, int start, int end, String value) {
+void replaceSpan(
+  ParagraphText map,
+  int start,
+  int end,
+  String value, {
+  List<DocxRunContent> inserted = const <DocxRunContent>[],
+}) {
   if (start < 0 || end > map.text.length || start >= end) {
     throw ArgumentError.value(
       '[$start, $end)',
@@ -69,6 +79,16 @@ void replaceSpan(ParagraphText map, int start, int end, String value) {
   );
 
   if (identical(startRun, endRun)) {
+    if (inserted.isNotEmpty) {
+      // The suffix is the rest of one text node read, so it holds no tab,
+      // break or character XML forbids.
+      setRunContent(startRun, before, '$prefix$value', <DocxRunContent>[
+        ...inserted,
+        if (suffix.isNotEmpty) DocxText(suffix),
+        ...after,
+      ], addRemoved: true);
+      return;
+    }
     setRunContent(
       startRun,
       before,
@@ -92,13 +112,7 @@ void replaceSpan(ParagraphText map, int start, int end, String value) {
     inside.add(run);
   }
 
-  setRunContent(
-    startRun,
-    before,
-    '$prefix$value',
-    const <DocxRunContent>[],
-    addRemoved: true,
-  );
+  setRunContent(startRun, before, '$prefix$value', inserted, addRemoved: true);
   for (final DocxRun run in inside) {
     removeHeldInline(run);
   }

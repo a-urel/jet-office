@@ -27,19 +27,23 @@ library;
 import 'package:jet_core/jet_core.dart';
 
 import '../../opc/change_log.dart';
+import '../../xml/xml_escape.dart' show ScrubResult, scrubXmlText;
 import '../docx_document.dart';
 import '../docx_package.dart';
 import '../model/blocks.dart';
 import '../model/inlines.dart';
+import '../model/run_content.dart' show DocxPicture, DocxRunContent;
 import '../story_reader.dart' show marksInSimpleField;
 import '../warnings.dart';
 import 'expand.dart';
 import 'merge_field.dart';
 import 'opaque_scan.dart';
+import 'pictures.dart';
 import 'region.dart';
 import 'replace.dart';
 import 'sections.dart';
 import 'tag_scanner.dart';
+import 'template.dart' show DocxTemplatePicture;
 import 'template_walk.dart';
 import 'values.dart';
 
@@ -87,12 +91,14 @@ final class FillSettings {
   }
 }
 
-/// A tag or `MERGEFIELD` of a template, as [listTemplateTags] finds it.
+/// A tag, `MERGEFIELD` or picture placeholder of a template, as
+/// [listTemplateTags] finds it.
 final class FoundTag {
   /// Creates a found tag.
   const FoundTag({
     required this.kind,
     required this.mergeField,
+    required this.picture,
     required this.path,
     required this.format,
     required this.text,
@@ -107,6 +113,11 @@ final class FoundTag {
 
   /// Whether it is a `MERGEFIELD`.
   final bool mergeField;
+
+  /// Whether it is a picture placeholder's alt text (T3 plan Ruling 2): its
+  /// [kind] is [TagKind.value] or [TagKind.current], or `null` when the alt
+  /// text is malformed; it has no format.
+  final bool picture;
 
   /// The tag's path, or the merge field's name as one segment; empty for a
   /// malformed tag.
@@ -211,9 +222,9 @@ List<FoundTag> listTemplateTags(DocxDocument document) {
   }
   final DocxPackage package = docxPackageOf(document);
   for (final String part in templateNoteParts(package)) {
-    for (final String s in placeholdersInPart(package, part)) {
-      final TemplateEntry e = placeholderEntry(
-        s,
+    for (final OpaqueFind f in placeholdersInPart(package, part)) {
+      final TemplateEntry e = opaqueEntry(
+        f,
         DocxWarningCode.templatePlaceholderNotTyped,
       );
       out.add(_found(e, part, null, 0));
@@ -356,11 +367,14 @@ final class _Cover {
   }
 }
 
-/// Whether the fill fills [e] and counts it against `maxTags`: a value tag
-/// or a merge field that can be filled where it stands; never a section tag.
+/// Whether the fill fills [e] and counts it against `maxTags`: a value tag,
+/// a merge field or a picture placeholder (T3 plan Ruling 14) that can be
+/// filled where it stands; never a section tag.
 bool _fillable(TemplateEntry e) =>
     e.problem == null &&
     (e.field != null ||
+        e.picture != null ||
+        e.anchored != null ||
         (e.match != null &&
             e.kind != TagKind.section &&
             e.kind != TagKind.invertedSection &&
@@ -391,6 +405,7 @@ FoundTag _found(
 }) => FoundTag(
   kind: e.kind,
   mergeField: e.mergeField,
+  picture: e.placeholder,
   path: List<String>.unmodifiable(e.path),
   format: e.format,
   text: e.text,
@@ -457,11 +472,11 @@ final class _Fill {
     }
     final DocxPackage package = docxPackageOf(document);
     for (final String part in templateNoteParts(package)) {
-      for (final String s in placeholdersInPart(package, part)) {
+      for (final OpaqueFind f in placeholdersInPart(package, part)) {
         warnings.add(
           DocxWarningCode.templatePlaceholderNotTyped,
           part: part,
-          detail: s,
+          detail: f.text,
         );
       }
     }
@@ -864,7 +879,12 @@ final class _Fill {
       warn(problem, e.text);
       return;
     }
-    if (e.match == null && e.field == null) return;
+    if (e.match == null &&
+        e.field == null &&
+        e.picture == null &&
+        e.anchored == null) {
+      return;
+    }
     if (!counted) {
       if (_tags >= settings.maxTags) {
         warn(DocxWarningCode.templateLimitExceeded, e.text);
@@ -872,7 +892,40 @@ final class _Fill {
       }
       _tags++;
     }
+    if (e.picture != null || e.anchored != null) {
+      final DocxRunContent? next = _pictureFor(e, scopes, warn);
+      if (next != null) {
+        final DocxRun run = e.pictureRun!;
+        final DocxRunContent old = e.picture ?? e.anchored!.content;
+        edits.add((
+          offset: e.offset,
+          apply: () => swapRunContent(run, old, next),
+        ));
+      }
+      return;
+    }
     if (e.match != null) {
+      final ({bool isPicture, DocxPicture? picture}) placed = _tagPicture(
+        e,
+        scopes,
+        warn,
+      );
+      if (placed.isPicture) {
+        final DocxPicture? picture = placed.picture;
+        if (picture != null) {
+          edits.add((
+            offset: e.offset,
+            apply: () => replaceSpan(
+              e.map!,
+              e.match!.start,
+              e.match!.end,
+              '',
+              inserted: <DocxRunContent>[picture],
+            ),
+          ));
+        }
+        return;
+      }
       final String? text = _tagText(e, scopes, warn);
       if (text != null) {
         edits.add((
@@ -929,6 +982,104 @@ final class _Fill {
           warn(DocxWarningCode.templateFormatWarning, e.text);
         }
         return text.text;
+    }
+  }
+
+  /// Whether the value of the text tag [e] is a picture, and the picture
+  /// that takes the tag's place, or `null` when the tag stays (T3 plan
+  /// Rulings 11 and 12): built as `addPicture` builds one, its size from the
+  /// value's sides, else the image's pixels at 96 dpi. An image that is not a
+  /// PNG or JPEG whose size reads, or a side computed from the one given that
+  /// passes 1584 points, keeps the tag with `templateValueNotPicture`; all of
+  /// it is checked before anything changes. The tag's format is ignored. A
+  /// missing name or any other value is not a picture: [_tagText] decides.
+  ({bool isPicture, DocxPicture? picture}) _tagPicture(
+    TemplateEntry e,
+    List<Object?> scopes,
+    void Function(DocxWarningCode, String) warn,
+  ) {
+    final Lookup found = lookupInScopes(
+      scopes,
+      e.kind == TagKind.current ? const <String>[] : e.path,
+    );
+    if (found is! Found) return (isPicture: false, picture: null);
+    final DocxTemplatePicture? value = pictureOf(found.value);
+    if (value == null) return (isPicture: false, picture: null);
+    final ScrubResult? scrubbed = _scrubbed(value.description);
+    final DocxPicture? picture = taggedPicture(
+      value,
+      description: _described(scrubbed),
+    );
+    if (picture == null) {
+      warn(DocxWarningCode.templateValueNotPicture, e.text);
+      return (isPicture: true, picture: null);
+    }
+    if (scrubbed != null && scrubbed.removed > 0) {
+      warn(DocxWarningCode.invalidCharactersRemoved, e.text);
+    }
+    return (isPicture: true, picture: picture);
+  }
+
+  /// [description] scrubbed of characters XML forbids, `null` for none.
+  static ScrubResult? _scrubbed(String? description) =>
+      description == null ? null : scrubXmlText(description);
+
+  /// The description a filled picture takes from [scrubbed]: none when it
+  /// was not given or nothing is left of it.
+  static String? _described(ScrubResult? scrubbed) =>
+      scrubbed == null || scrubbed.text.isEmpty ? null : scrubbed.text;
+
+  /// The picture (or, for an anchored placeholder, the opaque content) that
+  /// replaces the placeholder [e], or `null` when it stays
+  /// (T3 plan Rulings 7, 8 and 11): its name's value must be a picture whose
+  /// image is a PNG or JPEG of a size that reads, else it stays with
+  /// `templateValueNotPicture`; a missing name warns `templateValueMissing`
+  /// and keeps it even with `removeMissing`; `null` keeps it silently. All
+  /// of this is checked before anything changes. A description with
+  /// characters XML forbids loses them with `invalidCharactersRemoved`.
+  DocxRunContent? _pictureFor(
+    TemplateEntry e,
+    List<Object?> scopes,
+    void Function(DocxWarningCode, String) warn,
+  ) {
+    final Lookup found = lookupInScopes(
+      scopes,
+      e.kind == TagKind.current ? const <String>[] : e.path,
+    );
+    switch (found) {
+      case Missing():
+        warn(DocxWarningCode.templateValueMissing, e.text);
+        return null;
+      case Found(:final Object? value):
+        if (value == null) return null;
+        final DocxTemplatePicture? picture = pictureOf(value);
+        if (picture == null) {
+          warn(DocxWarningCode.templateValueNotPicture, e.text);
+          return null;
+        }
+        final ScrubResult? scrubbed = _scrubbed(picture.description);
+        final DocxPicture? read = e.picture;
+        final AnchoredPlaceholder? anchored = e.anchored;
+        final DocxRunContent? next = read != null
+            ? filledPlaceholder(
+                read,
+                picture,
+                description: _described(scrubbed),
+                renameFromTag: placeholderNamedByTag(read),
+              )
+            : filledAnchoredPlaceholder(
+                anchored!,
+                picture,
+                description: _described(scrubbed),
+              );
+        if (next == null) {
+          warn(DocxWarningCode.templateValueNotPicture, e.text);
+          return null;
+        }
+        if (scrubbed != null && scrubbed.removed > 0) {
+          warn(DocxWarningCode.invalidCharactersRemoved, e.text);
+        }
+        return next;
     }
   }
 

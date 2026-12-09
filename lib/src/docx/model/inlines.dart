@@ -667,7 +667,7 @@ DocxRun _copyRun(DocxRun source, Set<String> dropped, int maxDepth) {
         final (xml: OpaqueXml kept, dropped: Set<String> inside) =
             withoutAnnotations(xml, maxDepth);
         dropped.addAll(inside);
-        content.add(identical(kept, xml) ? c : opaqueRunContent(kept));
+        content.add(identical(kept, xml) ? c : opaqueRunContentLike(c, kept));
       default:
         content.add(c);
     }

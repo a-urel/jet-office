@@ -11,16 +11,20 @@
 /// templates unfilled (`t2_template`, `t2_nested_template`); and T3's proof
 /// set: an invoice and a service contract filled with their fixed data
 /// (`t3_invoice`, `t3_contract`), a section holding a whole comment removed
-/// (`t3_removed_comment`), and those templates unfilled (`t3_*_template`).
-/// Their picture placeholders are left as they are until T3's picture fill.
+/// (`t3_removed_comment`), every kind of picture placeholder and picture
+/// value filled (`t3_pictures`), floating picture placeholders filled
+/// (`t3_anchored`), and those templates unfilled (`t3_*_template`). Their
+/// placeholders show the data's images.
 ///
 /// New in jet_office. Every D fixture starts from `DocxDocument()`, the blank
 /// document, so what LibreOffice and the Open XML SDK see is what the model
 /// writes. A T1, T2 or T3 template is written by hand
-/// (`test/docx/support/template_documents.dart`, `t3_documents.dart`), as Word for Mac writes one,
-/// with its tags split over runs, so the fill meets them as it would in a
-/// user's file; a filled one is what `DocxTemplate.fill` saves. `tool/write_fixtures.dart` writes each as `<name>.docx` with its
-/// `<name>.expected.txt`; `test/docx/round_trip_test.dart` checks them.
+/// (`test/docx/support/template_documents.dart`, `t3_documents.dart`), as
+/// Word for Mac writes one, with its tags split over runs, so the fill meets
+/// them as it would in a user's file; a filled one is what
+/// `DocxTemplate.fill` saves. `tool/write_fixtures.dart` writes each as
+/// `<name>.docx` with its `<name>.expected.txt`;
+/// `test/docx/round_trip_test.dart` checks them.
 library;
 
 import 'dart:typed_data';
@@ -272,6 +276,35 @@ List<DocxFixture> docxFixtures() => <DocxFixture>[
     t3ContractText.join('\n'),
     () => _filled(t3ContractTemplate(), data: fillDocxContractData()),
     headerFooterText: t3ContractStories.join('\n'),
+  ),
+  DocxFixture(
+    't3_pictures_template',
+    t3PicturesTemplateText.join('\n'),
+    () => DocxDocument.open(t3PicturesTemplate()).save(),
+    headerFooterText: t3PicturesStories.join('\n'),
+  ),
+  DocxFixture(
+    't3_pictures',
+    t3PicturesText.join('\n'),
+    () => _filled(t3PicturesTemplate()),
+    headerFooterText: t3PicturesStories.join('\n'),
+    expectedWarnings: const <DocxWarningCode, int>{
+      DocxWarningCode.templateValueNotPicture: 1,
+      DocxWarningCode.templateValueMissing: 1,
+      DocxWarningCode.templatePlaceholderInRevision: 1,
+    },
+  ),
+  DocxFixture(
+    't3_anchored_template',
+    t3AnchoredText.join('\n'),
+    () => DocxDocument.open(t3AnchoredTemplate()).save(),
+    headerFooterText: t3AnchoredStories.join('\n'),
+  ),
+  DocxFixture(
+    't3_anchored',
+    t3AnchoredText.join('\n'),
+    () => _filled(t3AnchoredTemplate()),
+    headerFooterText: t3AnchoredStories.join('\n'),
   ),
   DocxFixture(
     't3_removed_comment_template',
