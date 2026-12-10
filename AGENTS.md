@@ -81,8 +81,8 @@ picture values in text tags; the invoice and contract proof set, the template
 benchmark and the template fill's names fixed, decision 0026;
 `docs/docx-model.md`, "What T3 does") is built: the owner's Word check
 (`tool/write_t3_check.dart`, `docs/word-checks.md`, "T3") is recorded
-completely (2026-12-09); the native-speaker check of its changed warning
-messages is open.
+completely (2026-12-09); the Turkish check of its changed warning messages
+is recorded (2026-12-10), and their German reader is not named yet.
 `packages/jet_charts_flutter` is its Flutter backend (decision 0016), with its
 own `AGENTS.md`; milestones J3 and J4 are done. This
 package never depends on it. `packages/jet_charts_flutter/docs/app-themes.md`

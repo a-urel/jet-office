@@ -161,7 +161,7 @@ String formatDocxWarning(DocxWarning w, OfficeLocale locale) {
     (DocxWarningCode.templateValueNotText, OfficeLocale.de) =>
       'Der Wert für $detail in $part$locations ist eine Liste oder eine Zuordnung oder ein Bild für ein Seriendruckfeld, kein Text; das Tag oder das Feld blieb unverändert.',
     (DocxWarningCode.templateValueNotText, OfficeLocale.tr) =>
-      '$part$locations içindeki $detail için değer metin değil; bir liste, bir harita veya bir birleştirme alanına verilmiş bir resim; etiket ya da alan olduğu gibi bırakıldı.',
+      '$part$locations içindeki $detail için değer metin değil; bir liste, bir eşleme veya bir birleştirme alanına verilmiş bir resim; etiket ya da alan olduğu gibi bırakıldı.',
     (DocxWarningCode.templateValueNotPicture, OfficeLocale.en) =>
       'The value for $detail in $part$locations is not a usable picture (not a picture, not a PNG or a JPEG, or of a size that cannot be read or is too large); the placeholder picture or the tag was kept.',
     (DocxWarningCode.templateValueNotPicture, OfficeLocale.de) =>
