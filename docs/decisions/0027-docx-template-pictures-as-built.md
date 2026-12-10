@@ -1,6 +1,7 @@
 # 0027 — DOCX template pictures as built: where T3 departs from 0026, and the owner's T3 rulings
 
-**Status:** Proposed — 2026-12-09 (drafted for the owner; not accepted)
+**Status:** Accepted — 2026-12-10 (the owner accepted the code's behaviour
+as recorded; proposed 2026-12-09)
 
 **Review:** `docs/reviews/2026-12-09-decisions-0027-docx-template-pictures-as-built/`
 (document-blob `f6fb9916ec10dc77d28445ae30983e3822b182cd`, commit
@@ -170,8 +171,8 @@ names.**
 ## Consequences
 
 - The code and its tests change nothing; accepting this record accepts what
-  they do. On acceptance, the "Names" row of `docs/docx-model.md`, "What T3
-  does", gains the fourteen codes of point 5.
+  they do. The "Names" row of `docs/docx-model.md`, "What T3 does", lists
+  the fourteen codes of point 5.
 - No new warning code. The renamed three keep their messages in `en`, `de`
   and `tr`; the native-speaker check of the changed messages stays open.
 - `CHANGELOG.md` already records the rename of the three codes.
