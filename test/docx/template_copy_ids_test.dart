@@ -185,6 +185,66 @@ void main() {
     expect(_cNvPrIds(saved), ids);
   });
 
+  test('a copied chart is a chart with a new docPr id; the copies share '
+      'its part', () {
+    const String chartNs =
+        'http://schemas.openxmlformats.org/drawingml/2006/chart';
+    final DocxDocument doc = DocxDocument.open(
+      buildDocx(
+        document:
+            '<w:document $_decls><w:body><w:p><w:r><w:drawing><wp:inline>'
+            '<wp:extent cx="5486400" cy="3200400"/>'
+            '<wp:docPr id="7" name="Chart 7"/><a:graphic>'
+            '<a:graphicData uri="$chartNs"><c:chart xmlns:c="$chartNs" '
+            'r:id="rId5"/></a:graphicData></a:graphic></wp:inline>'
+            '</w:drawing></w:r></w:p><w:p/><w:sectPr/></w:body></w:document>',
+        extra: <String, List<int>>{
+          '[Content_Types].xml': utf8.encode(
+            '<Types xmlns="$contentTypesNs"><Default Extension="rels" '
+            'ContentType="${ContentType.relationships}"/>'
+            '<Override PartName="/word/document.xml" '
+            'ContentType="${ContentType.wmlDocument}"/>'
+            '<Override PartName="/word/charts/chart1.xml" ContentType='
+            '"application/vnd.openxmlformats-officedocument.drawingml.'
+            'chart+xml"/></Types>',
+          ),
+          'word/_rels/document.xml.rels': utf8.encode(
+            '<Relationships xmlns="$packageRelsNs"><Relationship Id="rId5" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+            'relationships/chart" Target="charts/chart1.xml"/>'
+            '</Relationships>',
+          ),
+          'word/charts/chart1.xml': utf8.encode('<c:chartSpace/>'),
+        },
+      ),
+    );
+    _copyInto(doc.body, 0, 1, times: 2);
+    final List<DocxChartDrawing> charts = <DocxChartDrawing>[
+      for (final DocxParagraph p in doc.body.blocks.cast<DocxParagraph>())
+        for (final DocxRun r in p.inlines.whereType<DocxRun>())
+          ...r.content.whereType<DocxChartDrawing>(),
+    ];
+    expect(charts, hasLength(3));
+    expect(charts.toSet(), hasLength(3), reason: 'each copy its own object');
+    expect(charts.map((DocxChartDrawing c) => c.name).toSet(), <String>{
+      'Chart 7',
+    });
+
+    final Uint8List saved = doc.save().bytes;
+
+    final List<String> ids = _docPrIds(saved);
+    expect(ids, hasLength(3));
+    expect(ids.first, '7');
+    expect(ids.toSet(), hasLength(3));
+    // Until C3's P3 gives each copy its own part, every copy names rId5.
+    expect(
+      RegExp(
+        'r:id="rId5"',
+      ).allMatches(utf8.decode(readXlsxBytes(saved)['word/document.xml']!)),
+      hasLength(3),
+    );
+  });
+
   test('a drawing inside a copied opaque block gets a new id', () {
     final DocxDocument doc = _open(
       '<w:sdt><w:sdtPr><w:id w:val="3"/></w:sdtPr><w:sdtContent>'

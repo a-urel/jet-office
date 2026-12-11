@@ -138,6 +138,16 @@ enum DocxWarningCode {
   /// once in the scope around it. [DocxWarning.detail] is the tag or
   /// section tag as written.
   templateLimitExceeded,
+
+  /// A chart drawing cannot be read: its `c:chart` has no `r:id`, or the
+  /// relationship it names is missing, external, not of the chart type or
+  /// names no part (the drawing is kept as written, as opaque run content);
+  /// or its chart part is not a chart, is larger than
+  /// `DocxReadLimits.maxChartPartBytes` or holds a number that cannot be read
+  /// (the drawing is listed, without a view when the part does not read, and
+  /// saved byte for byte). Reported once per drawing; [DocxWarning.detail] is
+  /// the drawing's name (`wp:docPr/@name`), or null when it has none.
+  chartInvalid,
 }
 
 /// One data problem found while reading or writing a DOCX file, possibly
@@ -164,7 +174,8 @@ final class DocxWarning {
   /// carries the id of the list; [DocxWarningCode.styleNotFound] carries the
   /// id of the style; [DocxWarningCode.propertyValueInvalid] carries the
   /// name of the property's element; [DocxWarningCode.bookmarkNameRepaired]
-  /// carries the name as given. Every `template` code carries the tag or
+  /// carries the name as given; [DocxWarningCode.chartInvalid] carries the
+  /// chart drawing's name. Every `template` code carries the tag or
   /// field instruction as written in the document, such as
   /// `{{musteri.unvan}}`. A part and code keep at most ten distinct details;
   /// the occurrences past them are counted in a warning whose detail is

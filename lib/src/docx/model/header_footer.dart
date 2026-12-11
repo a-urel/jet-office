@@ -246,6 +246,7 @@ final class _Story {
         limits: package.limits,
         resolveUrl: _document._urlResolverOf(slot.name),
         resolveImage: _document._imageResolverOf(slot.name),
+        resolveChart: _document._chartResolverOf(slot.name),
       ),
     );
     primitives.adoptBlocks(_document._edits, this, read.blocks);

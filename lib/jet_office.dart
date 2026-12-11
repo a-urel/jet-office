@@ -408,6 +408,8 @@ export 'src/docx/model/run_content.dart'
         DocxBreak,
         DocxBreakType,
         DocxCarriageReturn,
+        DocxChart,
+        DocxChartDrawing,
         DocxFieldInstruction,
         DocxFieldMark,
         DocxFieldMarkType,

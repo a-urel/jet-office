@@ -96,6 +96,26 @@ void main() {
     );
   });
 
+  test('the barrel exports the DOCX chart names of C3, and not the chart '
+      'part handle', () {
+    final Set<String> fromRunContent =
+        exports['src/docx/model/run_content.dart'] ?? <String>{};
+    expect(
+      fromRunContent,
+      containsAll(<String>['DocxChart', 'DocxChartDrawing']),
+    );
+    for (final String name in <String>[
+      'DocxChartPart',
+      'docxChartIds',
+      'readChart',
+      'copyOfChartDrawing',
+      'chartDrawingXml',
+      'chartDrawingPart',
+    ]) {
+      expect(fromRunContent, isNot(contains(name)), reason: name);
+    }
+  });
+
   test('every export of the barrel has a show list', () {
     final int directives = RegExp(
       r'^export\s',

@@ -268,4 +268,15 @@ void main() {
     expect(DocxTemplate, isNotNull);
     expect(DocxTemplateTag, isNotNull);
   });
+
+  test('the chart names of C3 are exported', () {
+    final DocxChart chart = DocxChart(
+      Chart(kind: ChartKind.pie, series: const <ChartSeries>[]),
+    );
+    expect(chart.widthPt, 432);
+    expect(chart.theme, ChartTheme.office);
+    expect(DocxChartDrawing, isNotNull);
+    expect(const DocxReadLimits().maxChartPartBytes, 32 * 1024 * 1024);
+    expect(DocxWarningCode.chartInvalid, isNotNull);
+  });
 }

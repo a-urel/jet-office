@@ -1,6 +1,6 @@
 /// The content of a run, the children of `w:r`: text, tab, break, carriage
-/// return, the marks and instruction of a field, an inline picture, and
-/// opaque content for everything else.
+/// return, the marks and instruction of a field, an inline picture, a chart,
+/// and opaque content for everything else.
 ///
 /// Not ported from Quds; written for jet_office.
 ///
@@ -14,7 +14,11 @@
 /// @docImport 'inlines.dart';
 library;
 
+import 'package:jet_charts_core/jet_charts_core.dart';
+
 import '../../common/image.dart' show OfficeImage, checkImage;
+import '../../drawingml/chart/chart_part.dart';
+import '../../drawingml/chart/chart_space.dart';
 import '../../opc/opaque_xml.dart';
 import '../../xml/xml_escape.dart' show scrubXmlText;
 import '../drawing.dart'
@@ -25,6 +29,7 @@ import '../drawing.dart'
         readDrawingBox,
         renamedPictureName;
 
+part 'charts.dart';
 part 'pictures.dart';
 
 /// One child of a run.

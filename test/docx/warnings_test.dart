@@ -271,6 +271,40 @@ void main() {
     }
   });
 
+  test('chartInvalid names the chart and the part, one or many, in every '
+      'locale', () {
+    final DocxWarningCollector collector = DocxWarningCollector()
+      ..add(
+        DocxWarningCode.chartInvalid,
+        part: '/word/header1.xml',
+        detail: 'Grafik 1',
+      )
+      ..add(DocxWarningCode.chartInvalid, part: '/word/document.xml')
+      ..add(DocxWarningCode.chartInvalid, part: '/word/document.xml');
+    final DocxWarning named = collector.warnings.first;
+    final DocxWarning many = collector.warnings.last;
+    expect(many.count, 2);
+    const Map<OfficeLocale, (String, String)> words =
+        <OfficeLocale, (String, String)>{
+          OfficeLocale.en: ('cannot be read', '2 charts'),
+          OfficeLocale.de: ('kann nicht gelesen werden', '2 Diagramme'),
+          OfficeLocale.tr: ('okunamıyor', '2 grafik'),
+        };
+    for (final OfficeLocale locale in OfficeLocale.values) {
+      final (String one, String two) = words[locale]!;
+      expect(named.message(locale), contains('Grafik 1'), reason: '$locale');
+      expect(named.message(locale), contains('/word/header1.xml'));
+      expect(named.message(locale), contains(one), reason: '$locale');
+      expect(many.message(locale), contains(two), reason: '$locale');
+      expect(many.message(locale), contains('/word/document.xml'));
+    }
+    expect(
+      named.message(),
+      "A chart named 'Grafik 1' in /word/header1.xml cannot be read; it is "
+      'kept as written.',
+    );
+  });
+
   test('styleNotFound has en, de and tr text naming count, part and id', () {
     final DocxWarningCollector many = DocxWarningCollector();
     for (int i = 0; i < 2; i++) {

@@ -42,6 +42,9 @@ import 'dart:typed_data';
 import '../common/image.dart' show OfficeImage;
 import '../common/properties.dart';
 import '../common/properties_parts.dart';
+import '../common/theme_colors.dart';
+import '../drawingml/chart/chart_part.dart' show DrawingChart;
+import '../drawingml/chart/chart_space.dart' show drawingChartRelationshipType;
 import '../drawingml/media.dart' show DrawingMediaIndex;
 import '../opc/change_log.dart';
 import '../opc/ooxml.dart' show ContentType, RelType;
@@ -58,7 +61,7 @@ import 'model/inlines.dart' show DocxBookmarkStart;
 import 'model/numbering.dart';
 import 'model/primitives.dart' as primitives;
 import 'model/primitives.dart' show DocxEdits;
-import 'model/run_content.dart' show DocxPicture;
+import 'model/run_content.dart' show DocxChartPart, DocxPicture;
 import 'model/section_formatting.dart' show DocxSectionStart;
 import 'model/sections.dart';
 import 'model/styles.dart';
@@ -418,6 +421,7 @@ final class DocxDocument {
         limits: package.limits,
         resolveUrl: _urlResolverOf(main),
         resolveImage: _imageResolverOf(main),
+        resolveChart: _chartResolverOf(main),
       ),
     );
     final DocxBody body = DocxBody._(_edits, part.blocks, this);
@@ -479,6 +483,107 @@ final class DocxDocument {
       }
     };
   }
+
+  /// What a chart drawing read from [part] asks for its chart part (plan P2,
+  /// Ruling 1): the part the relationship of [part] its `c:chart`'s `r:id`
+  /// names, when that relationship is of the chart type and internal and its
+  /// target is a part of the file. Otherwise (no `r:id`, a dangling,
+  /// external or wrongly typed relationship, a target the file lacks, or
+  /// relationships of [part] that cannot be read) the drawing, named by
+  /// `wp:docPr/@name`, is reported once as [DocxWarningCode.chartInvalid] and
+  /// `null` comes back, so it stays opaque. It peeks at the relationships as
+  /// [_urlResolverOf] does; drawings of one part share one [DocxChartPart].
+  DocxChartPart? Function(String? id, String name) _chartResolverOf(
+    String part,
+  ) {
+    final OpcRelationship? Function(String) lookup = _relationshipLookupOf(
+      part,
+    );
+    void report(String name) => _loadWarnings.add(
+      DocxWarningCode.chartInvalid,
+      part: part,
+      detail: name.isEmpty ? null : name,
+    );
+    return (String? id, String name) {
+      final OpcRelationship? rel = id == null ? null : lookup(id);
+      if (rel == null ||
+          rel.type != drawingChartRelationshipType ||
+          rel.external) {
+        report(name);
+        return null;
+      }
+      final OpcPackage package = _package.package;
+      final String target = package.resolve(part, rel.target);
+      if (!package.hasPart(target)) {
+        report(name);
+        return null;
+      }
+      return _chartParts[target] ??= DocxChartPart(
+        target,
+        open: () => _openChartPart(target),
+        report: report,
+      );
+    };
+  }
+
+  /// The chart parts chart drawings named, by absolute part name.
+  final Map<String, DocxChartPart> _chartParts = <String, DocxChartPart>{};
+
+  /// The chart parts opened, by absolute part name: `null` for one over
+  /// [DocxReadLimits.maxChartPartBytes] or whose bytes cannot be read.
+  final Map<String, DrawingChart?> _openedCharts = <String, DrawingChart?>{};
+
+  /// The chart part [name], opened once, in the colours of the document's
+  /// theme; `null` when its entry declares, or it holds, more than
+  /// [DocxReadLimits.maxChartPartBytes], or its bytes cannot be read. The
+  /// original bytes are not inflated when the entry declares more.
+  DrawingChart? _openChartPart(String name) {
+    if (_openedCharts.containsKey(name)) return _openedCharts[name];
+    final OpcPackage package = _package.package;
+    final int cap = _package.limits.maxChartPartBytes;
+    DrawingChart? open() {
+      if (package.contentOf(name) == null &&
+          (package.declaredSize(name) ?? 0) > cap) {
+        return null;
+      }
+      final Uint8List bytes;
+      try {
+        bytes = _package.guard(name, () => package.bytesOf(name));
+      } on DocxReadException {
+        return null;
+      }
+      if (bytes.length > cap) return null;
+      return DrawingChart.opened(bytes, themeColors: _themeColors);
+    }
+
+    return _openedCharts[name] = open();
+  }
+
+  /// The colours of the document's theme: the part the main part's first
+  /// internal theme relationship names; `null` (the Office theme's colours)
+  /// when there is none or it cannot be read. Read once.
+  late final ThemeColors? _themeColors = () {
+    final OpcPackage package = _package.package;
+    final String main = _package.mainPart;
+    try {
+      final List<OpcRelationship> relationships = _package.guard(
+        relationshipsPartOf(main),
+        () => package.peekRelationships(main),
+      );
+      for (final OpcRelationship rel in relationships) {
+        if (rel.type != RelType.theme || rel.external) continue;
+        final String target = package.resolve(main, rel.target);
+        if (!package.hasPart(target)) return null;
+        return _package.guard(
+          target,
+          () => ThemeColors.read(_package.openXml(target)),
+        );
+      }
+    } on DocxReadException {
+      return null;
+    }
+    return null;
+  }();
 
   /// The document's media index: the images of its media parts, read as a
   /// picture asks for them.

@@ -131,10 +131,11 @@ XlsxWarning _sample(
 /// `body/p[0]` and `body/p[1]`, count 2, and for the two content type codes
 /// the detail they name; `numberingNotFound` names the list `7` and
 /// `styleNotFound` the style `Foo`; `bookmarkNameRepaired` names `2 Totals!`;
-/// each `template` code counts 1 at `body/p[0]` and names `{{musteri.unvan}}`.
+/// each `template` code counts 1 at `body/p[0]` and names `{{musteri.unvan}}`;
+/// `chartInvalid` counts 2, names the chart `Chart 1` and no location.
 /// With [one], `invalidCharactersRemoved`, `numberingNotFound`,
-/// `styleNotFound` and `bookmarkNameRepaired` count 1 at `body/p[0]`, for their
-/// singular text.
+/// `styleNotFound`, `bookmarkNameRepaired` and `chartInvalid` count 1 (at
+/// `body/p[0]` for the first four), for their singular text.
 DocxWarning _docxSample(DocxWarningCode code, {bool one = false}) {
   final DocxWarningCollector collector = DocxWarningCollector();
   switch (code) {
@@ -179,6 +180,10 @@ DocxWarning _docxSample(DocxWarningCode code, {bool one = false}) {
           location: 'body/p[$i]',
           detail: '2 Totals!',
         );
+      }
+    case DocxWarningCode.chartInvalid:
+      for (int i = 0; i < (one ? 1 : 2); i++) {
+        collector.add(code, part: '/word/document.xml', detail: 'Chart 1');
       }
     case DocxWarningCode.templateValueMissing:
     case DocxWarningCode.templateTagMalformed:
@@ -284,7 +289,9 @@ String warningMessagesMarkdown() {
     ..writeln('`numberingNotFound`, `styleNotFound` and')
     ..writeln('`bookmarkNameRepaired` rows count 1 and name `body/p[0]`, for')
     ..writeln('the singular. Each `template` code counts 1, names `body/p[0]`')
-    ..writeln('and the tag `{{musteri.unvan}}`.')
+    ..writeln('and the tag `{{musteri.unvan}}`. `chartInvalid` counts 2 and')
+    ..writeln('names the chart `Chart 1` and no location; its second row')
+    ..writeln('counts 1.')
     ..writeln()
     ..writeln('| Code | en | de | tr |')
     ..writeln('|---|---|---|---|');
@@ -298,7 +305,8 @@ String warningMessagesMarkdown() {
     if (code == DocxWarningCode.invalidCharactersRemoved ||
         code == DocxWarningCode.numberingNotFound ||
         code == DocxWarningCode.styleNotFound ||
-        code == DocxWarningCode.bookmarkNameRepaired) {
+        code == DocxWarningCode.bookmarkNameRepaired ||
+        code == DocxWarningCode.chartInvalid) {
       docxRow('`docx: ${code.name}` (one)', _docxSample(code, one: true));
     }
   }

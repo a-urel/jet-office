@@ -468,21 +468,33 @@ void main() {
       expect(_anchoredImages(filled.bytes).single, png);
     });
 
-    test('an anchor with two graphics or a chart stays opaque and warns', () {
+    test('an anchor with two graphics or a chart, inline or anchored, is not '
+        'filled and warns', () {
       final String twoGraphics = _floating(descr: '{{logo}}').replaceFirst(
         '</a:graphic>',
         '</a:graphic><a:graphic><a:graphicData uri="$_picUri"/></a:graphic>',
       );
-      final String chart = _floating(descr: '{{logo}}').replaceFirst(
+      String chartOf(String run) => run.replaceFirst(
         RegExp(r'<a:graphicData uri="[^"]*">[\s\S]*</a:graphicData>'),
         '<a:graphicData uri="$_chartUri"><c:chart xmlns:c="$_chartUri" '
-        'r:id="rId14"/></a:graphicData>',
+        'r:id="rIdC"/></a:graphicData>',
       );
       for (final (String what, String run) in <(String, String)>[
         ('two graphics', twoGraphics),
-        ('a chart', chart),
+        ('an anchored chart', chartOf(_floating(descr: '{{logo}}'))),
+        ('an inline chart', chartOf(_boxed(descr: '{{logo}}'))),
       ]) {
-        final Uint8List template = _body(run);
+        final Uint8List template = _withChartPart(_body(run));
+        if (what != 'two graphics') {
+          // A chart is a chart drawing, not opaque content (C3).
+          final DocxParagraph p =
+              DocxDocument.open(template).body.blocks.first as DocxParagraph;
+          expect(
+            p.inlines.whereType<DocxRun>().single.content.single,
+            isA<DocxChartDrawing>(),
+            reason: what,
+          );
+        }
         final DocxTemplateTag tag = _only(template);
         expect(tag.kind, DocxTemplateTagKind.picture, reason: what);
         expect(tag.problem, DocxWarningCode.templateTagNotTyped, reason: what);
@@ -1279,6 +1291,35 @@ String _boxed({
   descr: descr,
   name: name,
 );
+
+/// [docx] with a chart part, `word/charts/chart1.xml`, that the main
+/// part's relationship `rIdC` names.
+Uint8List _withChartPart(Uint8List docx) {
+  final Map<String, Uint8List> parts = readXlsxBytes(docx);
+  String text(String name) => utf8.decode(parts[name]!);
+  return buildZip(<String, List<int>>{
+    ...parts,
+    '[Content_Types].xml': utf8.encode(
+      text('[Content_Types].xml').replaceFirst(
+        '</Types>',
+        '<Override PartName="/word/charts/chart1.xml" ContentType="'
+            'application/vnd.openxmlformats-officedocument.drawingml.chart+xml'
+            '"/></Types>',
+      ),
+    ),
+    'word/_rels/document.xml.rels': utf8.encode(
+      text('word/_rels/document.xml.rels').replaceFirst(
+        '</Relationships>',
+        '<Relationship Id="rIdC" Type="http://schemas.openxmlformats.org/'
+            'officeDocument/2006/relationships/chart" '
+            'Target="charts/chart1.xml"/></Relationships>',
+      ),
+    ),
+    'word/charts/chart1.xml': utf8.encode(
+      '<c:chartSpace xmlns:c="$_chartUri"/>',
+    ),
+  });
+}
 
 /// A table of one cell holding [inner] blocks.
 String _table(String inner) =>

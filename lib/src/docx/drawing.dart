@@ -272,6 +272,147 @@ double? _points(String? emu) {
   return int.parse(emu) / emuPerPoint;
 }
 
+/// The DrawingML chart namespace: a chart's `a:graphicData/@uri` and the
+/// namespace of `c:chart`.
+const String chartGraphicNamespace =
+    'http://schemas.openxmlformats.org/drawingml/2006/chart';
+
+/// What a chart drawing states (C3, plan P2, Rulings 1 and 2): the size in
+/// points and the name and description, as [InlineDrawing] has them,
+/// whether it floats (a `wp:anchor`), and the `r:id` of its `c:chart`,
+/// `null` when it has none.
+typedef ChartDrawingFrame = ({
+  double? widthPt,
+  double? heightPt,
+  String name,
+  String? description,
+  bool floating,
+  String? chartId,
+});
+
+/// Reads the `w:drawing` [r] is on, or `null` when it is not a chart
+/// drawing: it must have exactly one element child, a `wp:inline` or a
+/// `wp:anchor` with exactly one `a:graphic`, which holds exactly one
+/// `a:graphicData` whose `uri` is [chartGraphicNamespace] and whose one
+/// element child is a `c:chart` (any prefix).
+///
+/// The size, name and description read as [readInlineDrawing] reads them;
+/// `chartId` is the `c:chart`'s `r:id`. Throws nothing for what the file
+/// holds; [r] must be on a start element and is consumed to the element's
+/// end, or past what it read.
+ChartDrawingFrame? readChartDrawing(XmlPullReader r) {
+  if (r.eventType != XmlEventType.startElement || r.isEmptyElement) {
+    return null;
+  }
+  final int depth = r.depth;
+  int children = 0;
+  ChartDrawingFrame? found;
+  while (r.next()) {
+    if (r.eventType == XmlEventType.endElement && r.depth < depth) break;
+    if (r.eventType != XmlEventType.startElement) continue;
+    if (r.depth != depth + 1) {
+      r.skip();
+      continue;
+    }
+    children++;
+    final bool inline = r.localName == 'inline';
+    if (children == 1 &&
+        (inline || r.localName == 'anchor') &&
+        r.namespaceUri == Ns.wp &&
+        !r.isEmptyElement) {
+      found = _readChartFrame(r, floating: !inline);
+    } else {
+      r.skip();
+    }
+  }
+  return children == 1 ? found : null;
+}
+
+ChartDrawingFrame? _readChartFrame(XmlPullReader r, {required bool floating}) {
+  final int depth = r.depth;
+  double? widthPt;
+  double? heightPt;
+  bool extent = false;
+  String? name;
+  String? description;
+  ({String? id})? chart;
+  int graphics = 0;
+  while (r.next()) {
+    if (r.eventType == XmlEventType.endElement && r.depth < depth) break;
+    if (r.eventType != XmlEventType.startElement) continue;
+    if (r.depth != depth + 1) {
+      r.skip();
+      continue;
+    }
+    if (r.localName == 'extent' && r.namespaceUri == Ns.wp && !extent) {
+      extent = true;
+      widthPt = _points(r.getAttribute('cx'));
+      heightPt = _points(r.getAttribute('cy'));
+    } else if (r.localName == 'docPr' && r.namespaceUri == Ns.wp) {
+      name ??= r.getAttribute('name') ?? '';
+      description ??= r.getAttribute('descr');
+    } else if (r.localName == 'graphic' && r.namespaceUri == Ns.drawingMain) {
+      // A second graphic is not one chart: the drawing stays opaque.
+      if (++graphics == 1 && !r.isEmptyElement) chart = _readChartGraphic(r);
+    }
+    r.skip();
+  }
+  if (chart == null || graphics != 1) return null;
+  return (
+    widthPt: widthPt,
+    heightPt: heightPt,
+    name: name ?? '',
+    description: description,
+    floating: floating,
+    chartId: chart.id,
+  );
+}
+
+/// The `r:id` of the one `c:chart` of the `a:graphic` [r] is on, when it
+/// holds one `a:graphicData` of the chart `uri` holding that and nothing
+/// else; [r] is left on the graphic's end.
+({String? id})? _readChartGraphic(XmlPullReader r) {
+  final int depth = r.depth;
+  ({String? id})? chart;
+  int data = 0;
+  while (r.next()) {
+    if (r.eventType == XmlEventType.endElement && r.depth < depth) break;
+    if (r.eventType != XmlEventType.startElement) continue;
+    if (r.depth == depth + 1 &&
+        r.localName == 'graphicData' &&
+        r.namespaceUri == Ns.drawingMain &&
+        ++data == 1 &&
+        r.getAttribute('uri') == chartGraphicNamespace &&
+        !r.isEmptyElement) {
+      chart = _readChartData(r);
+    }
+    r.skip();
+  }
+  return data == 1 ? chart : null;
+}
+
+({String? id})? _readChartData(XmlPullReader r) {
+  final int depth = r.depth;
+  int children = 0;
+  ({String? id})? chart;
+  while (r.next()) {
+    if (r.eventType == XmlEventType.endElement && r.depth < depth) break;
+    if (r.eventType != XmlEventType.startElement) continue;
+    if (r.depth != depth + 1) {
+      r.skip();
+      continue;
+    }
+    children++;
+    if (children == 1 &&
+        r.localName == 'chart' &&
+        r.namespaceUri == chartGraphicNamespace) {
+      chart = (id: r.getAttribute('id', namespaceUri: Ns.rel));
+    }
+    r.skip();
+  }
+  return children == 1 ? chart : null;
+}
+
 /// What [writeRewrittenDrawing] gives a read picture's drawing for a new
 /// image (T3, plan P1, Rulings 7 and 8): the box, `cx` by `cy` EMU, which
 /// `wp:extent` and the picture's `a:xfrm/a:ext` take; the [description],

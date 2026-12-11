@@ -234,6 +234,7 @@ String _textOf(DocxRunContent content) => switch (content) {
   DocxFieldMark() ||
   DocxFieldInstruction() ||
   DocxPicture() ||
+  DocxChartDrawing() ||
   DocxOpaqueRunContent() => '',
 };
 
@@ -658,6 +659,8 @@ DocxRun _copyRun(DocxRun source, Set<String> dropped, int maxDepth) {
     switch (c) {
       case DocxPicture():
         content.add(copyOfPicture(c));
+      case DocxChartDrawing():
+        content.add(copyOfChartDrawing(c));
       case DocxOpaqueRunContent():
         final OpaqueXml xml = opaqueRunContentXml(c);
         if (isDroppedByCopy(xml.namespaceUri, xml.localName)) {

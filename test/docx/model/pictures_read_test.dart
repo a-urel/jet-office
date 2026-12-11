@@ -1,7 +1,8 @@
 // Tests reading pictures: a `w:drawing` holding one `wp:inline` with a
 // `pic:pic` reads as a typed `DocxPicture` (size in points, name,
 // description, and the image its `r:embed` names in the relationships of its
-// part), written as read; an anchor, a chart and anything else stays opaque.
+// part), written as read; an anchor and anything else stays opaque, and a
+// chart is a `DocxChartDrawing` (`charts_read_test.dart`).
 // They build documents in memory, so they run on the web as well.
 import 'dart:convert';
 import 'dart:typed_data';
@@ -191,7 +192,9 @@ void main() {
       expect(comparePackages(input, doc.save().bytes), isEmpty);
     });
 
-    test('anchors, charts and several graphics stay opaque', () {
+    test('anchors, chart data without c:chart and several graphics stay '
+        'opaque', () {
+      // A chart graphic with no c:chart is no chart (C3, plan P2, Ruling 1).
       final DocxDocument doc = DocxDocument.open(
         _docx(
           '<w:p><w:r>${_drawing(kind: 'anchor')}</w:r>'

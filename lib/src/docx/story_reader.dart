@@ -19,7 +19,9 @@
 /// limit.
 ///
 /// A `w:drawing` that is one inline picture is a `DocxPicture`, read from its
-/// captured slice; its image is found lazily through `resolveImage`.
+/// captured slice; its image is found lazily through `resolveImage`. One that
+/// is one chart is a `DocxChartDrawing` when `resolveChart` finds its part,
+/// else opaque.
 ///
 /// `w:fldChar` and `w:instrText` are typed run content that keeps its element;
 /// when a paragraph is read, [groupFields] puts each plain field of its inlines
@@ -73,7 +75,11 @@ final class StoryReader {
   /// nested at most [maxDepth] deep. [resolveUrl] gives the target of an
   /// external hyperlink relationship of the part by its id, for the
   /// hyperlinks read, and [resolveImage] the image a picture's `r:embed`
-  /// names; `null` when the part has no relationships to ask.
+  /// names; `null` when the part has no relationships to ask. [resolveChart]
+  /// gives a chart drawing the part its `c:chart` names by its `r:id`
+  /// (`null` when it has none) and the drawing's name, or `null` after
+  /// reporting the drawing, which then stays opaque; without it every chart
+  /// drawing stays opaque.
   StoryReader(
     XmlPullReader r,
     this._partName,
@@ -81,9 +87,11 @@ final class StoryReader {
     this.maxDepth, {
     String? Function(String id)? resolveUrl,
     OfficeImage? Function(String id)? resolveImage,
+    DocxChartPart? Function(String? id, String name)? resolveChart,
   }) : _r = r,
        _resolveUrl = resolveUrl,
-       _resolveImage = resolveImage;
+       _resolveImage = resolveImage,
+       _resolveChart = resolveChart;
 
   /// The pull reader the story is read from: the part's, or the one over a
   /// hyperlink's slice while its inlines are read. Read it at each use and
@@ -93,6 +101,7 @@ final class StoryReader {
 
   final String? Function(String id)? _resolveUrl;
   final OfficeImage? Function(String id)? _resolveImage;
+  final DocxChartPart? Function(String? id, String name)? _resolveChart;
   final String _partName;
   final int _maxTextLength;
 
@@ -426,13 +435,14 @@ final class StoryReader {
   }
 
   /// Reads the `w:drawing` the reader is on: a picture when it is an inline
-  /// one ([readInlineDrawing]), else opaque; either way it keeps its element.
+  /// one ([readInlineDrawing]), a chart when it is one ([readChartDrawing])
+  /// whose part is found, else opaque; either way it keeps its element.
   DocxRunContent _readDrawing() {
     final OpaqueXml xml = OpaqueXml.capture(r);
     final InlineDrawing? drawing = readInlineDrawing(
       readerOfCaptured(xml, maxDepth),
     );
-    if (drawing == null) return opaqueRunContent(xml);
+    if (drawing == null) return _readChart(xml);
     return readPicture(
       xml,
       widthPt: drawing.widthPt,
@@ -441,6 +451,28 @@ final class StoryReader {
       description: drawing.description,
       embedId: drawing.embedId,
       resolveImage: _resolveImage,
+    );
+  }
+
+  /// The chart drawing [xml] holds when its part is found, else opaque
+  /// content of [xml].
+  DocxRunContent _readChart(OpaqueXml xml) {
+    final DocxChartPart? Function(String?, String)? resolve = _resolveChart;
+    if (resolve == null) return opaqueRunContent(xml);
+    final ChartDrawingFrame? frame = readChartDrawing(
+      readerOfCaptured(xml, maxDepth),
+    );
+    if (frame == null) return opaqueRunContent(xml);
+    final DocxChartPart? part = resolve(frame.chartId, frame.name);
+    if (part == null) return opaqueRunContent(xml);
+    return readChart(
+      xml,
+      part,
+      widthPt: frame.widthPt,
+      heightPt: frame.heightPt,
+      name: frame.name,
+      description: frame.description,
+      floating: frame.floating,
     );
   }
 

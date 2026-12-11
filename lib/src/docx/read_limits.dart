@@ -23,6 +23,7 @@ final class DocxReadLimits {
     this.maxCompressionRatio = 1000,
     this.maxDepth = 256,
     this.maxTextLength = 1048576,
+    this.maxChartPartBytes = 32 * 1024 * 1024,
   });
 
   /// The most entries the ZIP archive may hold.
@@ -48,6 +49,16 @@ final class DocxReadLimits {
   /// The most characters one text value of the document may have.
   final int maxTextLength;
 
+  /// The most bytes one chart part (`word/charts/chartN.xml`) may hold for
+  /// its chart to be read: 32 MiB by default, as
+  /// `XlsxReadLimits.maxChartPartBytes`.
+  ///
+  /// A part over it is not inflated when its entry declares more, and not
+  /// read when it holds more: its `DocxChartDrawing` lists with no view and
+  /// no typed form, is reported as `DocxWarningCode.chartInvalid` and is
+  /// saved byte for byte. It never fails the read.
+  final int maxChartPartBytes;
+
   /// Throws an [ArgumentError] naming the first field below 1.
   void check() {
     final Map<String, int> fields = <String, int>{
@@ -57,6 +68,7 @@ final class DocxReadLimits {
       'maxCompressionRatio': maxCompressionRatio,
       'maxDepth': maxDepth,
       'maxTextLength': maxTextLength,
+      'maxChartPartBytes': maxChartPartBytes,
     };
     for (final MapEntry<String, int> field in fields.entries) {
       if (field.value < 1) {

@@ -9,6 +9,7 @@ import 'package:jet_office/src/opc/ooxml.dart';
 import 'package:jet_office/src/xml/xml_pull_reader.dart';
 import 'package:test/test.dart';
 
+import '../../tool/src/part_compare.dart';
 import 'support/docx_builder.dart';
 
 /// Opens [bytes] with [limits].
@@ -324,6 +325,7 @@ void main() {
     expect(limits.maxCompressionRatio, 1000);
     expect(limits.maxDepth, 256);
     expect(limits.maxTextLength, 1048576);
+    expect(limits.maxChartPartBytes, 32 * 1024 * 1024);
     limits.check();
     const DocxReadLimits(maxEntries: 1).check();
     expect(
@@ -339,6 +341,19 @@ void main() {
     expect(
       () => _open(buildDocx(), limits: const DocxReadLimits(maxTextLength: 0)),
       throwsArgumentError,
+    );
+    expect(
+      () => _open(
+        buildDocx(),
+        limits: const DocxReadLimits(maxChartPartBytes: 0),
+      ),
+      throwsA(
+        isA<ArgumentError>().having(
+          (ArgumentError e) => e.name,
+          'name',
+          'maxChartPartBytes',
+        ),
+      ),
     );
   });
 
@@ -421,6 +436,52 @@ void main() {
         limits: const DocxReadLimits(maxCompressionRatio: 100),
       );
       expect(e.message, contains('maxCompressionRatio'));
+    });
+
+    test('a chart part past maxChartPartBytes lists without a view, warns '
+        'once and saves unchanged', () {
+      const String c = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
+      final Uint8List input = buildDocx(
+        document:
+            '<w:document xmlns:w="${Ns.w}" xmlns:r="${Ns.rel}" '
+            'xmlns:wp="${Ns.wp}" xmlns:a="${Ns.drawingMain}"><w:body><w:p>'
+            '<w:r><w:drawing><wp:inline><wp:extent cx="12700" cy="12700"/>'
+            '<wp:docPr id="1" name="Big"/><a:graphic><a:graphicData uri="$c">'
+            '<c:chart xmlns:c="$c" r:id="rId1"/></a:graphicData></a:graphic>'
+            '</wp:inline></w:drawing></w:r></w:p></w:body></w:document>',
+        extra: <String, List<int>>{
+          'word/_rels/document.xml.rels': utf8.encode(
+            '<Relationships xmlns="$packageRelsNs"><Relationship Id="rId1" '
+            'Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+            'relationships/chart" Target="charts/chart1.xml"/>'
+            '</Relationships>',
+          ),
+          'word/charts/chart1.xml': utf8.encode(
+            '<c:chartSpace xmlns:c="$c">'
+            '${' ' * 200}</c:chartSpace>',
+          ),
+        },
+      );
+      final DocxDocument doc = DocxDocument.open(
+        input,
+        limits: const DocxReadLimits(maxChartPartBytes: 100),
+      );
+      final DocxChartDrawing chart =
+          ((doc.body.blocks.single as DocxParagraph).inlines.single as DocxRun)
+                  .content
+                  .single
+              as DocxChartDrawing;
+      expect(chart.view, isNull);
+      expect(chart.typed, isNull);
+      expect(chart.view, isNull);
+      final List<DocxWarning> warnings = doc.save().warnings;
+      expect(
+        warnings.map((DocxWarning w) => (w.code, w.detail, w.count)),
+        <(DocxWarningCode, String?, int)>[
+          (DocxWarningCode.chartInvalid, 'Big', 1),
+        ],
+      );
+      expect(comparePackages(input, doc.save().bytes), isEmpty);
     });
 
     test('refuses XML nested past maxDepth', () {

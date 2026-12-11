@@ -35,7 +35,7 @@ import '../xml/xml_pull_reader.dart';
 import '../xml/xml_writer.dart';
 import 'model/blocks.dart';
 import 'model/inlines.dart' show DocxBookmarkStart;
-import 'model/run_content.dart' show DocxPicture;
+import 'model/run_content.dart' show DocxChartPart, DocxPicture;
 import 'model/styles.dart' show DocxStyleType;
 import 'part_root.dart';
 import 'read_exception.dart';
@@ -68,7 +68,8 @@ final class StoryPart implements PartContent {
   /// which root it must have, and one it does not have throws a
   /// [DocxReadException] of [DocxReadFailure.malformedXml]. [limits] bounds
   /// every text, as `DocumentPart.read` says, with the part's location in
-  /// place of `body`; [resolveUrl] and [resolveImage] are as `DocumentPart.read` has them.
+  /// place of `body`; [resolveUrl], [resolveImage] and [resolveChart] are as
+  /// `DocumentPart.read` has them.
   ///
   /// XML that is not well-formed, nested deeper than the reader allows or
   /// holds an entity that cannot be decoded throws [XmlParseException]: call
@@ -81,6 +82,7 @@ final class StoryPart implements PartContent {
     required DocxReadLimits limits,
     String? Function(String id)? resolveUrl,
     OfficeImage? Function(String id)? resolveImage,
+    DocxChartPart? Function(String? id, String name)? resolveChart,
   }) {
     while (r.next()) {
       if (r.eventType == XmlEventType.startElement) break;
@@ -104,6 +106,7 @@ final class StoryPart implements PartContent {
       limits.maxDepth,
       resolveUrl: resolveUrl,
       resolveImage: resolveImage,
+      resolveChart: resolveChart,
     );
     eachChild(r, () => story.readBlock(into));
     return StoryPart._(partName, root, blocks);

@@ -79,6 +79,7 @@ String _dump(DocumentPart part) {
                     'mark:${type.name}',
                   DocxFieldInstruction(:final String text) => 'instr"$text"',
                   DocxPicture() => 'pic',
+                  DocxChartDrawing() => 'chart',
                   DocxOpaqueRunContent() =>
                     'o:${c.namespaceUri}|${c.localName}',
                 });

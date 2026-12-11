@@ -693,6 +693,7 @@ bool _isPlainRun(DocxInline inline) => switch (inline) {
         c is DocxFieldMark ||
         c is DocxFieldInstruction ||
         c is DocxPicture ||
+        c is DocxChartDrawing ||
         c is DocxOpaqueRunContent && _fieldOrDrawing.contains(c.localName),
   ),
   DocxOpaqueInline() => inline.localName == 'proofErr',

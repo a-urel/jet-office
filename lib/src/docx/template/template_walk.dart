@@ -518,6 +518,22 @@ final class _InlineWalk {
         case DocxPicture():
           _picture(c, run, counting: counting);
           if (counting) offset++;
+        case DocxChartDrawing():
+          // The fill leaves a chart alone (decision 0028, point 9): a tag in
+          // its alternative text is reported, as in opaque content.
+          for (final OpaqueFind f in placeholdersIn(
+            chartDrawingXml(c),
+            maxDepth: maxDepth,
+          )) {
+            entries.add(
+              opaqueEntry(
+                f,
+                DocxWarningCode.templateTagNotTyped,
+                offset: offset,
+              ),
+            );
+          }
+          if (counting) offset++;
         case DocxOpaqueRunContent():
           final InlineDrawing? anchored = anchoredPictureOf(c, maxDepth);
           if (anchored != null) {

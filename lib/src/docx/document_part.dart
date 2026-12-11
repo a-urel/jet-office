@@ -43,7 +43,7 @@ import '../xml/xml_writer.dart';
 import 'model/blocks.dart';
 import 'model/inlines.dart' show DocxBookmarkStart;
 import 'model/property_set.dart';
-import 'model/run_content.dart' show DocxPicture;
+import 'model/run_content.dart' show DocxChartPart, DocxPicture;
 import 'model/sections.dart';
 import 'model/styles.dart' show DocxStyleType;
 import 'part_root.dart';
@@ -98,7 +98,9 @@ final class DocumentPart implements PartContent {
   /// [resolveUrl] gives each hyperlink read the target of an external
   /// hyperlink relationship of the part by id (`DocxHyperlink.url`); without
   /// it, every hyperlink's url is `null`. [resolveImage] likewise gives each
-  /// picture read the image its `r:embed` names (`DocxPicture.image`).
+  /// picture read the image its `r:embed` names (`DocxPicture.image`), and
+  /// [resolveChart] each chart drawing its part (`DocxChartDrawing`).
+  /// Without it every chart drawing is opaque.
   ///
   /// XML that is not well-formed, nested deeper than the reader allows or
   /// holds an entity that cannot be decoded throws [XmlParseException]:
@@ -111,6 +113,7 @@ final class DocumentPart implements PartContent {
     required DocxReadLimits limits,
     String? Function(String id)? resolveUrl,
     OfficeImage? Function(String id)? resolveImage,
+    DocxChartPart? Function(String? id, String name)? resolveChart,
   }) => _PartReader(
     StoryReader(
       r,
@@ -119,6 +122,7 @@ final class DocumentPart implements PartContent {
       limits.maxDepth,
       resolveUrl: resolveUrl,
       resolveImage: resolveImage,
+      resolveChart: resolveChart,
     ),
     partName,
   ).read();

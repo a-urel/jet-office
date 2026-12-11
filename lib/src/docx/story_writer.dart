@@ -622,6 +622,10 @@ final class StoryWriter {
         } else {
           _builtPicture(c);
         }
+      case DocxChartDrawing():
+        // Written as read (C3, plan P2); a copy's ids are renewed as any
+        // drawing's.
+        chartDrawingXml(c).writeTo(w, declaredAbove: scope);
       case DocxOpaqueRunContent():
         final PictureReplacement? replacement = anchoredPictureReplacement(c);
         if (replacement != null) {

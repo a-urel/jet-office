@@ -222,5 +222,27 @@ String formatDocxWarning(DocxWarning w, OfficeLocale locale) {
       'Ein Grenzwert der Befüllung wurde bei $detail in $part$locations erreicht; das Tag oder der Abschnitt blieb unverändert, der Inhalt eines Abschnitts wurde einmal gezeigt.',
     (DocxWarningCode.templateLimitExceeded, OfficeLocale.tr) =>
       '$part$locations içindeki $detail için doldurmanın bir sınırına ulaşıldı; etiket ya da bölüm olduğu gibi bırakıldı, bölümün içeriği bir kez gösterildi.',
+    (DocxWarningCode.chartInvalid, OfficeLocale.en) =>
+      count == 1
+          ? "A chart${w.detail == null ? '' : " named '$detail'"} in $part "
+                'cannot be read; it is kept as written.'
+          : "$count charts${w.detail == null ? '' : " named '$detail'"} in "
+                '$part cannot be read; they are kept as written.',
+    (DocxWarningCode.chartInvalid, OfficeLocale.de) =>
+      count == 1
+          ? 'Ein Diagramm${w.detail == null ? '' : ' namens „$detail“'} in '
+                '$part kann nicht gelesen werden; es bleibt unverändert.'
+          : '$count Diagramme${w.detail == null ? '' : ' namens „$detail“'} '
+                'in $part können nicht gelesen werden; sie bleiben '
+                'unverändert.',
+    // Turkish keeps the noun singular after a numeral: "2 grafik".
+    (DocxWarningCode.chartInvalid, OfficeLocale.tr) =>
+      count == 1
+          ? '$part içindeki '
+                "${w.detail == null ? 'bir grafik' : '“$detail” adlı grafik'} "
+                'okunamıyor; olduğu gibi korunuyor.'
+          : '$part içindeki '
+                "${w.detail == null ? '' : '“$detail” adlı '}$count grafik "
+                'okunamıyor; olduğu gibi korunuyor.',
   };
 }

@@ -93,7 +93,9 @@ names `body/p[0]` and `body/p[1]` and the style `Foo`;
 `numberingNotFound`, `styleNotFound` and
 `bookmarkNameRepaired` rows count 1 and name `body/p[0]`, for
 the singular. Each `template` code counts 1, names `body/p[0]`
-and the tag `{{musteri.unvan}}`.
+and the tag `{{musteri.unvan}}`. `chartInvalid` counts 2 and
+names the chart `Chart 1` and no location; its second row
+counts 1.
 
 | Code | en | de | tr |
 |---|---|---|---|
@@ -122,3 +124,5 @@ and the tag `{{musteri.unvan}}`.
 | `docx: templateRepeatDroppedAnnotation` | A comment, note reference or bookmark in the section {{musteri.unvan}} of /word/document.xml (body/p[0]) was kept in the first copy only. | Ein Kommentar, Notizverweis oder eine Textmarke im Abschnitt {{musteri.unvan}} von /word/document.xml (body/p[0]) blieb nur in der ersten Kopie erhalten. | /word/document.xml (body/p[0]) içindeki {{musteri.unvan}} bölümündeki bir açıklama, not başvurusu veya yer işareti yalnızca ilk kopyada korundu. |
 | `docx: templateRemovalDroppedAnnotation` | Half of a comment, note reference or bookmark was removed with the section {{musteri.unvan}} in /word/document.xml (body/p[0]). | Die Hälfte eines Kommentars, Notizverweises oder einer Textmarke wurde mit dem Abschnitt {{musteri.unvan}} in /word/document.xml (body/p[0]) entfernt. | /word/document.xml (body/p[0]) içindeki {{musteri.unvan}} bölümüyle birlikte bir açıklamanın, not başvurusunun veya yer işaretinin yarısı kaldırıldı. |
 | `docx: templateLimitExceeded` | A limit of the fill was reached at {{musteri.unvan}} in /word/document.xml (body/p[0]); the tag or section was left as written, a section's content shown once. | Ein Grenzwert der Befüllung wurde bei {{musteri.unvan}} in /word/document.xml (body/p[0]) erreicht; das Tag oder der Abschnitt blieb unverändert, der Inhalt eines Abschnitts wurde einmal gezeigt. | /word/document.xml (body/p[0]) içindeki {{musteri.unvan}} için doldurmanın bir sınırına ulaşıldı; etiket ya da bölüm olduğu gibi bırakıldı, bölümün içeriği bir kez gösterildi. |
+| `docx: chartInvalid` | 2 charts named 'Chart 1' in /word/document.xml cannot be read; they are kept as written. | 2 Diagramme namens „Chart 1“ in /word/document.xml können nicht gelesen werden; sie bleiben unverändert. | /word/document.xml içindeki “Chart 1” adlı 2 grafik okunamıyor; olduğu gibi korunuyor. |
+| `docx: chartInvalid` (one) | A chart named 'Chart 1' in /word/document.xml cannot be read; it is kept as written. | Ein Diagramm namens „Chart 1“ in /word/document.xml kann nicht gelesen werden; es bleibt unverändert. | /word/document.xml içindeki “Chart 1” adlı grafik okunamıyor; olduğu gibi korunuyor. |
