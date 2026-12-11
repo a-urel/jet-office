@@ -11,6 +11,7 @@ import 'package:jet_office/src/xml/xml_pull_reader.dart';
 import 'package:test/test.dart';
 
 import 'support/excel_charts.dart';
+import 'support/word_charts.dart';
 
 final ChartTheme _office = ChartTheme.office;
 
@@ -1542,5 +1543,191 @@ void main() {
         expect(read.typed, isNotNull);
       },
     );
+  });
+
+  group('external data', () {
+    const DrawingChartIds excelIds = DrawingChartIds(
+      categoryAxis: 1690013631,
+      valueAxis: 1469245055,
+      series: <String>['{00000000-8918-7940-9A01-4B67489FEBC8}'],
+    );
+
+    test('a written part reads typed with it, each autoUpdate', () {
+      for (final DrawingChartExternalData? data in <DrawingChartExternalData?>[
+        const DrawingChartExternalData('rId1', autoUpdate: false),
+        const DrawingChartExternalData('rId7', autoUpdate: true),
+        const DrawingChartExternalData('rId2'),
+        null,
+      ]) {
+        final DrawingChartSpace space = DrawingChartSpace(
+          chart: _chart(
+            ChartKind.column,
+            series: <ChartSeries>[_series(name: 'S', nameReference: r'S!$B$1')],
+          ),
+          externalData: data,
+        );
+        final DrawingChartRead read = readDrawingChartSpace(
+          writeDrawingChartSpace(space, _office).bytes,
+        );
+        expect(read.typed, space, reason: '$data');
+        expect(read.typed!.externalData, data);
+        expect(read.issues, isEmpty);
+      }
+    });
+
+    test("the estimate of Word's column and line charts reads typed "
+        '(an estimate until the owner\'s chart_reference.docx)', () {
+      for (final String part in <String>[
+        wordColumnChartEstimate,
+        wordLineChartEstimate,
+      ]) {
+        final DrawingChartRead read = _read(part);
+        expect(read.issues, isEmpty);
+        expect(
+          read.typed!.externalData,
+          const DrawingChartExternalData('rId3', autoUpdate: false),
+        );
+        expect(read.typed!.language, 'tr-TR');
+        expect(read.typed!.autoTitle, isTrue);
+        // Excel's part reads the same chart, without external data.
+        final DrawingChartRead excel = _read(
+          part.replaceFirst(wordExternalDataEstimate, ''),
+        );
+        expect(excel.typed!.externalData, isNull);
+        expect(excel.typed!.chart, read.typed!.chart);
+      }
+      expect(_read(wordColumnChartEstimate).typed!.ids, excelIds);
+    });
+
+    test('a part it does not reproduce is a view without typed', () {
+      final Map<String, String> variants = <String, String>{
+        'a second child':
+            '<c:externalData r:id="rId3"><c:autoUpdate '
+            'val="0"/><c:autoUpdate val="0"/></c:externalData>',
+        'another child':
+            '<c:externalData r:id="rId3"><c:autoUpdate '
+            'val="0"/><c:extLst/></c:externalData>',
+        'no r:id':
+            '<c:externalData><c:autoUpdate val="0"/>'
+            '</c:externalData>',
+        'an empty r:id':
+            '<c:externalData r:id=""><c:autoUpdate val="0"/>'
+            '</c:externalData>',
+        'an id in no namespace':
+            '<c:externalData id="rId3"><c:autoUpdate '
+            'val="0"/></c:externalData>',
+        'autoUpdate 2':
+            '<c:externalData r:id="rId3"><c:autoUpdate '
+            'val="2"/></c:externalData>',
+        'autoUpdate without val':
+            '<c:externalData r:id="rId3">'
+            '<c:autoUpdate/></c:externalData>',
+        'autoUpdate false':
+            '<c:externalData r:id="rId3"><c:autoUpdate '
+            'val="false"/></c:externalData>',
+        'text inside':
+            '<c:externalData r:id="rId3">x<c:autoUpdate '
+            'val="0"/></c:externalData>',
+      };
+      for (final MapEntry<String, String> v in variants.entries) {
+        final DrawingChartRead read = _read(
+          wordColumnChartEstimate.replaceFirst(
+            wordExternalDataEstimate,
+            v.value,
+          ),
+        );
+        expect(read.chart, isNotNull, reason: v.key);
+        expect(read.chart!.kind, ChartKind.column, reason: v.key);
+        expect(read.typed, isNull, reason: v.key);
+      }
+      // Two of them, and one after c:printSettings.
+      expect(
+        _read(
+          wordColumnChartEstimate.replaceFirst(
+            wordExternalDataEstimate,
+            '$wordExternalDataEstimate$wordExternalDataEstimate',
+          ),
+        ).typed,
+        isNull,
+      );
+      expect(
+        _read(
+          wordColumnChartEstimate
+              .replaceFirst(wordExternalDataEstimate, '')
+              .replaceFirst(
+                '</c:chartSpace>',
+                '$wordExternalDataEstimate</c:chartSpace>',
+              ),
+        ).typed,
+        isNull,
+      );
+    });
+  });
+
+  group("the part's own date system", () {
+    final DrawingChartSpace dated = DrawingChartSpace(
+      chart: _chart(
+        ChartKind.column,
+        series: <ChartSeries>[
+          _series(
+            categories: <Object?>[DateTime(2026, 1, 1), DateTime(2026, 3, 1)],
+          ),
+        ],
+      ),
+    );
+
+    test('date1904 null reads the part\'s c:date1904, either system', () {
+      for (final bool system in <bool>[false, true]) {
+        final DrawingChartRead read = readDrawingChartSpace(
+          writeDrawingChartSpace(dated, _office, date1904: system).bytes,
+          date1904: null,
+        );
+        expect(read.typed, dated, reason: '$system');
+        expect(read.chart!.series.single.categories.values, <Object?>[
+          DateTime(2026, 1, 1),
+          DateTime(2026, 3, 1),
+        ], reason: '$system');
+      }
+    });
+
+    test('a part without c:date1904, or with it off, counts from 1900', () {
+      final String xml = utf8.decode(
+        writeDrawingChartSpace(dated, _office).bytes,
+      );
+      for (final String variant in <String>[
+        xml.replaceFirst('<c:date1904 val="0"/>', ''),
+        xml.replaceFirst('<c:date1904 val="0"/>', '<c:date1904 val="false"/>'),
+      ]) {
+        final DrawingChartRead read = readDrawingChartSpace(
+          _bytes(variant),
+          date1904: null,
+        );
+        expect(
+          read.chart!.series.single.categories.values.first,
+          DateTime(2026, 1, 1),
+        );
+      }
+      // c:date1904 with no val is on (the schema's default of CT_Boolean).
+      final DrawingChartRead bare = readDrawingChartSpace(
+        _bytes(xml.replaceFirst('<c:date1904 val="0"/>', '<c:date1904/>')),
+        date1904: null,
+      );
+      // 46023 read as a 1904 serial: 1,462 days after the real date.
+      expect(
+        bare.chart!.series.single.categories.values.first,
+        DateTime(2030, 1, 2),
+      );
+    });
+
+    test('a date1904 given by the host still wins over the part', () {
+      final Uint8List w1904 = writeDrawingChartSpace(
+        dated,
+        _office,
+        date1904: true,
+      ).bytes;
+      expect(readDrawingChartSpace(w1904, date1904: false).typed, isNull);
+      // Omitted is the 1900 system, as before C3.
+      expect(readDrawingChartSpace(w1904).typed, isNull);
+    });
   });
 }

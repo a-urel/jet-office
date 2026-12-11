@@ -109,6 +109,11 @@ final class DrawingChartWritten {
 /// combination is an estimate from the gallery workbook, not checked in
 /// Excel.
 ///
+/// The space's `externalData`, when set, is written as `c:externalData`
+/// naming its relationship id, with a `c:autoUpdate` when it has one, after
+/// the part's `c:txPr` and before `c:printSettings` (the schema's order); a
+/// space without it writes the part as Excel writes it in a workbook.
+///
 /// Throws an [ArgumentError] when the chart's kind is not column, bar, line,
 /// area, pie, donut, scatter or combination, when it has centre text (a part
 /// cannot carry it; a hole size is ignored but by a donut), when a bar, pie,
@@ -117,7 +122,8 @@ final class DrawingChartWritten {
 /// line or area, or a series of another chart a kind other than `null` or
 /// the chart's, when an axis id of `space.ids` (the four, secondary ones
 /// too) is outside 0 to 4294967295 or two of them are equal, or when one of
-/// its series ids is not a GUID in braces.
+/// its series ids is not a GUID in braces, or when the relationship id of
+/// `space.externalData` is empty or holds characters XML 1.0 forbids.
 ///
 /// Also throws an [ArgumentError], naming the field (`theme.lineWidth`,
 /// `theme.spacing.gridLineWidth`, `theme.titleText.size` and the like), when
@@ -136,6 +142,7 @@ DrawingChartWritten writeDrawingChartSpace(
 }) {
   _checkExpressible(space.chart);
   _checkIds(space.ids);
+  _checkExternalData(space.externalData);
   _checkTheme(theme);
   final StringBuffer out = StringBuffer();
   final _ChartWriter writer = _ChartWriter(
@@ -296,6 +303,18 @@ void _checkIds(DrawingChartIds ids) {
   }
 }
 
+void _checkExternalData(DrawingChartExternalData? data) {
+  if (data == null) return;
+  final String id = data.relationshipId;
+  if (id.isEmpty || scrubXmlText(id).removed > 0) {
+    throw ArgumentError.value(
+      data,
+      'space.externalData',
+      'its relationship id must be text XML can hold, not empty',
+    );
+  }
+}
+
 const String _relationshipsNamespace =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const String _c16r2Namespace =
@@ -420,6 +439,7 @@ final class _ChartWriter {
       language: language,
       use: DrawingTextUse.chartSpace,
     );
+    _writeExternalData();
     w.start('c:printSettings');
     w.empty('c:headerFooter');
     w.empty('c:pageMargins', <String, String>{
@@ -432,6 +452,21 @@ final class _ChartWriter {
     });
     w.empty('c:pageSetup');
     w.end();
+    w.end();
+  }
+
+  /// The `c:externalData` of the space, if any, with its `c:autoUpdate`.
+  void _writeExternalData() {
+    final DrawingChartExternalData? data = space.externalData;
+    if (data == null) return;
+    final bool? autoUpdate = data.autoUpdate;
+    if (autoUpdate == null) {
+      w.empty('c:externalData', <String, String>{'r:id': data.relationshipId});
+      return;
+    }
+    w.start('c:externalData');
+    w.attribute('r:id', data.relationshipId);
+    _value('c:autoUpdate', autoUpdate ? '1' : '0');
     w.end();
   }
 

@@ -1097,6 +1097,114 @@ before.
 | 2026-12-09 | Word for Mac | `build/t3/owner/template_invoice.docx`, `template_letter.docx` | ok | As in T2 and T1. |
 | 2026-12-09 | Word for Mac | Save in Word | ok | `t3_invoice`, `t3_invoice_1000`, `t3_contract`, `t3_pictures`, `t3_anchored`, `t3_removed_comment` and the three owner files: edited, saved, closed, reopened; no repair prompt, the pictures as before. |
 
+## C3 reference file
+
+C3 makes a chart in a Word document an object of the model (decision
+[`0028`](decisions/0028-docx-chart-host.md)). No Word-made chart document is
+in the repository, so what Word writes for a chart (its frame, its chart
+part, its embedded workbook) is an estimate until the owner makes one in Word
+for Mac by the steps below (decision 0028, point 11; Q1 of the C3 plan). It
+is the template of the typed form, as Excel's own files were for C1 and C2.
+No session writes under `test/fixtures/owner/`: the owner saves the file
+there and adds its manifest entry.
+
+Every chart here is told apart by its kind, its title, its alt text, its
+name in the Selection Pane and its size, never by its colour. Keep Word's
+defaults otherwise: no chart style, colour, layout or data change beyond the
+steps. Use Word for Mac in the language it is set to (Turkish Word names a
+chart `Grafik 1` where English Word names it `Chart 1`; either is what the
+file should show), and write down the version from Word > About Word.
+
+### Make `chart_reference.docx`
+1. File > New Document (a blank document). Save it at once as
+   `chart_reference.docx` (File > Save As, format "Word Document (.docx)").
+2. Type `Grafik referans belgesi.` and press Return.
+3. **Chart 1, a column chart, inline.** Insert > Chart > Column > Clustered
+   Column. Word opens a small Excel window with its sample data; close that
+   window without changing anything (Word keeps the data in the document).
+   The chart sits in its own paragraph, in line with the text (Layout
+   Options: "In Line with Text", Word's default). Right-click the chart >
+   View Alt Text and type `Sütun grafiği`. Click after the chart and press
+   Return.
+4. Type `İkinci grafik:` and press Return.
+5. **Chart 2, a pie, inline.** Insert > Chart > Pie > Pie. Close the Excel
+   window unchanged. Alt text `Pasta grafiği`. Click after the chart and
+   press Return.
+6. Type `Üçüncü grafik, metin kaydırmalı:` and press Return.
+7. **Chart 3, a line chart, Square wrapping.** Insert > Chart > Line > Line
+   with Markers. Close the Excel window unchanged. Layout Options (the
+   button beside the chart, or Format > Wrap Text) > Square. Alt text
+   `Çizgi grafiği`. Leave it where Word put it; do not drag it. Click after
+   it in the text and press Return.
+8. Type `Son.` (the body ends in this paragraph, not in a chart).
+9. **Chart 4, in the header.** View > Header and Footer (or double-click the
+   top margin). In the header, Insert > Chart > Bar > Clustered Bar. Close
+   the Excel window unchanged. Alt text `Başlık grafiği`. Format Chart Area
+   (right-click the chart) > Size: height 3 cm, width 8 cm, so this chart is
+   told apart by its size as well as by its kind and alt text. Close the
+   header (Header & Footer > Close Header and Footer, or double-click the
+   body).
+10. File > Save, then close Word. Do not open Edit Data on any chart before
+    saving: the file must hold Word's own first workbook.
+
+### Record what Word shows
+Reopen the file and write down, for each chart, in this order (charts 1 to
+3 in the body, chart 4 in the header):
+- its kind (column, pie, line with markers, bar) and its title as shown
+  (Word's default title is `Chart Title` or `Grafik Başlığı`, or the series
+  name);
+- its name in the Selection Pane (Home > Arrange > Selection Pane, or
+  Shape Format > Selection Pane), such as `Chart 1` or `Grafik 1`;
+- its alt text (View Alt Text) and its size (Format Chart Area > Size,
+  height and width in cm);
+- its wrapping (Layout Options: "In Line with Text" or "Square");
+- for chart 1 only: Chart Design > Edit Data > Edit Data in Excel, and note
+  the sheet's name (the tab at the bottom), whether `A1` looks empty, the
+  first row's and first column's texts, and whether the data is a table
+  (Table Design appears on the ribbon when a cell of it is selected; note the
+  table's name there). Close Excel without saving and close the document
+  without saving.
+
+### Put it in the repository
+1. Copy `chart_reference.docx` to `test/fixtures/owner/docx/`.
+2. Draft its text:
+
+   ```bash
+   dart run tool/draft_expected_docx.dart test/fixtures/owner/docx/chart_reference.docx
+   ```
+
+   Check every line of the review list against Word: the four text
+   paragraphs, and an empty line for each paragraph that holds only a chart
+   (a chart has no text). Charts and the header are not in the body's text.
+3. Add its entry to `test/fixtures/owner/docx/manifest.json`, with
+   `"producer"` the Word version written down above and `"confirmedBy":
+   "owner"` once the text is checked, and commit the file unmodified with
+   its `.expected.txt`.
+
+### What it settles
+Each is an estimate in the code until this file (the C3 plan, Part 2c):
+- the frame: `wp:docPr name` (`Chart 1` or `Grafik 1`), `wp14:anchorId` and
+  `editId`, `a:graphicFrameLocks`, the `dist*` margins and Word's default
+  size (assumed 432 by 252 points, 15.24 by 8.89 cm);
+- the chart part: `c:externalData` (assumed `r:id="rId3"` with
+  `c:autoUpdate val="0"`, after `c:txPr`), whether Word writes
+  `c:printSettings` (Excel does; Word may not), `c:roundedCorners`, the
+  `c14:style` alternate content, `c:clrMapOvr`, the `c16r3` extension, and
+  any other difference from Excel's default chart
+  (`test/drawingml/chart/support/word_charts.dart` holds the estimates);
+- the embedded workbook: its part name and numbering
+  (`word/embeddings/Microsoft_Excel_Worksheet.xlsx`, then `...1.xlsx`?), the
+  sheet's name per language (`Sheet1` or `Sayfa1`), whether a table covers
+  the block and its name (assumed `Table1`), what `A1` holds (assumed a
+  space, the table's first column name) and the names of other unnamed
+  columns (`lib/src/office_charts/embedded_workbook.dart`);
+- the chart's style and colour parts beside it (`word/charts/styleN.xml`,
+  `colorsN.xml`), which the model does not write for a new chart.
+
+### Results
+
+None yet.
+
 ## Results
 
 One row per file or check. `Result` is `ok`, `sorun` (a problem) or `not

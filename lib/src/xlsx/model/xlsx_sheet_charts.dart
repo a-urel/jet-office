@@ -293,8 +293,9 @@ mixin _SheetCharts {
   /// [theme] (the Office theme when `null`) and the workbook's date system.
   ///
   /// The anchor, the frame (its name and description) and the part's
-  /// relationships stay, and so do the part's language, automatic title and
-  /// ids when it reads typed; otherwise the part takes `en-US`, no automatic
+  /// relationships stay, and so do the part's language, automatic title,
+  /// ids and `c:externalData` (its embedded or linked workbook) when it reads
+  /// typed; otherwise the part takes `en-US`, no automatic
   /// title and the ids `xlsxChartPartIds` gives the number of its name. A
   /// series past the old ids takes the id of its position there, a part
   /// that showed a pie or a donut, which has no axes, takes those axis ids,
@@ -352,6 +353,7 @@ mixin _SheetCharts {
                 secondary: old?.chart?.secondaryValueAxis != null,
               ),
         autoTitle: typed?.autoTitle ?? false,
+        externalData: typed?.externalData,
       ),
       written,
       date1904: _host.date1904,

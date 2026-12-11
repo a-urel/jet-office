@@ -15,6 +15,7 @@ import 'package:test/test.dart';
 
 import '../../../tool/src/part_compare.dart';
 import '../../drawingml/chart/support/excel_charts.dart';
+import '../../drawingml/chart/support/word_charts.dart';
 import '../../fixtures/c1_fixtures.dart';
 import '../../fixtures/fixtures.dart';
 import '../../fixtures/m4_fixtures.dart';
@@ -1159,6 +1160,64 @@ void main() {
       expect(now.typed!.autoTitle, old.typed!.autoTitle);
       expect(xlsxChartIds(now.typed!), xlsxChartIds(old.typed!));
       expect(sheet.charts.first.typed!.chart, chart);
+    });
+
+    test('a part holding c:externalData keeps it, and its workbook', () {
+      const String package =
+          'http://schemas.openxmlformats.org/officeDocument/2006/'
+          'relationships/package';
+      final Uint8List input = _package(
+        _twoCell(_frame(2, 'rIdC')),
+        charts: <String, List<int>>{
+          'rIdC': utf8.encode(wordColumnChartEstimate),
+        },
+        extraParts: <String, List<int>>{
+          'xl/charts/_rels/chart1.xml.rels': utf8.encode(
+            '<Relationships xmlns="$pkgRelNs">'
+            '<Relationship Id="rId3" Type="$package" '
+            'Target="../embeddings/Microsoft_Excel_Worksheet.xlsx"/>'
+            '</Relationships>',
+          ),
+          'xl/embeddings/Microsoft_Excel_Worksheet.xlsx': const <int>[1, 2],
+        },
+      );
+      final XlsxWorkbook book = XlsxWorkbook.open(input);
+      final XlsxSheet sheet = book.sheets.single;
+      const DrawingChartExternalData data = DrawingChartExternalData(
+        'rId3',
+        autoUpdate: false,
+      );
+      expect(sheet.charts.single.typed, isNotNull);
+      final Chart line = sheet.charts.single.typed!.chart.copyWith(
+        kind: ChartKind.line,
+      );
+      sheet.replaceChartAt(0, line);
+      final Uint8List saved = book.save().bytes;
+      expect(
+        _text(saved, 'xl/charts/chart1.xml'),
+        contains('$wordExternalDataEstimate<c:printSettings>'),
+      );
+      expect(
+        _text(saved, 'xl/charts/_rels/chart1.xml.rels'),
+        contains('Id="rId3"'),
+      );
+      expect(
+        readXlsxBytes(saved)['xl/embeddings/Microsoft_Excel_Worksheet.xlsx'],
+        <int>[1, 2],
+      );
+      final XlsxSheetChart now = XlsxWorkbook.open(
+        saved,
+      ).sheets.single.charts.single;
+      expect(now.typed!.chart, line);
+      expect(now.view, line);
+      // Excel's own parts hold none, and a replace adds none.
+      final XlsxWorkbook excel = XlsxWorkbook.open(_styledColumn());
+      excel.sheets.single.replaceChartAt(0, line);
+      expect(
+        _text(excel.save().bytes, 'xl/charts/chart1.xml'),
+        isNot(contains('externalData')),
+      );
+      expect(data, const DrawingChartExternalData('rId3', autoUpdate: false));
     });
 
     test("a pie for Excel's column chart drops its style parts", () {

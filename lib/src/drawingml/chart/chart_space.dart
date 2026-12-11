@@ -5,8 +5,10 @@
 /// Not ported from Quds; written for jet_office.
 ///
 /// Beyond the chart, the typed form carries the language of the part, the
-/// axis ids (four with a secondary axis), each series' `c16:uniqueId` and
-/// whether the chart shows Excel's automatic title (ruling R3 of C1).
+/// axis ids (four with a secondary axis), each series' `c16:uniqueId`,
+/// whether the chart shows Excel's automatic title (ruling R3 of C1) and the
+/// part's `c:externalData`, the relationship to its embedded workbook, which
+/// every chart Word writes holds (decision 0028, point 3).
 /// Everything else the writer writes is fixed, as Excel for Mac writes it. A
 /// part read from a file is offered in this form only when writing the form
 /// gives the part again.
@@ -110,6 +112,39 @@ final class DrawingChartIds {
       '$secondaryValueAxis, ${series.length} series)';
 }
 
+/// A part's `c:externalData`: the id of its relationship to the workbook that
+/// holds the chart's data (an embedded package, or a linked file), and its
+/// `c:autoUpdate`.
+///
+/// The relationship itself belongs to the host's part: this layer writes and
+/// reads the id only (decision 0028, point 3). Value equality.
+final class DrawingChartExternalData {
+  /// Creates the element naming relationship [relationshipId], with a
+  /// `c:autoUpdate` of [autoUpdate], or none when it is `null`.
+  ///
+  /// Word writes `rId3` and `autoUpdate` off for a chart's embedded workbook
+  /// (an estimate until the owner's `chart_reference.docx`).
+  const DrawingChartExternalData(this.relationshipId, {this.autoUpdate});
+
+  /// The `r:id` of the element: the id of a relationship of the chart part.
+  final String relationshipId;
+
+  /// The `val` of the element's `c:autoUpdate`, or `null` when it has none.
+  final bool? autoUpdate;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DrawingChartExternalData &&
+      relationshipId == other.relationshipId &&
+      autoUpdate == other.autoUpdate;
+
+  @override
+  int get hashCode => Object.hash(relationshipId, autoUpdate);
+
+  @override
+  String toString() => 'DrawingChartExternalData($relationshipId, $autoUpdate)';
+}
+
 /// A chart part in typed form: the chart and what the part holds beyond it.
 ///
 /// Value equality.
@@ -119,12 +154,14 @@ final class DrawingChartSpace {
   /// [language] is the part's `c:lang` and the `lang` of its text, such as
   /// `en-US` or `tr-TR`. [autoTitle] asks for Excel's automatic title (a
   /// title without text, which Excel shows as the series name); it is ignored
-  /// when [chart] has a title.
+  /// when [chart] has a title. [externalData] is the part's `c:externalData`,
+  /// none when `null` (Excel's parts in a workbook have none).
   DrawingChartSpace({
     required this.chart,
     this.language = 'en-US',
     this.ids = const DrawingChartIds(),
     this.autoTitle = false,
+    this.externalData,
   });
 
   /// The chart the part shows.
@@ -140,16 +177,21 @@ final class DrawingChartSpace {
   /// title.
   final bool autoTitle;
 
+  /// The part's `c:externalData`, or `null` when it has none.
+  final DrawingChartExternalData? externalData;
+
   @override
   bool operator ==(Object other) =>
       other is DrawingChartSpace &&
       chart == other.chart &&
       language == other.language &&
       ids == other.ids &&
-      autoTitle == other.autoTitle;
+      autoTitle == other.autoTitle &&
+      externalData == other.externalData;
 
   @override
-  int get hashCode => Object.hash(chart, language, ids, autoTitle);
+  int get hashCode =>
+      Object.hash(chart, language, ids, autoTitle, externalData);
 
   @override
   String toString() => 'DrawingChartSpace($chart, $language)';

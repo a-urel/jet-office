@@ -2349,4 +2349,113 @@ void main() {
       'chart',
     );
   });
+
+  group('external data', () {
+    DrawingChartWritten written(DrawingChartExternalData? data) =>
+        writeDrawingChartSpace(
+          DrawingChartSpace(
+            chart: _chart(ChartKind.column),
+            language: 'tr-TR',
+            ids: const DrawingChartIds(
+              categoryAxis: 1690013631,
+              valueAxis: 1469245055,
+              series: <String>['{00000000-8918-7940-9A01-4B67489FEBC8}'],
+            ),
+            autoTitle: true,
+            externalData: data,
+          ),
+          _office,
+        );
+
+    test('is written after c:txPr and before c:printSettings', () {
+      final String xml = _xml(
+        written(const DrawingChartExternalData('rId1', autoUpdate: false)),
+      );
+      const String element =
+          '<c:externalData r:id="rId1"><c:autoUpdate val="0"/>'
+          '</c:externalData>';
+      expect(_count(xml, '<c:externalData'), 1);
+      expect(
+        xml,
+        contains(
+          '<a:endParaRPr lang="tr-TR"/></a:p></c:txPr>$element'
+          '<c:printSettings>',
+        ),
+      );
+      _expectWellFormed(xml);
+      // Everything else is Excel's part, as without it.
+      expect(xml.replaceFirst(element, ''), excelColumnChart);
+    });
+
+    test('autoUpdate on is 1, and none writes no c:autoUpdate', () {
+      expect(
+        _xml(written(const DrawingChartExternalData('rId9', autoUpdate: true))),
+        contains(
+          '<c:externalData r:id="rId9"><c:autoUpdate val="1"/>'
+          '</c:externalData>',
+        ),
+      );
+      expect(
+        _xml(written(const DrawingChartExternalData('rId2'))),
+        contains('<c:externalData r:id="rId2"/><c:printSettings>'),
+      );
+    });
+
+    test('a space without it writes the part as before', () {
+      expect(_xml(written(null)), excelColumnChart);
+    });
+
+    test('an empty id or one XML cannot hold throws', () {
+      for (final String id in <String>['', 'rId\u0001', 'rId￾']) {
+        expect(
+          () => written(DrawingChartExternalData(id)),
+          throwsA(
+            isA<ArgumentError>().having(
+              (ArgumentError e) => e.name,
+              'name',
+              'space.externalData',
+            ),
+          ),
+          reason: id,
+        );
+      }
+    });
+
+    test('has value equality, and is part of the space\'s', () {
+      const DrawingChartExternalData a = DrawingChartExternalData(
+        'rId1',
+        autoUpdate: false,
+      );
+      expect(a, const DrawingChartExternalData('rId1', autoUpdate: false));
+      expect(
+        a.hashCode,
+        const DrawingChartExternalData('rId1', autoUpdate: false).hashCode,
+      );
+      expect(
+        a,
+        isNot(const DrawingChartExternalData('rId2', autoUpdate: false)),
+      );
+      expect(
+        a,
+        isNot(const DrawingChartExternalData('rId1', autoUpdate: true)),
+      );
+      expect(a, isNot(const DrawingChartExternalData('rId1')));
+      final Chart chart = _chart(ChartKind.column);
+      expect(
+        DrawingChartSpace(chart: chart, externalData: a),
+        DrawingChartSpace(
+          chart: chart,
+          externalData: const DrawingChartExternalData(
+            'rId1',
+            autoUpdate: false,
+          ),
+        ),
+      );
+      expect(
+        DrawingChartSpace(chart: chart, externalData: a),
+        isNot(DrawingChartSpace(chart: chart)),
+      );
+      expect(DrawingChartSpace(chart: chart).externalData, isNull);
+    });
+  });
 }

@@ -90,7 +90,16 @@ final class DrawingChartReadCounts {
 /// writing it in [theme]. [themeColors] are the file theme's colours, which
 /// give a scheme colour its RGB value (the Office theme's when `null`).
 /// [date1904] reads date categories as serials of the 1904 date system, and
-/// checks the typed form by writing it in that system.
+/// checks the typed form by writing it in that system. A `null` [date1904]
+/// takes the part's own `c:date1904` (on when it is there with no `val` or a
+/// `val` other than `0` and `false`, off when it is not there), as a host
+/// does whose part is not in a workbook (a document's chart, decision 0028);
+/// an XLSX host passes the workbook's.
+///
+/// The part's `c:externalData` goes into the typed form
+/// ([DrawingChartSpace.externalData]); a part whose `c:externalData` the
+/// writer would not write again (two of them, no `r:id`, a child other than
+/// one `c:autoUpdate` of `0` or `1`) is read with no typed form.
 ///
 /// Never throws, whatever [theme] holds: when the writer refuses it (a line
 /// width, marker size or text size the part cannot hold), the part is read
@@ -116,7 +125,7 @@ DrawingChartRead readDrawingChartSpace(
   Uint8List bytes, {
   ChartTheme? theme,
   ThemeColors? themeColors,
-  bool date1904 = false,
+  bool? date1904 = false,
   DrawingChartReadCounts? counts,
 }) {
   final _Node? root;
@@ -139,7 +148,7 @@ DrawingChartRead readDrawingChartSpace(
     chart,
     theme ?? ChartTheme.office,
     _maxPoints + bytes.length,
-    date1904,
+    date1904 ?? _flag(root.child('date1904'), absent: false),
     counts,
   ).read(bytes);
 }
@@ -467,6 +476,11 @@ final class _ChartReader {
     int? secondaryValueAxisId,
     required bool autoTitle,
   }) {
+    final (bool readable, DrawingChartExternalData? externalData) =
+        _externalData();
+    if (!readable) {
+      return null;
+    }
     const DrawingChartIds defaults = DrawingChartIds();
     final List<String> seriesIds = <String>[];
     for (final _Node node in seriesNodes) {
@@ -493,6 +507,7 @@ final class _ChartReader {
         series: List<String>.unmodifiable(seriesIds),
       ),
       autoTitle: autoTitle,
+      externalData: externalData,
     );
     counts?.typedChecks++;
     final DrawingChartWritten written;
@@ -504,6 +519,40 @@ final class _ChartReader {
       return null;
     }
     return xmlDifference(written.bytes, bytes) == null ? space : null;
+  }
+
+  /// The part's `c:externalData` as the typed form holds it: `(true, null)`
+  /// when the part has none, `(false, null)` when it has one the writer would
+  /// not write again (two, no `r:id`, an empty one, a child other than one
+  /// `c:autoUpdate` whose `val` is `0`, `1`, `false` or `true`). What else
+  /// differs (an `id` in no namespace, `true` for `1`, text inside, its place)
+  /// the typed check finds.
+  (bool, DrawingChartExternalData?) _externalData() {
+    final List<_Node> nodes = root.all('externalData').toList();
+    if (nodes.isEmpty) {
+      return (true, null);
+    }
+    final _Node node = nodes.first;
+    final String? id = node.attributes['id'];
+    if (nodes.length > 1 || id == null || id.isEmpty) {
+      return (false, null);
+    }
+    if (node.children.isEmpty) {
+      return (true, DrawingChartExternalData(id));
+    }
+    final _Node update = node.children.first;
+    final bool? autoUpdate = switch (update.val) {
+      '0' || 'false' => false,
+      '1' || 'true' => true,
+      _ => null,
+    };
+    if (node.children.length > 1 ||
+        update.uri != drawingChartNamespace ||
+        update.name != 'autoUpdate' ||
+        autoUpdate == null) {
+      return (false, null);
+    }
+    return (true, DrawingChartExternalData(id, autoUpdate: autoUpdate));
   }
 
   /// The x axis of a scatter [group] on the two value [axes]: the one whose

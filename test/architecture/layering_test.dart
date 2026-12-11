@@ -12,6 +12,10 @@
 // into jet_core's `src/` or jet_charts_core's `src/`: their public barrels
 // (`package:jet_core/jet_core.dart`,
 // `package:jet_charts_core/jet_charts_core.dart`) are the only way in.
+// lib/src/office_charts is the one bridge between the formats (decision 0028,
+// point 5): it may import lib/src/docx, lib/src/xlsx, lib/src/drawingml,
+// lib/src/common, lib/src/opc and lib/src/xml, and the barrels of jet_core
+// and jet_charts_core; nothing under lib/ but the barrel imports it.
 @TestOn('vm')
 library;
 
@@ -22,6 +26,7 @@ import 'support/lib_sources.dart';
 const String _common = 'lib/src/common/';
 const String _docx = 'lib/src/docx/';
 const String _drawingml = 'lib/src/drawingml/';
+const String _officeCharts = 'lib/src/office_charts/';
 
 /// The URI of every `import` or `export` directive of a source.
 final RegExp _directive = RegExp(
@@ -96,6 +101,60 @@ List<String> _drawingmlOffenders(Iterable<LibSource> sources) => <String>[
         !_uris(
           source,
         ).every((String uri) => _drawingmlAllows(source.path, uri)))
+      source.path,
+];
+
+/// The folders under `lib/src/` that `lib/src/office_charts/` may import
+/// (decision 0028, point 5), its own among them.
+const List<String> _officeChartsImports = <String>[
+  _officeCharts,
+  _docx,
+  'lib/src/xlsx/',
+  _drawingml,
+  _common,
+  'lib/src/opc/',
+  'lib/src/xml/',
+];
+
+/// Whether [uri], imported by the file at [path] under
+/// `lib/src/office_charts/`, is one that folder may import: a `dart:`
+/// library, the two package barrels, or a relative path that resolves into
+/// one of [_officeChartsImports].
+bool _officeChartsAllows(String path, String uri) {
+  if (uri.startsWith('dart:')) return true;
+  if (uri == 'package:jet_charts_core/jet_charts_core.dart' ||
+      uri == 'package:jet_core/jet_core.dart') {
+    return true;
+  }
+  if (uri.contains(':')) return false;
+  final String target = Uri.parse(path).resolve(uri).path;
+  return _officeChartsImports.any(target.startsWith);
+}
+
+List<String> _officeChartsOffenders(Iterable<LibSource> sources) => <String>[
+  for (final LibSource source in sources)
+    if (source.path.startsWith(_officeCharts) &&
+        !_uris(
+          source,
+        ).every((String uri) => _officeChartsAllows(source.path, uri)))
+      source.path,
+];
+
+/// Whether [uri], imported by the file at [path], names a file under
+/// `lib/src/office_charts/`, by a package URI or a relative path.
+bool _namesOfficeCharts(String path, String uri) {
+  if (uri.startsWith('package:jet_office/src/office_charts/')) return true;
+  if (uri.contains(':')) return false;
+  return Uri.parse(path).resolve(uri).path.startsWith(_officeCharts);
+}
+
+/// The files outside `lib/src/office_charts/`, other than the barrel, that
+/// import a file of that folder.
+List<String> _officeChartsImporters(Iterable<LibSource> sources) => <String>[
+  for (final LibSource source in sources)
+    if (!source.path.startsWith(_officeCharts) &&
+        source.path != 'lib/jet_office.dart' &&
+        _uris(source).any((String uri) => _namesOfficeCharts(source.path, uri)))
       source.path,
 ];
 
@@ -210,6 +269,86 @@ void main() {
       reason: 'lib/src/drawingml must exist, or the guard scans nothing.',
     );
     expect(_drawingmlOffenders(sources), isEmpty);
+  });
+
+  test('lib/src/office_charts imports only what decision 0028 allows', () {
+    final List<LibSource> sources = libSources();
+    expect(
+      sources.map((LibSource s) => s.path),
+      contains('${_officeCharts}embedded_workbook.dart'),
+      reason: 'lib/src/office_charts must exist, or the guard scans nothing.',
+    );
+    expect(_officeChartsOffenders(sources), isEmpty);
+  });
+
+  test('only the barrel imports lib/src/office_charts', () {
+    expect(_officeChartsImporters(libSources()), isEmpty);
+  });
+
+  test('the office_charts guards flag an import', () {
+    const List<LibSource> fixtures = <LibSource>[
+      LibSource(
+        'lib/src/office_charts/a.dart',
+        "import 'dart:typed_data';\n"
+            "import 'package:jet_charts_core/jet_charts_core.dart';\n"
+            "import 'package:jet_core/jet_core.dart';\n"
+            "import 'b.dart';\n"
+            "import '../docx/docx_document.dart';\n"
+            "import '../xlsx/model/xlsx_workbook.dart';\n"
+            "import '../drawingml/chart/chart_space.dart';\n"
+            "import '../common/theme_colors.dart';\n"
+            "import '../opc/package.dart';\n"
+            "import '../xml/xml_writer.dart';",
+      ),
+      LibSource(
+        'lib/src/office_charts/c.dart',
+        "import '../zip/archive_adapter.dart';",
+      ),
+      LibSource(
+        'lib/src/office_charts/d.dart',
+        "import 'package:archive/archive.dart';",
+      ),
+      LibSource(
+        'lib/src/office_charts/e.dart',
+        "import '../../jet_office.dart';",
+      ),
+      LibSource(
+        'lib/src/office_charts/f.dart',
+        "import 'package:jet_office/src/docx/docx_document.dart';",
+      ),
+      LibSource(
+        'lib/src/office_charts/g.dart',
+        "// import '../zip/archive_adapter.dart';\nconst int x = 0;",
+      ),
+      LibSource(
+        'lib/src/docx/h.dart',
+        "import '../office_charts/embedded_workbook.dart';",
+      ),
+      LibSource(
+        'lib/src/xlsx/i.dart',
+        "import 'package:jet_office/src/office_charts/a.dart';",
+      ),
+      LibSource(
+        'lib/src/drawingml/chart/j.dart',
+        "export '../../office_charts/a.dart';",
+      ),
+      LibSource(
+        'lib/src/docx/model/k.dart',
+        "// import '../../office_charts/a.dart';\nconst int x = 0;",
+      ),
+      LibSource('lib/jet_office.dart', "export 'src/office_charts/a.dart';"),
+    ];
+    expect(_officeChartsOffenders(fixtures), <String>[
+      'lib/src/office_charts/c.dart',
+      'lib/src/office_charts/d.dart',
+      'lib/src/office_charts/e.dart',
+      'lib/src/office_charts/f.dart',
+    ]);
+    expect(_officeChartsImporters(fixtures), <String>[
+      'lib/src/docx/h.dart',
+      'lib/src/xlsx/i.dart',
+      'lib/src/drawingml/chart/j.dart',
+    ]);
   });
 
   test('no file under lib/ imports package:jet_core/src/', () {

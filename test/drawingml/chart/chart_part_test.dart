@@ -71,6 +71,47 @@ void main() {
         ..replace(dated, _office, date1904: true);
       expect(utf8.decode(_joined(replaced)), contains('<c:v>44561</c:v>'));
     });
+
+    test("opened with date1904 null reads the part's own system", () {
+      for (final bool system in <bool>[false, true]) {
+        final DrawingChart opened = DrawingChart.opened(
+          _joined(DrawingChart.created(dated, _office, date1904: system)),
+          date1904: null,
+        );
+        expect(opened.typed, dated, reason: '$system');
+        expect(opened.chart!.series.single.categories.values, <Object?>[
+          DateTime(2026, 1, 1),
+        ], reason: '$system');
+      }
+    });
+  });
+
+  group('external data', () {
+    test('replace writes exactly the space given: a host copies it', () {
+      const DrawingChartExternalData data = DrawingChartExternalData(
+        'rId3',
+        autoUpdate: false,
+      );
+      final DrawingChartSpace held = DrawingChartSpace(
+        chart: _space(ChartKind.column).chart,
+        externalData: data,
+      );
+      final DrawingChart opened = DrawingChart.opened(
+        _joined(DrawingChart.created(held, _office)),
+      );
+      expect(opened.typed!.externalData, data);
+      final DrawingChartSpace line = _space(ChartKind.line);
+      opened.replace(line, _office);
+      expect(utf8.decode(_joined(opened)), isNot(contains('externalData')));
+      opened.replace(
+        DrawingChartSpace(
+          chart: line.chart,
+          externalData: opened.typed!.externalData ?? data,
+        ),
+        _office,
+      );
+      expect(DrawingChart.opened(_joined(opened)).typed!.externalData, data);
+    });
   });
 
   group('opened', () {

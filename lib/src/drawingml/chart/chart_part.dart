@@ -31,13 +31,15 @@ final class DrawingChart implements PartContent {
   /// A chart part opened from [bytes], held as given: the caller must not
   /// change them afterwards, as nothing is copied.
   ///
-  /// Nothing is read until [chart], [typed] or [issues] is asked. [theme] and
-  /// [themeColors] are passed to [readDrawingChartSpace].
+  /// Nothing is read until [chart], [typed] or [issues] is asked. [theme],
+  /// [themeColors] and [date1904] are passed to [readDrawingChartSpace]: a
+  /// `null` [date1904] reads the part's own `c:date1904` (a document's chart,
+  /// decision 0028), and an XLSX host passes the workbook's.
   DrawingChart.opened(
     Uint8List bytes, {
     ChartTheme? theme,
     ThemeColors? themeColors,
-    bool date1904 = false,
+    bool? date1904 = false,
   }) : _bytes = bytes,
        _theme = theme,
        _themeColors = themeColors,
@@ -60,7 +62,7 @@ final class DrawingChart implements PartContent {
   Uint8List? _bytes;
   final ChartTheme? _theme;
   final ThemeColors? _themeColors;
-  bool _date1904;
+  bool? _date1904;
   DrawingChartRead? _read;
   DrawingChartSpace? _space;
   List<DrawingChartIssue>? _writtenIssues;
@@ -104,6 +106,11 @@ final class DrawingChart implements PartContent {
   ///
   /// [date1904] is the date system the part is written in (and declares); it
   /// is not inherited from [DrawingChart.opened].
+  ///
+  /// Nothing else is inherited either: [space] is written as given, so a host
+  /// that replaces a read part holding `c:externalData` copies
+  /// [DrawingChartSpace.externalData] of the read [typed] form into [space]
+  /// to keep it.
   ///
   /// Throws an [ArgumentError] when the writer cannot express the chart, and
   /// then the part is as it was.

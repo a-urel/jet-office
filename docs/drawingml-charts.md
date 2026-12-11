@@ -193,6 +193,52 @@ Each rule has the test that holds it.
   reads as `null`, and the view draws the theme's palette colour for that
   series in its place; the part's bytes keep the real colour.
 
+- **External data (C3, decision
+  [`0028`](decisions/0028-docx-chart-host.md), point 3).** A part's
+  `c:externalData` (the relationship id of its embedded or linked workbook and
+  its `c:autoUpdate`) is part of the typed form,
+  `DrawingChartSpace.externalData` (`DrawingChartExternalData`), so a part
+  that holds one still reads typed when the rest of it is what the writer
+  writes. The writer writes it where the schema puts it, after the part's
+  `c:txPr` and before `c:printSettings`; a space without it writes the part
+  as before, byte for byte. A part with two, with no `r:id` or an empty one,
+  or with a child other than one `c:autoUpdate` of `0`, `1`, `false` or
+  `true`, gives a view and no typed form; so does any spelling the writer does
+  not give again (`false` for `0`, an `id` in no namespace, text inside, the
+  element in another place). The writer refuses an empty relationship id or
+  one with characters XML 1.0 forbids (`ArgumentError` named
+  `space.externalData`). The layer writes and reads the id only: the
+  relationship and its target belong to the host's part. `DrawingChart.replace`
+  writes exactly the space it is given, so a host that replaces a read part
+  copies the read `externalData` into the new space; `XlsxSheet.replaceChartAt`
+  does. `chart_writer_test.dart` and `chart_reader_test.dart` ("external
+  data"), `chart_part_test.dart` ("external data"),
+  `test/xlsx/model/xlsx_sheet_charts_test.dart` ("a part holding
+  c:externalData keeps it, and its workbook").
+- **Word's parts are estimates until the owner's file.** No Word-made chart
+  part is in the repository yet (decision 0028, point 11).
+  `test/drawingml/chart/support/word_charts.dart` holds estimates: Excel's
+  default column and line charts with `c:externalData r:id="rId3"` and
+  `c:autoUpdate val="0"` added; both read typed (`chart_reader_test.dart`,
+  "the estimate of Word's column and line charts reads typed"). What Word
+  writes beyond `c:externalData` (whether it keeps `c:printSettings`, which
+  Excel writes for printing a sheet and Word may leave out; a `c:clrMapOvr`;
+  the `c16r3` extension; its `c:roundedCorners`) is open. If Word's parts
+  differ from the writer's in more than `c:externalData`, they read as views
+  only until the writer follows Word too, and each difference is recorded
+  here for the owner to decide, as ruling R3 of C1 did. The owner's
+  `chart_reference.docx` (`docs/word-checks.md`, "C3 reference file")
+  settles it; P4 of C3 replaces the estimates with its parts.
+- **A part's own date system.** `readDrawingChartSpace` and
+  `DrawingChart.opened` take `date1904`; omitted it is `false` (the 1900
+  system), as before C3, and an XLSX host passes the workbook's. Given as
+  `null` it is the part's own `c:date1904`: on when the element is there with
+  no `val` or a `val` other than `0` and `false`, off when it is not there. A
+  document's chart has no workbook around it, so the DOCX host passes `null`.
+  `chart_reader_test.dart` ("the part's own date system"),
+  `chart_part_test.dart` ("opened with date1904 null reads the part's own
+  system").
+
 ### Equality
 
 - **`xmlDifference` ignores the declaration, namespace declarations and
