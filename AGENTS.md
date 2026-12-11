@@ -44,7 +44,11 @@ swapped too, and the template fill's public names fixed; supersedes parts of
 `0024` and `0025`) and `0027` (where the built T3
 departs from `0026`, the template warning codes fixed too, and the owner's
 T3 Word check rulings on a kept crop and a comment left without range or
-reference; supersedes parts of `0026`) before any design change.
+reference; supersedes parts of `0026`) and `0028` (C3: the DOCX chart
+host; charts in documents read typed, added inline, replaced, resized and
+removed, with an embedded workbook built by `XlsxWorkbook` in
+`lib/src/office_charts/`; the template fill leaves charts alone; supersedes
+parts of `0010` and `0014`) before any design change.
 
 Phase 3, the workbook model, is complete at W6 (proof and release readiness):
 its names are fixed, so a rename of a public name of `XlsxWorkbook` is breaking
