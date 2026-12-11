@@ -1203,7 +1203,26 @@ Each is an estimate in the code until this file (the C3 plan, Part 2c):
 
 ### Results
 
-None yet.
+2026-12-11, Word for Mac 16.114.4, Turkish: the owner made
+`chart_reference.docx` by the steps above and confirmed its text. The
+Claude Word add-in's `word/webextensions/` parts were removed from the
+package with the owner's approval; every other part is as Word wrote it.
+What the file shows (read from the package):
+
+- the frames: `Grafik 1` and `Grafik 2` inline, `Grafik 3` anchored with
+  `wp:wrapSquare`, each 5,486,400 by 3,200,400 EMU (432 by 252 points, the
+  estimate); the header chart `Grafik 5` (Word skipped 4) inline, 2,880,000
+  by 1,080,000 EMU (8 by 3 cm); each alt text as typed;
+- the chart parts: `word/charts/chart1.xml` to `chart4.xml`, each with
+  `styleN.xml` and `colorsN.xml` beside it (`rId1` and `rId2`) and
+  `c:externalData r:id="rId3"` with `c:autoUpdate val="0"` (the estimate);
+- the embedded workbooks: `word/embeddings/Microsoft_Excel__al__ma_Sayfas_.xlsx`,
+  then `..._1.xlsx` to `..._3.xlsx` (Turkish Word's "Çalışma Sayfası" with
+  its non-ASCII letters replaced by `_`; the estimate was
+  `Microsoft_Excel_Worksheet.xlsx`); sheet `Sayfa1`; a table over the
+  block (`xl/tables/table1.xml`).
+
+P4 compares the rest of the estimates with the file and corrects them.
 
 ## Results
 
