@@ -354,6 +354,7 @@ mixin _SheetCharts {
               ),
         autoTitle: typed?.autoTitle ?? false,
         externalData: typed?.externalData,
+        printSettings: typed?.printSettings ?? true,
       ),
       written,
       date1904: _host.date1904,

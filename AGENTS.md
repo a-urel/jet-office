@@ -87,6 +87,12 @@ benchmark and the template fill's names fixed, decision 0026;
 (`tool/write_t3_check.dart`, `docs/word-checks.md`, "T3") is recorded
 completely (2026-12-09); the Turkish check of its changed warning messages
 is recorded (2026-12-10), and their German reader is not named yet.
+Milestone C3 (the DOCX chart host: `DocxChartDrawing`, `DocxChart`,
+`addChart`, `replaceChartAt`, `resizeChartAt`, `removeChartAt`, the embedded
+workbook built in `lib/src/office_charts/`, decision 0028;
+`docs/docx-model.md`, "What C3 does") is built, its Word values settled
+against the owner's `chart_reference.docx`; its Word check
+(`tool/write_c3_check.dart`, `docs/word-checks.md`, "C3") is open.
 `packages/jet_charts_flutter` is its Flutter backend (decision 0016), with its
 own `AGENTS.md`; milestones J3 and J4 are done. This
 package never depends on it. `packages/jet_charts_flutter/docs/app-themes.md`
@@ -256,11 +262,19 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   `t3_anchored` and `t3_removed_comment`, them filled with
   `fillDocxInvoiceData()`, `fillDocxContractData()`, `fillDocxData()`
   (twice) and `{'ek': false}`, their placeholders filled with the data's
-  images, the anchored ones at their top-left). A fixture with a
+  images, the anchored ones at their top-left) and the C3 charts'
+  (`c3_charts`, Turkish, a column chart, a pie, a line chart in a table cell,
+  a combination with a secondary axis and a scatter chart in the body and a
+  bar chart in the header, each with its embedded workbook; `c3_options`, a
+  line chart of eight series in an app theme with fixed colours;
+  `c3_floating`, an anchored chart with square wrapping, replaced and
+  resized; `c3_template`, a chart in a repeated block, and
+  `c3_template_filled`, it filled with `fillDocxData()`, a chart part per
+  copy). A fixture with a
   `DocxFixture.headerFooterText` (`d4_headers`, `d4_fields`, `d5_pictures`,
   `d5_links`, `d6_list`, `d6_list_landscape`, the four `t1_*`, `t2_template`,
   `t2_values`, `t2_empty`, the eight `t3_invoice*`, `t3_contract*`,
-  `t3_pictures*` and `t3_anchored*`) also
+  `t3_pictures*`, `t3_anchored*` and `c3_charts`) also
   gets
   `<name>.stories.txt`,
   what its headers and footers show. No fixture ends in a table, because
@@ -477,6 +491,19 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   -- build/t3` validates its output, and the owner's steps are in
   `docs/word-checks.md`, "T3". Exit 2 on unusable arguments, 1 on any
   error. `test/tool/write_t3_check_test.dart` (VM) tests it.
+- `tool/write_c3_check.dart <out-dir>` writes the files of the owner's C3
+  Word check (`build/c3`): the five `c3_*` fixtures, `c3_edit_data.docx`
+  (`c3_charts` with its first chart's values changed in place),
+  `reference/` (the owner's `chart_reference.docx` saved unchanged, and
+  `chart_reference_edited.docx`: chart 1 replaced by a pie, chart 2 resized
+  to 300 by 200 points, chart 3 removed and a chart added) and `owner/`
+  (every other owner Word file with a column chart added at its end);
+  without the reference file it says so and exits 0. It is not part of the
+  CI chain; `dotnet run --project tool/ooxml_validate -- build/c3`, `...
+  -- build/c3/reference` and `... -- build/c3/owner` validate its output,
+  and the owner's steps are in `docs/word-checks.md`, "C3". Exit 2 on
+  unusable arguments, 1 on any error. `test/tool/write_c3_check_test.dart`
+  (VM) tests it.
 - `tool/compare_text.dart` compares LibreOffice's text export of every DOCX
   fixture (`txt:Text (encoded):UTF8`) with its `<name>.expected.txt`, or its
   `<name>.libreoffice.txt` (`DocxFixture.libreOfficeText`: list labels such as
@@ -498,7 +525,8 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   with a reason. Exit codes as above.
 - `tool/round_trip_docx.dart` opens every `.docx` of a directory with
   `DocxDocument`, reads the body, every typed property, every picture,
-  hyperlink and bookmark, every section value and story and the document
+  chart (its size, name, alt text, view and typed form), hyperlink and
+  bookmark, every section value and story and the document
   properties (which loads `styles`, `numbering`, `settings`, the headers and
   footers and the `docProps` parts), saves to the second directory and prints
   each `comparePackages` difference (`tool/src/part_compare.dart`) as
@@ -537,7 +565,8 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   heading.` holding a 4 by 2 pixel PNG (`addPicture`, 3 by 1.5 points), an
   external link `jet_office` to `https://example.com/jet-office` and an
   internal link `the added heading` to the bookmark `Model_edit`
-  (`addHyperlink`); a paragraph `Added by the model` of the style
+  (`addHyperlink`), then a column chart `Model chart` of `North` and `South`
+  over `a`, `b`, `c` (`addChart`, C3); a paragraph `Added by the model` of the style
   `styles.ensure(DocxBuiltInStyle.heading1)` (`Balk1` in a Turkish Word file;
   Word's definition when the file has none), its text inside the bookmark
   `Model_edit` (`addBookmarkStart`, `addBookmarkEnd`); and a bullet list
@@ -547,7 +576,8 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   to the second directory, reads the saved file back and checks the text, bold
   and accent of the run, the replacing paragraph, the heading's style and its
   bookmark (start and end sharing an id), the picture (the PNG at its size),
-  the two links' targets, each item's text, list number and level, the cell
+  the two links' targets, the chart (typed, a column chart of two series
+  bound to `Sheet1`), each item's text, list number and level, the cell
   text, the new row, the added table's rows (header flag, texts, merge) and
   width, the section count, the new section's page and start, the break before
   the table, the footer paragraph in the section that was last and, inherited,
@@ -560,11 +590,12 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   `TableGrid` and `Normal Table`, or `Hyperlink`), one footer part, the core
   properties part (and, when the file lacks it, `_rels/.rels` and the extended
   properties part when the file lacks that too), at most one media part the
-  file lacked (none when it has the PNG: the picture shares it),
-  `[Content_Types].xml` when a part was created, and the main part's
-  relationships, which may only gain relationships of the hyperlink and image
-  types, and of the footer, styles and numbering types when such a part was
-  created: one that goes or changes, or one of another type, is a problem. It
+  file lacked (none when it has the PNG: the picture shares it), one chart
+  part under `word/charts/` with its relationships part and one embedded
+  workbook under `word/embeddings/`, `[Content_Types].xml` when a part was
+  created, and the main part's relationships, which may only gain
+  relationships of the hyperlink, image and chart types, and of the footer,
+  styles and numbering types when such a part was created: one that goes or changes, or one of another type, is a problem. It
   prints each problem as `<file>: <problem>` and exits 1 on any, 2 on unusable
   arguments. CI runs it on the fixtures, on LibreOffice's re-save and on the
   owner's Word files, and validates the three outputs with the Open XML SDK;
@@ -592,14 +623,21 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   data's image (an anchored one's by the media its `wp:anchor` names), and
   a text tag whose value is a picture leaves the picture
   in its part; the saved story parts hold no drawing, revision or
-  content control id twice (`tool/src/docx_ids.dart`); `comparePackages`
+  content control id twice and no two charts name one chart part
+  (`tool/src/docx_ids.dart`); `comparePackages`
   must find
   differences only in the main part and in the header and footer parts that
   held a tag the fill fills (fillable, named by the data), and for pictures
   (decision 0026, point 5) new parts under `word/media/`, those stories'
   relationships parts gaining only image relationships to `media/`, and
   `[Content_Types].xml` gaining only a `Default` for `png` or `jpeg` of an
-  added media part; and `fill({})`
+  added media part; and for charts (decision 0028, point 7) the chart parts
+  a repeated block's copies add, each named by a chart relationship of a
+  saved story, with their relationships parts and the parts those name
+  (their embedded workbooks), the stories' relationships parts gaining chart
+  relationships to them, and `[Content_Types].xml` their overrides and the
+  `xlsx` `Default`; a chart part the template had may not change; and
+  `fill({})`
   must give the input back, with no difference at all. It prints each problem
   as `<file>: <problem>` and exits 1 on any (a file that cannot be read is
   one), 2 on unusable arguments. CI runs it on the fixtures and on the owner's
@@ -742,7 +780,9 @@ The chart layout's fuzz test and `tool/fuzz_layout.dart` are in
 chart part handle (C1, `test/drawingml/chart/support/chart_fuzz.dart`; seeds 1
 to 4, 100 cases each). Its corpus is text, never a ZIP: the two Excel parts of
 `excel_charts.dart`, the seven of the owner's `chart_reference_j4.xlsx`
-(`excel_charts_j4.dart`, its fifth read as a view only) and every chart of
+(`excel_charts_j4.dart`, its fifth read as a view only), the four of the
+owner's `chart_reference.docx` (`word_charts.dart`, Word's, each read as a
+view only: Word spells two sample numbers with 17 digits) and every chart of
 `c1_kinds`, `c1_options` and `c2_kinds` as the writer writes it, each read in
 its own theme. The mutations are the reader
 fuzz's on the part's bytes, and an attribute's value or an element's text
@@ -795,14 +835,19 @@ cases proves the VM and Chrome get the same strings and tokens, and a formula
 past the length limit must lex in bounded time. Pin a failure as a unit test
 in `test/xlsx/formula/formula_lexer_test.dart` first.
 
-`test/docx/fuzz_test.dart` does the same for `DocxDocument` (seeds 1 to 4, 1400
-cases each, over the fixtures (the `d3_*`, `d4_*`, `d5_*`, `d6_*`, `t1_*` and
-`t2_*` ones among them), a hand-made table with every element of the table values, a hand-made
+`test/docx/fuzz_test.dart` does the same for `DocxDocument` (seeds 1 to 4, 1900
+cases each, over the fixtures (the `d3_*`, `d4_*`, `d5_*`, `d6_*`, `t1_*`,
+`t2_*` and `t3_*` ones and `c3_charts`, `c3_floating` and
+`c3_template_filled` among them; `c3_options` and `c3_template` are left out,
+as their charts are covered), a hand-made table with every element of the table values, a hand-made
 `sections_by_hand` (every section child, six stories, broken references and
 broken fields), a hand-made `drawings_by_hand` (inline, anchored, linked and
 broken pictures, external, anchor and broken hyperlinks, bookmarks with bad ids,
 a header with a picture and a link, and properties parts with values that cannot
-be read), and the producer variants of `test/docx/support/docx_fuzz.dart`: whole
+be read), a hand-made `charts_by_hand` (inline, anchored, cell and header
+charts, a huge and a negative size, a part that is no chart, a workbook that
+is no ZIP, dangling, external, image and missing relationships), and the
+producer variants of `test/docx/support/docx_fuzz.dart`: whole
 mutated files, with every part name mutated somewhere, and about a third of the
 cases replacing the value of a `w:` attribute (`w:val`, `w:w`, `w:left` and the
 like) of the main, styles or numbering part, or an attribute or element text of
@@ -810,21 +855,25 @@ a `docProps` part, by `abc`, twenty digits, `-` or `1in`; open, load the body,
 styles, numbering and properties, then read every typed property (a throw there
 is a failure, even a `DocxReadException`), including every table's, row's and
 cell's properties and grid, walking cells and nested tables, every picture,
-hyperlink and bookmark, every property field, and every section's typed values,
+chart (frame, view and typed form), hyperlink and bookmark, every property field, and every section's typed values,
 `evenAndOddHeaders` and its six stories with their fields (a throw there is a
 failure, except a `DocxReadException` from the blocks of a story part that
 cannot be read, as from a load); call `styles.ensure` and
-`numbering.addBulletList` on what loaded, and set the properties; add a row to
+`numbering.addBulletList` on what loaded, and set the properties; resize,
+replace and remove the body's charts in turn (nothing may come out); add a row to
 each loaded table and merge ranges of its cells (only `ArgumentError` may come
 out of those two); set every field's `resultText`, add a footer paragraph and
 call `addSection` (nothing but that `DocxReadException` may come out of them);
-add a picture, a bookmark pair and two hyperlinks to a body paragraph and to the
-last footer's paragraph; and save (never a `StateError`, even for a table the
+add a picture, a chart, a bookmark pair and two hyperlinks to a body paragraph
+and to the last footer's paragraph; and save (never a `StateError`, even for a table the
 file left without rows; a `DocxReadException` naming a story's relationships
 part that cannot be read, when a picture or link went in that story, plan D5's
 ledger Ruling H, after which the walk takes them out and saves again), throw
 nothing but `DocxReadException` from a load), and check the saved file holds
-what was added, the same cases on the VM and in Chrome; longer runs by hand:
+what was added (the chart read back typed), the same cases on the VM and in
+Chrome, which a pin of each corpus entry's bytes proves: every entry is
+rebuilt stored at every depth, a chart's embedded workbook too
+(`no corpus entry holds a deflated entry, at any depth`); longer runs by hand:
 
 ```bash
 dart run tool/fuzz_docx.dart --seeds 1-200 --cases 1000
@@ -833,14 +882,17 @@ dart run tool/fuzz_docx.dart --seeds 1-200 --cases 1000
 It prints each failure as `seed <s> case <i> (<mutation>): <error>` and exits
 1 on any. Pin a failure as a unit test in the owning `*_test.dart` first.
 
-The gate runs 1400 cases per seed, not 150, for one reason: the seeds are fixed,
+The gate runs 1900 cases per seed, not 150, for one reason: the seeds are fixed,
 so the cases must between them mutate every part name of the corpus
 (`every part name is mutated in some corpus entry`), and the D3 fixtures,
 `tables_by_hand`, the D4 fixtures, with their header and footer parts,
 `sections_by_hand` and the D5 fixtures joined the corpus and made fewer too few
 (with the D5 fixtures, 600 left `word/footer4.xml` of `d4_headers` unmutated;
 with the D6 ones, 750 left `word/_rels/footer1.xml.rels` unmutated; with the
-four T1 fixtures, 1350 left `word/footer4.xml` of `d4_headers` unmutated).
+four T1 fixtures, 1350 left `word/footer4.xml` of `d4_headers` unmutated; with
+the C3 ones and `charts_by_hand`, 1400 left `word/charts/chart6.xml` and
+three media parts unmutated, and with every C3 fixture about 3,000 were
+needed, so `c3_options` and `c3_template` stay out and 1900 cover the rest).
 When a new part name or corpus entry joins the corpus, run that test and raise
 the count again if it fails.
 
@@ -856,7 +908,8 @@ templates of `t2_values` and `t2_nested` and a document of the section hard
 cases (`sections_by_hand`: crossing, unclosed, a stray closer, across a
 hyperlink edge, a section break, a tag paragraph with other text, a vertical
 merge, 34 levels deep, a bookmark half inside an inline section), and the
-templates of `t3_invoice`, `t3_contract`, `t3_pictures` and `t3_anchored`. The
+templates of `t3_invoice`, `t3_contract`, `t3_pictures` and `t3_anchored`,
+and `c3_template` (a chart in a repeated block; C3). The
 mutations are the DOCX fuzz's (the archive and byte mutations with its tokens,
 and the attribute mutation) and, on the main, header and footer parts, `{{`,
 `}}`, `{{a}}`, `{{#a}}`, `{{/a}}`, `{{^a}}` or a random tag body inserted into a `w:t` text and a
@@ -868,7 +921,7 @@ body. Only `DocxReadException` may come out of
 `a`, a list of two maps that each have an `a`, and `kotu`, an image of three
 bytes); the tags read, the filled file must read back
 (body and every story) and write no drawing, revision or content control id
-twice in the filled file, and `fill({})` must change nothing: `comparePackages`
+twice in the filled file, nor two charts naming one chart part, and `fill({})` must change nothing: `comparePackages`
 finds no difference from the template opened, its stories loaded and saved
 unchanged, which is the template itself unless the model's own save rewrites a
 mutated package part (`exact` for the unmutated corpus: the template itself).
@@ -947,8 +1000,9 @@ synchronous loop must do the same.
 ## Reference
 
 The DOCX model's rules, each with its test, are in `docs/docx-model.md`; the
-Word check is in `docs/word-checks.md`. The chart layer's rules, what C2
-closed and what C3 must do are in `docs/drawingml-charts.md`; the XLSX chart
+Word check is in `docs/word-checks.md`. The chart layer's rules and what C2
+and C3 closed are in `docs/drawingml-charts.md`; the DOCX chart host's rules
+are in `docs/docx-model.md`, "Charts"; the XLSX chart
 host's rules, each with its test, are in `docs/xlsx-model.md`, "Charts
 (C2)".
 Equations (OMML), parked for later (decision 0019), are analysed in

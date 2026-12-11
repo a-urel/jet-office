@@ -64,8 +64,8 @@ void main() {
         'd2_lists',
       ],
     );
-    expect(all, hasLength(41));
-    expect(<String>{for (final DocxFixture f in all) f.name}, hasLength(41));
+    expect(all, hasLength(46));
+    expect(<String>{for (final DocxFixture f in all) f.name}, hasLength(46));
   });
 
   test('the T1 fixtures are the four the plan names, before the T2 ones', () {
@@ -93,9 +93,9 @@ void main() {
     );
   });
 
-  test('the T3 fixtures are the ten the plan names, last', () {
+  test('the T3 fixtures are the ten the plan names, before the C3 ones', () {
     expect(
-      <String>[for (final DocxFixture f in all.skip(31)) f.name],
+      <String>[for (final DocxFixture f in all.skip(31).take(10)) f.name],
       <String>[
         't3_invoice_template',
         't3_invoice',
@@ -724,6 +724,196 @@ void main() {
 
     test('d5_properties reads back every property it set', () {
       expect(open('d5_properties').properties, d5Properties);
+    });
+  });
+
+  group('C3', () {
+    final List<DocxFixture> c3 = <DocxFixture>[
+      for (final DocxFixture f in all)
+        if (f.name.startsWith('c3_')) f,
+    ];
+    DocxDocument open(String name) => DocxDocument.open(
+      c3.singleWhere((DocxFixture f) => f.name == name).build().bytes,
+    );
+    List<DocxChartDrawing> charts(List<DocxBlock> blocks) => <DocxChartDrawing>[
+      for (final DocxBlock b in blocks)
+        ...switch (b) {
+          DocxParagraph() => <DocxChartDrawing>[
+            for (final DocxInline i in b.inlines)
+              if (i is DocxRun) ...i.content.whereType<DocxChartDrawing>(),
+          ],
+          DocxTable() => <DocxChartDrawing>[
+            for (final DocxTableRow row in b.rows)
+              for (final DocxTableCell cell in row.cells)
+                ...charts(cell.blocks),
+          ],
+          DocxOpaqueBlock() => const <DocxChartDrawing>[],
+        },
+    ];
+    Map<String, Uint8List> entries(String name) => <String, Uint8List>{
+      for (final ArchiveFile f
+          in ZipDecoder()
+              .decodeBytes(
+                c3.singleWhere((DocxFixture f) => f.name == name).build().bytes,
+              )
+              .files)
+        if (f.isFile) f.name: f.content,
+    };
+    Iterable<String> named(Map<String, Uint8List> parts, String pattern) =>
+        parts.keys.where((String k) => RegExp(pattern).hasMatch(k));
+
+    test('the C3 fixtures are the five the plan names, last', () {
+      expect(
+        <String>[for (final DocxFixture f in all.skip(41)) f.name],
+        <String>[
+          'c3_charts',
+          'c3_options',
+          'c3_floating',
+          'c3_template',
+          'c3_template_filled',
+        ],
+      );
+      expect(<String>[for (final DocxFixture f in c3) f.name], hasLength(5));
+    });
+
+    test('every C3 fixture builds the same bytes and no warnings, and '
+        'round-trips with every chart read and everything encoded', () {
+      for (final DocxFixture f in c3) {
+        final DocxResult built = f.build();
+        expect(built.bytes, f.build().bytes, reason: f.name);
+        expect(built.warnings, isEmpty, reason: f.name);
+        final Uint8List input = built.bytes;
+        final DocxDocument doc = DocxDocument.open(input);
+        expect(docxFullText(doc), f.expectedText, reason: f.name);
+        expect(docxStoriesText(doc), f.headerFooterText ?? '', reason: f.name);
+        expect(readTypedProperties(doc), greaterThan(0), reason: f.name);
+        final List<DocxChartDrawing> read = <DocxChartDrawing>[
+          ...charts(doc.body.blocks),
+          for (final DocxSection section in doc.sections) ...<DocxChartDrawing>[
+            ...charts(section.header.blocks),
+            ...charts(section.footer.blocks),
+          ],
+        ];
+        expect(read, isNotEmpty, reason: f.name);
+        for (final DocxChartDrawing chart in read) {
+          expect(chart.view, isNotNull, reason: '${f.name} ${chart.name}');
+          // A chart written in an app theme with fixed colours reads as a
+          // view only: the file records no theme (as in a workbook).
+          if (f.name == 'c3_options') continue;
+          expect(chart.typed, isNotNull, reason: '${f.name} ${chart.name}');
+          expect(chart.typed!.chart, chart.view, reason: f.name);
+        }
+        final DocxResult saved = doc.save();
+        expect(saved.warnings, isEmpty, reason: f.name);
+        final List<String> differences = <String>[
+          ...comparePackages(input, saved.bytes),
+          ...encodedPartDifferences(input),
+          ...encodedMainDifferences(input),
+          ...encodedStoryDifferences(input),
+          ...encodedPropertiesDifferences(input),
+        ];
+        expect(
+          differences,
+          isEmpty,
+          reason: '${f.name}\n${differences.join('\n')}',
+        );
+        expect(f.libreOfficeText, f.expectedText, reason: f.name);
+      }
+    });
+
+    test('c3_charts holds its five body charts, one in a cell, and the '
+        "header's bar chart, each with its part and embedded workbook", () {
+      final DocxDocument doc = open('c3_charts');
+      final List<DocxChartDrawing> body = charts(doc.body.blocks);
+      expect(
+        body.map((DocxChartDrawing c) => (c.name, c.typed!.chart.kind)),
+        <Object>[
+          ('Satışlar', ChartKind.column),
+          ('Giderler', ChartKind.pie),
+          ('Eğilim', ChartKind.line),
+          ('Gelir ve marj', ChartKind.combination),
+          ('Ölçümler', ChartKind.scatter),
+        ],
+      );
+      expect(body.every((DocxChartDrawing c) => !c.floating), isTrue);
+      expect(
+        body.every((DocxChartDrawing c) => c.typed!.language == 'tr-TR'),
+        isTrue,
+      );
+      expect(body[3].view!.secondaryValueAxis, isNotNull);
+      final DocxChartDrawing header = charts(
+        doc.sections.single.header.blocks,
+      ).single;
+      expect(
+        (header.name, header.widthPt, header.heightPt, header.view!.kind),
+        ('Başlık grafiği', 226.75, 85.0, ChartKind.bar),
+      );
+      final Map<String, Uint8List> parts = entries('c3_charts');
+      expect(named(parts, r'^word/charts/chart\d+\.xml$'), hasLength(6));
+      expect(named(parts, r'^word/embeddings/.*\.xlsx$'), hasLength(6));
+      // Word's form: no c:printSettings in a document's chart part.
+      for (final String part in named(parts, r'^word/charts/chart\d+\.xml$')) {
+        expect(
+          String.fromCharCodes(parts[part]!),
+          isNot(contains('printSettings')),
+          reason: part,
+        );
+      }
+    });
+
+    test('c3_options reads its theme colours, date categories and eight '
+        'series back', () {
+      final DocxChartDrawing chart = charts(
+        open('c3_options').body.blocks,
+      ).single;
+      // Its fixed colours read as the series' own; with no theme in the
+      // file, it has no typed form.
+      expect(chart.typed, isNull);
+      final Chart view = chart.view!;
+      expect(view.title?.text, 'Eight series');
+      expect(view.series, hasLength(8));
+      expect(view.legend.position, ChartLegendPosition.right);
+      expect(view.series.first.categories.values.first, isA<DateTime>());
+      expect(view.series.last.color, ChartColor.rgb(0x123456));
+      expect(view.series.first.color, isNotNull);
+    });
+
+    test('c3_floating is anchored with square wrapping, replaced by a line '
+        'chart and resized to 300 by 200 points', () {
+      final DocxChartDrawing chart = charts(
+        open('c3_floating').body.blocks,
+      ).single;
+      expect(chart.floating, isTrue);
+      expect((chart.widthPt, chart.heightPt), (300.0, 200.0));
+      expect(chart.typed!.chart.kind, ChartKind.line);
+      expect(chart.typed!.chart.series.single.values.values, <double>[
+        2.4,
+        4.4,
+        1.8,
+      ]);
+      expect(chart.description, 'Kayan grafik');
+      final String main = String.fromCharCodes(
+        entries('c3_floating')['word/document.xml']!,
+      );
+      expect(main, contains('<wp:wrapSquare wrapText="bothSides"/>'));
+      expect(main, contains('<wp:extent cx="3810000" cy="2540000"/>'));
+    });
+
+    test('c3_template holds one chart; filled, each copy has its own part '
+        'and embedded workbook', () {
+      final Map<String, Uint8List> template = entries('c3_template');
+      expect(named(template, r'^word/charts/chart\d+\.xml$'), hasLength(1));
+      final Map<String, Uint8List> filled = entries('c3_template_filled');
+      expect(named(filled, r'^word/charts/chart\d+\.xml$'), hasLength(3));
+      expect(named(filled, r'^word/embeddings/.*\.xlsx$'), hasLength(3));
+      final List<DocxChartDrawing> copies = charts(
+        open('c3_template_filled').body.blocks,
+      );
+      expect(copies, hasLength(3));
+      expect(
+        copies.map((DocxChartDrawing c) => c.typed!.chart.title?.text).toSet(),
+        <String>{'Kalem'},
+      );
     });
   });
 }

@@ -321,9 +321,11 @@ void main() {
 
     // The check finds two drawings naming one part.
     final String main = utf8.decode(parts['word/document.xml']!);
+    final RegExp chartId = RegExp(r'(<c:chart [^>]*r:id=")(rId\d+)"');
+    final String firstId = chartId.firstMatch(main)![2]!;
     final String twice = main.replaceAllMapped(
-      RegExp(r'(<c:chart [^>]*r:id=")rId\d+"'),
-      (Match m) => '${m[1]}rId4"',
+      chartId,
+      (Match m) => '${m[1]}$firstId"',
     );
     expect(twice, isNot(main));
     final Map<String, List<int>> broken = <String, List<int>>{
@@ -333,6 +335,46 @@ void main() {
     expect(
       duplicateIds(buildZip(broken)),
       contains(startsWith('chart part id /word/')),
+    );
+
+    // Not when the story's relationships part cannot be read: the model
+    // reads those charts as opaque content, which copies repeat as read.
+    final String rels = utf8.decode(parts['word/_rels/document.xml.rels']!);
+    expect(
+      duplicateIds(
+        buildZip(<String, List<int>>{
+          ...broken,
+          'word/_rels/document.xml.rels': utf8.encode(
+            rels.replaceFirst('charts/chart', 'charts/c<w:r>hart'),
+          ),
+        }),
+      ),
+      isEmpty,
+    );
+    // Nor when the relationship names a part the file lacks or is of
+    // another type: the model reads such a chart as opaque too.
+    expect(
+      duplicateIds(
+        buildZip(<String, List<int>>{
+          ...parts,
+          'word/document.xml': utf8.encode(
+            main.replaceAllMapped(chartId, (Match m) => '${m[1]}rId4"'),
+          ),
+        }),
+      ),
+      isEmpty,
+      reason: 'rId4 is no chart relationship',
+    );
+    expect(
+      duplicateIds(
+        buildZip(<String, List<int>>{
+          ...broken,
+          'word/_rels/document.xml.rels': utf8.encode(
+            rels.replaceAll('charts/chart', 'charts/c&lt;w:r&gt;hart'),
+          ),
+        }),
+      ),
+      isEmpty,
     );
   });
 

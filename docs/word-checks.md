@@ -1224,6 +1224,140 @@ What the file shows (read from the package):
 
 P4 compares the rest of the estimates with the file and corrects them.
 
+What P4 settled (`docs/drawingml-charts.md`, "Word's parts", and
+`docs/docx-model.md`, "Charts"):
+
+- the frame: Word's matches the writer's but for three things the writer
+  leaves out: the `wp14:anchorId` and `editId` ids, an effect extent of
+  12,700 EMU right and bottom (15,875 on the header chart) and `w:noProof`
+  in the run. The default size, 432 by 252 points, is Word's. Word names a
+  chart `Grafik <n>` (`Chart <n>` in English Word) by its own counter; the
+  model names an added chart without a name `Chart <id>`.
+- the chart part: `c:externalData r:id="rId3"` with `c:autoUpdate val="0"`
+  is Word's; Word writes no `c:printSettings`, so a chart the model adds to a
+  document has none either (`DrawingChartSpace.printSettings`), and a
+  replaced one keeps what it had; `c:roundedCorners`, the `c14:style`
+  alternate content, the `c16r3` extension and the automatic title are as
+  the writer writes them. The model writes no style or colour part, so its
+  workbook relationship is `rId1` where Word's is `rId3`.
+- the embedded workbook: the name stays English Word's,
+  `Microsoft_Excel_Worksheet.xlsx` then `...1.xlsx`, whatever the language
+  (Word names it after its own name of the object type and finds it by its
+  relationship, never by the name; the numbering is Word's); the sheet and
+  table stay `Sheet1` and `Table1` (English Word's; Turkish Word's are
+  `Sayfa1` and `Tablo1`); `A1` holds a space, as Word's; the table has no
+  filter and no style, as Word's (the estimate had both); Word's thin cell
+  borders are not written.
+- the typed form: none of the four charts reads typed as Word wrote it,
+  because Word spells two sample numbers with 17 digits
+  (`4.4000000000000004`, `8.1999999999999993`), which the writer writes in
+  their shortest form. With those two respelled, charts 1, 3 and 4 (column,
+  line, bar) read typed; chart 2, the pie, stays a view, for Word writes a
+  `c16:uniqueId` on each slice's `c:dPt`, which the typed form has no field
+  for. The tests hold the four parts byte for byte
+  (`test/drawingml/chart/support/word_charts.dart`).
+
+## C3
+
+C3 makes a chart in a Word document an object of the model (decision
+[`0028`](decisions/0028-docx-chart-host.md)): charts are read typed, added
+inline, replaced, resized and removed, each with an embedded workbook Word's
+Edit Data opens, and a template's repeated block copies its chart. Write the
+files with:
+
+```bash
+dart run tool/write_c3_check.dart build/c3
+dotnet run --project tool/ooxml_validate -- build/c3
+dotnet run --project tool/ooxml_validate -- build/c3/reference
+dotnet run --project tool/ooxml_validate -- build/c3/owner
+```
+
+`tool/write_c3_check.dart` writes the five `c3_*` fixtures,
+`c3_edit_data.docx` (`c3_charts` with its first chart's data changed),
+`reference/`, the owner's `chart_reference.docx` saved unchanged and edited,
+and `owner/`, every other owner Word file with a chart added at its end.
+
+Tell each chart apart by its kind, its title, its alt text (right-click >
+View Alt Text), its name in the Selection Pane (Home > Arrange > Selection
+Pane) and its size (right-click > Format Chart Area > Size), never by its
+colour. No repair prompt in any file. Read every statement here as what to
+expect until the owner has looked; none is recorded before then.
+
+### Fixtures: `build/c3/*.docx`
+- `c3_charts.docx`: `Grafik belgesi.`, then in the body, each inline in its
+  own paragraph:
+  - a column chart titled `Satışlar`, name `Satışlar`, alt text
+    `Sütun grafiği`, 15.24 by 8.89 cm, two series `Kuzey` and `Güney` over
+    `1. Çeyrek` to `3. Çeyrek`;
+  - after `Pasta grafiği:`, a pie titled `Giderler`, name `Giderler`, alt
+    text `Pasta grafiği`, 10.16 by 7.62 cm, four slices `Kira`, `Maaş`,
+    `Vergi`, `Diğer` with percentage labels;
+  - a two-column table: `Çizgi` in its first cell, a line chart titled
+    `Eğilim`, name `Eğilim`, alt text `Hücrede çizgi grafiği`, 7.62 by
+    5.08 cm, in its second;
+  - after `Birleşik ve dağılım grafikleri:`, a combination titled `Gelir ve marj`, name `Gelir ve marj`, alt text
+    `İkincil eksenli birleşik grafik`, 15.24 by 8.89 cm: columns on the
+    left axis, a line on a second axis at the right;
+  - a scatter chart titled `Ölçümler`, name `Ölçümler`, alt text
+    `Dağılım grafiği`, 15.24 by 8.89 cm;
+  - `Son.`;
+
+  and in the header `Rapor başlığı` and a bar chart, name `Başlık grafiği`,
+  alt text `Başlıkta çubuk grafiği`, 8 by 3 cm. Every number in Turkish form
+  (`135,25`).
+- For each of those six charts: Chart Design > Edit Data > Edit Data in
+  Excel opens a workbook whose sheet holds the chart's numbers, the series
+  names in the first row, the categories in the first column; change one
+  number there, close Excel: the chart shows the new value. Close the
+  document without saving.
+- `c3_options.docx`: `Options.`, a line chart titled
+  `Eight series`, name `Eight series`, alt text `Line chart of eight
+  series`, 15.24 by 8.89 cm, eight series with the legend at the right and
+  dates as categories, then `End.`.
+- `c3_floating.docx`: `Kayan grafik:`, then a chart Word floats with Square
+  wrapping (Layout Options: "Square") beside `Metin grafiğin yanından
+  akar.`, then `Son.`. The chart is a line chart titled `Kayan çizgi`, name `Grafik 3`, alt text `Kayan grafik`, 10.58 by 7.06 cm
+  (replaced from a column chart and resized; its one series reads 2,4, 4,4
+  and 1,8 in Edit Data).
+- `c3_template.docx`: `Kalemler:`, `{{#kalemler}}`, `{{aciklama}}`, a column
+  chart titled `Kalem`, name `Kalem grafiği`, alt text `Tekrarlanan sütun
+  grafiği`, 10.16 by 5.08 cm, `{{/kalemler}}`, `Son.`.
+- `c3_template_filled.docx`: `Kalemler:`, then for each of `Danışmanlık`,
+  `Yazılım lisansı` and `Kurulum` the line and a copy of that chart (each
+  named `Kalem grafiği`, 10.16 by 5.08 cm), then `Son.`; Edit Data on the
+  second copy, change a number, close Excel: only that copy changes.
+- `c3_edit_data.docx`: as `c3_charts`, but the first chart titled
+  `Satışlar (düzeltildi)`, its `Kuzey` values 200, 210,5 and 220 and its
+  `Güney` values 180, 190 and 170,25; Edit Data shows them in the same
+  cells as `c3_charts`'s.
+
+### The reference file: `build/c3/reference/*.docx`
+- `chart_reference.docx`: the owner's file saved by the model unchanged:
+  the four charts as the owner made them.
+- `chart_reference_edited.docx`: chart 1 (`Grafik 1`) now a pie titled
+  `Pasta` of three slices `A`, `B`, `C`, its alt text still `Sütun
+  grafiği`; chart 2 (`Grafik 2`, the pie) 10.58 by 7.06 cm; chart 3
+  (`Grafik 3`, the line) gone, its paragraph's text kept; a column chart
+  titled `Model chart`, name `Model chart`, after `Son.`; the header chart
+  as made. Edit Data on the new pie shows its three values.
+
+### Owner files: `build/c3/owner/*.docx`
+Each owner Word file but `chart_reference.docx`, unchanged but for a
+paragraph at the end holding a column chart titled `Model chart`, name
+`Model chart`, 15.24 by 8.89 cm, two series `North` and `South` over `a`,
+`b`, `c`.
+
+### Save in Word
+For `c3_charts`, `c3_floating`, `c3_template_filled`, `c3_edit_data`,
+`chart_reference_edited` and one owner file: change one word, save, close,
+reopen: no repair prompt, the charts as before, Edit Data still opening
+each one's workbook.
+
+### Results
+
+| Date | Word | File | Result | Notes |
+|---|---|---|---|---|
+
 ## Results
 
 One row per file or check. `Result` is `ok`, `sorun` (a problem) or `not

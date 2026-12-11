@@ -32,6 +32,7 @@ import '../../fixtures/m4_fixtures.dart' show png4x2;
 import '../../support/fuzz_mutations.dart';
 import '../../support/read_xlsx.dart';
 import '../../xlsx/read/support/zip_builder.dart';
+import 'charts_document.dart';
 import 'drawings_document.dart';
 import 'localized_document.dart';
 import 'numbering_documents.dart';
@@ -50,16 +51,20 @@ export '../../support/fuzz_mutations.dart'
 /// fields and a bookmark), `localized_word`, the document of
 /// `localizedWordDocx()` with Word's styles part (Turkish ids, `w14` and
 /// `w15` content) and numbering part, then every fixture of
-/// `docxFixtures()` (the `d3_*` and `d4_*` fixtures among them), `tables_by_hand`,
+/// `docxFixtures()` (the `d3_*` and `d4_*` fixtures and `c3_charts`,
+/// `c3_floating` and `c3_template_filled` among them; not those of
+/// [_notFuzzed]), `tables_by_hand`,
 /// the document of `tablesByHandDocx()` with every element the table values
 /// read, `sections_by_hand`, the document of `sectionsByHandDocx()` with
 /// every section child, six stories, broken references and broken fields,
 /// `drawings_by_hand`, the document of `drawingsByHandDocx()` with inline,
 /// anchored, linked and broken pictures, external, anchor and broken
 /// hyperlinks, bookmarks with bad ids, a header with a picture and a link and
-/// properties parts with values that cannot be read, and every
-/// `producerVariants()` entry, each rebuilt with stored
-/// entries and a fixed timestamp, so the bytes are equal on every platform.
+/// properties parts with values that cannot be read, `charts_by_hand`, the
+/// document of `chartsByHandDocx()` with inline, anchored, cell, header and
+/// broken charts (C3), and every `producerVariants()` entry, each rebuilt
+/// with stored entries and a fixed timestamp, a chart's embedded workbook
+/// too, so the bytes are equal on every platform.
 ///
 /// Nothing is deflated, so inflation is fuzzed only by the archive
 /// mutations, which damage the stored headers and sizes.
@@ -68,13 +73,22 @@ List<({String name, Uint8List bytes})> docxFuzzCorpus() =>
       (name: 'word_like', bytes: _rebuild(richWordDocx())),
       (name: 'localized_word', bytes: _rebuild(_localizedWithNumbering())),
       for (final DocxFixture f in docxFixtures())
-        (name: f.name, bytes: _rebuild(f.build().bytes)),
+        if (!_notFuzzed.contains(f.name))
+          (name: f.name, bytes: _rebuild(f.build().bytes)),
       (name: 'tables_by_hand', bytes: _rebuild(tablesByHandDocx())),
       (name: 'sections_by_hand', bytes: _rebuild(sectionsByHandDocx())),
       (name: 'drawings_by_hand', bytes: _rebuild(drawingsByHandDocx())),
+      (name: 'charts_by_hand', bytes: _rebuild(chartsByHandDocx())),
       for (final ProducerVariant v in producerVariants())
         (name: v.name, bytes: _rebuild(v.bytes)),
     ];
+
+/// The fixtures the corpus leaves out: two of C3's, whose charts the others
+/// cover (`c3_charts`, `c3_floating`, `c3_template_filled` and
+/// `charts_by_hand`; the template fuzz takes `c3_template`). Each entry
+/// dilutes the share of the others' parts, and with every C3 fixture the
+/// gate's seeds left part names unmutated below about 3,000 cases a seed.
+const Set<String> _notFuzzed = <String>{'c3_options', 'c3_template'};
 
 /// `localizedWordDocx()` with `wordStylesXml` as its styles part (Turkish
 /// ids; `w14` and `w15` declared and used) and `wordNumberingXml` as a
@@ -111,11 +125,21 @@ Uint8List _localizedWithNumbering() {
   ], store: true);
 }
 
-/// [zip] with the same entries in the same order, written again stored.
+/// [zip] with the same entries in the same order, written again stored; an
+/// entry under `word/embeddings/` ending `.xlsx` (a chart's workbook, C3) is
+/// itself rebuilt stored first, so no deflated stream is left at any depth
+/// and the bytes are equal on every platform (decision 0006).
 Uint8List _rebuild(Uint8List zip) => buildZipOrdered(<(String, List<int>)>[
   for (final MapEntry<String, Uint8List> e in readXlsxBytes(zip).entries)
-    (e.key, e.value),
+    (e.key, _isEmbeddedWorkbook(e.key) ? _rebuild(e.value) : e.value),
 ], store: true);
+
+/// [_rebuild], for the other DOCX fuzzers (the template fuzz).
+Uint8List docxRebuildStored(Uint8List zip) => _rebuild(zip);
+
+/// Whether [name] is a chart's embedded workbook in a DOCX package.
+bool _isEmbeddedWorkbook(String name) =>
+    name.startsWith('word/embeddings/') && name.endsWith('.xlsx');
 
 /// The entry names of the corpus package [zip], in archive order.
 List<String> docxCorpusPartNames(Uint8List zip) =>
@@ -386,9 +410,12 @@ Iterable<FuzzCase> docxFuzzCases(int seed, int count) {
 /// rethrown after the save and the reopen. Anything else thrown by `open`
 /// or those steps is a defect and propagates at once.
 ///
-/// Every table of what loaded is read (its properties, its rows' and its
-/// cells', the grid, nested tables), then gets a row added and merges over
-/// a range of its cells; only [ArgumentError] may come out of those edits.
+/// Every chart of what loaded is read (its frame, view and typed form), then
+/// the body's are resized, replaced and removed in turn ([docxEditCharts]);
+/// nothing may come out of those edits. Every table of what loaded is read
+/// (its properties, its rows' and its cells', the grid, nested tables), then
+/// gets a row added and merges over a range of its cells; only
+/// [ArgumentError] may come out of those edits.
 /// A table the file left without rows is a read one: the save writes it as
 /// read and throws no [StateError].
 ///
@@ -399,13 +426,14 @@ Iterable<FuzzCase> docxFuzzCases(int seed, int count) {
 /// `numbering.addBulletList()` run before the save. When the properties
 /// loaded, they are set to [fuzzProperties]. A paragraph added to the body
 /// and the one added to the last section's footer each get a picture, a
-/// bookmark pair and two hyperlinks (`_addInlines`).
+/// chart ([fuzzChart]), a bookmark pair and two hyperlinks (`_addInlines`).
 ///
 /// The model makes nothing worse: `save()` may throw nothing, the saved
 /// bytes must open, and their body, styles and numbering must load unless
 /// the input's did not; the styles then hold the id `ensure` returned, the
 /// numbering has one instance more, the body (and the footer, when its
-/// edits were saved) holds the picture, bookmark and link added, and the
+/// edits were saved) holds the picture, chart (read back typed), bookmark and
+/// link added, and the
 /// properties hold the title set. A failure there is a [StateError]
 /// naming the step, so a [DocxReadException] from a later step cannot pass
 /// for a refused file.
@@ -447,6 +475,7 @@ void exerciseDocx(Uint8List bytes) {
   bool footerLinks = false;
   if (blocks != null) {
     _walk(blocks!);
+    docxEditCharts(blocks!);
     docxEditTables(blocks!);
     final DocxParagraph added = body!.addParagraph('x')..addRun('y');
     linkAdded = _addInlines(added, stylesReadable: styles != null, refused);
@@ -543,7 +572,8 @@ const String fuzzUrl = 'https://example.com/fuzz';
 const String fuzzBookmark = 'Fuzz_mark';
 
 /// Adds to [paragraph] a picture of `png4x2`, a bookmark pair named
-/// [fuzzBookmark] and, unless the styles could not be read, hyperlinks to
+/// [fuzzBookmark] around it, a chart of [fuzzChart] named [fuzzChartName]
+/// and, unless the styles could not be read, hyperlinks to
 /// [fuzzUrl] and to that bookmark, then a picture inside nothing else.
 ///
 /// Nothing of it may throw, except [DocxReadException] from a hyperlink when
@@ -562,6 +592,7 @@ bool _addInlines(
     description: 'Fuzzed',
   );
   paragraph.addBookmarkEnd(start);
+  paragraph.addChart(DocxChart(fuzzChart, name: fuzzChartName));
   try {
     paragraph
       ..addHyperlink('link', url: fuzzUrl, tooltip: 'Fuzz')
@@ -775,7 +806,88 @@ void _inline(DocxInline inline) {
         image?.bytes.length,
       ].toString();
     }
+    if (content is DocxChartDrawing) {
+      final DocxChart? typed = content.typed;
+      <Object?>[
+        content.widthPt,
+        content.heightPt,
+        content.name,
+        content.description,
+        content.floating,
+        content.view?.kind,
+        content.view?.series.length,
+        content.view?.title,
+        typed?.chart.kind,
+        typed?.widthPt,
+        typed?.name,
+      ].toString();
+    }
   }
+}
+
+/// The chart the walk adds and replaces charts with: a column chart of two
+/// series over three categories.
+final Chart fuzzChart = Chart(
+  kind: ChartKind.column,
+  series: <ChartSeries>[
+    for (final (String name, List<double?> values) in <(String, List<double?>)>[
+      ('North', <double?>[1, 2, 3]),
+      ('South', <double?>[4, 5, 6]),
+    ])
+      ChartSeries(
+        name: ChartData<String>(values: <String?>[name]),
+        categories: ChartData<Object>(values: <Object?>['a', 'b', 'c']),
+        values: ChartData<double>(values: values),
+      ),
+  ],
+);
+
+/// The name of the chart the walk adds.
+const String fuzzChartName = 'Fuzz chart';
+
+/// Edits every chart of the runs of [blocks] (cells and nested tables
+/// included), in turn: the first is resized to 100 by 80 points, the second
+/// replaced by [fuzzChart], the third removed, and so on. The index is a
+/// chart's and the size and chart are valid, so none of the errors those
+/// edits document may come out, whatever the file holds: anything thrown
+/// propagates. Returns the number of edits made.
+int docxEditCharts(List<DocxBlock> blocks) {
+  int n = 0;
+  void run(DocxRun r) {
+    for (int i = 0; i < r.content.length; i++) {
+      if (r.content[i] is! DocxChartDrawing) continue;
+      switch (n++ % 3) {
+        case 0:
+          r.resizeChartAt(i, widthPt: 100, heightPt: 80);
+        case 1:
+          r.replaceChartAt(i, fuzzChart);
+        default:
+          r.removeChartAt(i);
+          i--;
+      }
+    }
+  }
+
+  void inline(DocxInline i) {
+    if (i is DocxRun) run(i);
+    if (i is DocxHyperlink) i.inlines.forEach(inline);
+    if (i is DocxField) i.result.forEach(inline);
+  }
+
+  void walk(List<DocxBlock> blocks) {
+    for (final DocxBlock block in blocks) {
+      if (block is DocxParagraph) block.inlines.toList().forEach(inline);
+      if (block is! DocxTable) continue;
+      for (final DocxTableRow row in block.rows) {
+        for (final DocxTableCell cell in row.cells) {
+          walk(cell.blocks.toList());
+        }
+      }
+    }
+  }
+
+  walk(blocks);
+  return n;
 }
 
 /// Reads every typed property of [table], its rows and its cells, and walks
@@ -964,7 +1076,7 @@ void _run(DocxRunProperties r) => <Object?>[
 ].toString();
 
 /// Throws a [StateError] unless [blocks] of the saved [story] hold the
-/// picture and the bookmark that [_addInlines] added and, when [linkAdded],
+/// picture, the chart (typed) and the bookmark that [_addInlines] added and, when [linkAdded],
 /// its hyperlink to [fuzzUrl].
 void _checkAdded(
   String story,
@@ -972,6 +1084,7 @@ void _checkAdded(
   required bool linkAdded,
 }) {
   bool picture = false;
+  bool chart = false;
   bool bookmark = false;
   bool link = false;
   void inline(DocxInline i) {
@@ -983,6 +1096,12 @@ void _checkAdded(
     if (i is DocxField) i.result.forEach(inline);
     if (i is! DocxRun) return;
     for (final DocxRunContent c in i.content) {
+      if (c is DocxChartDrawing && c.name.startsWith(fuzzChartName)) {
+        if (c.typed?.chart.kind != ChartKind.column) {
+          throw StateError('the saved chart of the $story reads untyped');
+        }
+        chart = true;
+      }
       if (c is DocxPicture && c.name.startsWith('Fuzz picture')) {
         if (c.image != OfficeImage(png4x2)) {
           throw StateError('the saved picture of the $story shows no image');
@@ -1005,10 +1124,10 @@ void _checkAdded(
   }
 
   walk(blocks);
-  if (!picture || !bookmark || (linkAdded && !link)) {
+  if (!picture || !chart || !bookmark || (linkAdded && !link)) {
     throw StateError(
       'the saved $story lacks what was added: picture $picture, '
-      'bookmark $bookmark, link $link',
+      'chart $chart, bookmark $bookmark, link $link',
     );
   }
 }

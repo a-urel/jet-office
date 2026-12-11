@@ -431,10 +431,14 @@ typedef BuiltChartDrawing = ({
 /// effect extent, an empty `wp:cNvGraphicFramePr`, and one `a:graphic`
 /// holding one `c:chart` that names the chart relationship.
 ///
-/// **An estimate** until the owner's `chart_reference.docx` (decision 0028,
-/// point 11; plan Part 2c): Word may write `a:graphicFrameLocks`, other
-/// distances or `wp14` ids. This is the one place the frame is written, so
-/// P4 corrects it here.
+/// Word's own frame (the owner's `chart_reference.docx`, Word for Mac
+/// 16.114.4) is this one but for three things it adds, which this writer
+/// leaves out: `wp14:anchorId` and `wp14:editId` (random ids under
+/// `mc:Ignorable`), an effect extent of the chart's 1 point border on the
+/// right and bottom (`r="12700" b="12700"`, which Word computes again), and
+/// `w:noProof` on the run. Word writes no `a:graphicFrameLocks` and no
+/// distance from the text, and names a chart `Chart N` (`Grafik N` in
+/// Turkish) by a counter of its own (`docs/docx-model.md`, "Charts").
 ///
 /// [declaredAbove] is the prefix to namespace bindings in scope where it is
 /// written. `wp` is declared on `wp:inline`, `a` on `a:graphic`, and `c` and

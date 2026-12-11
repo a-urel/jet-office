@@ -391,6 +391,58 @@ void main() {
       return out.toString();
     }
 
+    test('the new section gets an inline column chart of two series, '
+        'bound to its embedded workbook, which reads back typed', () {
+      writeOnly(input, <String>{'d1_paragraphs.docx', 'c3_charts.docx'});
+      final StringBuffer out = StringBuffer();
+      expect(run(out: out), 0, reason: '$out');
+      final DocxDocument doc = edited('d1_paragraphs.docx');
+      final List<DocxBlock> blocks = doc.body.blocks;
+      final DocxParagraph links = blocks[blocks.length - 4] as DocxParagraph;
+      final DocxChartDrawing chart = links.inlines
+          .whereType<DocxRun>()
+          .expand((DocxRun r) => r.content)
+          .whereType<DocxChartDrawing>()
+          .single;
+      expect(chart.name, modelChartName);
+      expect(chart.floating, isFalse);
+      final Chart typed = chart.typed!.chart;
+      expect(typed.kind, ChartKind.column);
+      expect(
+        typed.series.map((ChartSeries s) => s.name.values.single),
+        <String>['North', 'South'],
+      );
+      expect(typed.series.last.values.reference, r'Sheet1!$C$2:$C$4');
+      final Archive after = ZipDecoder().decodeBytes(
+        File('${output.path}/d1_paragraphs.docx').readAsBytesSync(),
+      );
+      expect(after.findFile('word/charts/chart1.xml'), isNotNull);
+      expect(after.findFile('word/charts/_rels/chart1.xml.rels'), isNotNull);
+      final XlsxSheet sheet = XlsxWorkbook.open(
+        after
+            .findFile('word/embeddings/Microsoft_Excel_Worksheet.xlsx')!
+            .content,
+      ).sheets.single;
+      expect(sheet.cellAt(0, 2)?.value, 'South');
+      // A document holding charts gets one more, under free names.
+      final Archive charts = ZipDecoder().decodeBytes(
+        File('${output.path}/c3_charts.docx').readAsBytesSync(),
+      );
+      expect(charts.findFile('word/charts/chart7.xml'), isNotNull);
+    });
+
+    test('reports a chart that does not read back', () {
+      expect(
+        corrupted(
+          'word/charts/chart1.xml',
+          (String x) => x
+              .replaceFirst('<c:barChart>', '<c:radarChart>')
+              .replaceFirst('</c:barChart>', '</c:radarChart>'),
+        ),
+        contains('the added chart is missing'),
+      );
+    });
+
     test('reports a picture that does not read back', () {
       expect(
         corrupted(

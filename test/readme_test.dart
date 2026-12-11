@@ -183,6 +183,16 @@ DocxResult docxTemplateFill(Uint8List templateBytes, Uint8List logoPng) {
   return invoice;
 }
 
+DocxDocument docxChart(Chart salesChart) {
+  final DocxDocument report = DocxDocument();
+  report.body
+      .addParagraph('Satışlar:')
+      .addChart(
+        DocxChart(salesChart, widthPt: 360, heightPt: 216, name: 'Satışlar'),
+      );
+  return report;
+}
+
 XlsxResult modelGenerate() {
   final XlsxWorkbook book = XlsxWorkbook();
   final XlsxSheet prices = book.addSheet('Prices');
@@ -370,6 +380,33 @@ void main() {
         if (b is DocxParagraph) b.text,
     ];
     expect(texts, <String>['', 'Annual report']);
+  });
+
+  test('README DOCX chart block adds a chart that reads back typed', () {
+    final DocxDocument report = docxChart(
+      Chart(
+        kind: ChartKind.column,
+        series: <ChartSeries>[
+          ChartSeries(
+            name: ChartData<String>(values: <String?>['Kuzey']),
+            categories: ChartData<Object>(values: <Object?>['Q1', 'Q2']),
+            values: ChartData<double>(values: <double?>[1, 2]),
+          ),
+        ],
+      ),
+    );
+    final DocxResult saved = report.save();
+    expect(saved.warnings, isEmpty);
+    final DocxParagraph p =
+        DocxDocument.open(saved.bytes).body.blocks.last as DocxParagraph;
+    final DocxChartDrawing chart = p.inlines
+        .whereType<DocxRun>()
+        .expand((DocxRun r) => r.content)
+        .whereType<DocxChartDrawing>()
+        .single;
+    expect(chart.name, 'Satışlar');
+    expect((chart.widthPt, chart.heightPt), (360.0, 216.0));
+    expect(chart.typed?.chart.kind, ChartKind.column);
   });
 
   test('README quick start block is clean', () {

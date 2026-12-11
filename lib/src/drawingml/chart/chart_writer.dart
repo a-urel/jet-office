@@ -112,7 +112,9 @@ final class DrawingChartWritten {
 /// The space's `externalData`, when set, is written as `c:externalData`
 /// naming its relationship id, with a `c:autoUpdate` when it has one, after
 /// the part's `c:txPr` and before `c:printSettings` (the schema's order); a
-/// space without it writes the part as Excel writes it in a workbook.
+/// space without it writes the part as Excel writes it in a workbook. The
+/// part ends in Excel's `c:printSettings` unless the space's
+/// `printSettings` is off, as Word writes a document's part.
 ///
 /// Throws an [ArgumentError] when the chart's kind is not column, bar, line,
 /// area, pie, donut, scatter or combination, when it has centre text (a part
@@ -440,18 +442,20 @@ final class _ChartWriter {
       use: DrawingTextUse.chartSpace,
     );
     _writeExternalData();
-    w.start('c:printSettings');
-    w.empty('c:headerFooter');
-    w.empty('c:pageMargins', <String, String>{
-      'b': '0.75',
-      'l': '0.7',
-      'r': '0.7',
-      't': '0.75',
-      'header': '0.3',
-      'footer': '0.3',
-    });
-    w.empty('c:pageSetup');
-    w.end();
+    if (space.printSettings) {
+      w.start('c:printSettings');
+      w.empty('c:headerFooter');
+      w.empty('c:pageMargins', <String, String>{
+        'b': '0.75',
+        'l': '0.7',
+        'r': '0.7',
+        't': '0.75',
+        'header': '0.3',
+        'footer': '0.3',
+      });
+      w.empty('c:pageSetup');
+      w.end();
+    }
     w.end();
   }
 

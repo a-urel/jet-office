@@ -55,13 +55,26 @@ final DateTime _fixedTime = DateTime(1980);
 /// archive 4.6 adds that field to each central header, from the same local
 /// `DateTime` as the DOS fields, so its seconds depend on the time zone.
 /// Fixed, the bytes are equal on every machine, which the fuzz corpus's
-/// pinned checksums need.
+/// pinned checksums need. Only the headers of the central directory the end
+/// record names are patched, one after another, so a stored entry that is
+/// itself a ZIP (a DOCX chart's embedded workbook) is left as it is.
 Uint8List _fixUnixTimes(Uint8List zip) {
   final ByteData d = ByteData.sublistView(zip);
-  for (int i = 0; i + 46 <= zip.length; i++) {
-    if (d.getUint32(i, Endian.little) != _centralSignature) continue;
+  int endAt = -1;
+  for (int i = zip.length - 22; i >= 0; i--) {
+    if (d.getUint32(i, Endian.little) == _endSignature) {
+      endAt = i;
+      break;
+    }
+  }
+  if (endAt < 0) return zip;
+  final int count = d.getUint16(endAt + 10, Endian.little);
+  int i = d.getUint32(endAt + 16, Endian.little);
+  for (int n = 0; n < count && i + 46 <= zip.length; n++) {
+    if (d.getUint32(i, Endian.little) != _centralSignature) break;
     final int nameLength = d.getUint16(i + 28, Endian.little);
     final int extraLength = d.getUint16(i + 30, Endian.little);
+    final int commentLength = d.getUint16(i + 32, Endian.little);
     int at = i + 46 + nameLength;
     final int end = at + extraLength;
     while (at + 4 <= end) {
@@ -73,6 +86,7 @@ Uint8List _fixUnixTimes(Uint8List zip) {
       }
       at += 4 + size;
     }
+    i = end + commentLength;
   }
   return zip;
 }

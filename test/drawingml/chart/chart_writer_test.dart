@@ -2350,6 +2350,49 @@ void main() {
     );
   });
 
+  group('print settings', () {
+    DrawingChartSpace space({required bool printSettings}) => DrawingChartSpace(
+      chart: _chart(ChartKind.column),
+      language: 'tr-TR',
+      ids: const DrawingChartIds(
+        categoryAxis: 1690013631,
+        valueAxis: 1469245055,
+        series: <String>['{00000000-8918-7940-9A01-4B67489FEBC8}'],
+      ),
+      autoTitle: true,
+      printSettings: printSettings,
+    );
+
+    test("are Excel's by default, and none when off, as Word writes", () {
+      expect(
+        DrawingChartSpace(chart: _chart(ChartKind.column)).printSettings,
+        isTrue,
+      );
+      final String on = _xml(
+        writeDrawingChartSpace(space(printSettings: true), _office),
+      );
+      final String off = _xml(
+        writeDrawingChartSpace(space(printSettings: false), _office),
+      );
+      expect(on, excelColumnChart);
+      expect(_count(off, '<c:printSettings'), 0);
+      _expectWellFormed(off);
+      expect(
+        off,
+        on.replaceFirst(RegExp('<c:printSettings>.*</c:printSettings>'), ''),
+      );
+    });
+
+    test('take part in equality', () {
+      expect(space(printSettings: true), isNot(space(printSettings: false)));
+      expect(space(printSettings: false), space(printSettings: false));
+      expect(
+        space(printSettings: false).hashCode,
+        space(printSettings: false).hashCode,
+      );
+    });
+  });
+
   group('external data', () {
     DrawingChartWritten written(DrawingChartExternalData? data) =>
         writeDrawingChartSpace(

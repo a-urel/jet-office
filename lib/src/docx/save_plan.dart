@@ -300,12 +300,22 @@ final class SavePlan {
   ///   embedded workbook rewritten in place or a new one related, and its
   ///   chart style and colour style relationships dropped on a kind change;
   /// - a read chart otherwise: nothing.
+  ///
+  /// A read part whose relationships part cannot be read is never rewritten
+  /// nor its relationships copied: a replaced chart's part is then a new one
+  /// as an added chart's (the read part, its relationships and the story's
+  /// relationship to it stay as read, as after a removal), and a copy's part
+  /// holds the read bytes without relationships.
   void _planChart(String story, DocxChartDrawing chart) {
     final DocxChartContent? content = chartDrawingContent(chart);
     final DocxChartPart? read = chartDrawingPart(chart);
+    final bool readable = read != null && _relationshipsReadable(read.partName);
     if (read != null && !isCopiedChart(chart)) {
-      if (content != null) _rewriteChart(read.partName, content);
-      return;
+      if (content == null) return;
+      if (readable) {
+        _rewriteChart(read.partName, content);
+        return;
+      }
     }
     final OpcPackage opc = _package.package;
     final ({String name, int number}) free = _freeChartName();
@@ -319,9 +329,9 @@ final class SavePlan {
     if (content == null) {
       // A template copy of a read chart as read.
       planned.bytes = _currentBytes(read!.partName);
-      _copyRelationships(read.partName, name);
+      if (readable) _copyRelationships(read.partName, name);
     } else {
-      if (read != null) {
+      if (readable) {
         final String? kept = content.workbookPart == null
             ? null
             : content.externalData?.relationshipId;
@@ -341,6 +351,17 @@ final class SavePlan {
       type: drawingChartRelationshipType,
       target: relationshipTargetFrom(story, name),
     );
+  }
+
+  /// Whether the relationships of the part [name] can be read (it has none,
+  /// or a relationships part that parses).
+  bool _relationshipsReadable(String name) {
+    try {
+      _package.package.peekRelationships(name);
+      return true;
+    } on OpcFormatException {
+      return false;
+    }
   }
 
   /// Rewrites the read chart part [name] for [content], once per save: the
@@ -365,6 +386,15 @@ final class SavePlan {
           shared = true;
         }
         if (!shared) _detached.add(opc.detachPart(target));
+      }
+    }
+    if (content.workbookPart == null) {
+      // A new workbook takes the place of the read one: a chart part has one
+      // package relationship at most. The read workbook part stays (Ruling 9).
+      for (final OpcRelationship rel in opc.peekRelationships(name).toList()) {
+        if (!rel.external && rel.type == chartPackageRelationshipType) {
+          opc.removeRelationship(name, rel.id);
+        }
       }
     }
     final String id = _relateWorkbook(name, content);
@@ -404,6 +434,14 @@ final class SavePlan {
   /// `word/embeddings/Microsoft_Excel_Worksheet{k}.xlsx` (k none, then 1, 2,
   /// ... as Word numbers them), declares the `xlsx` default when missing,
   /// and relates it from [chart] under [id] or the lowest free `rId<n>`.
+  ///
+  /// The name is English Word's whatever the document's language: Word
+  /// names the part after its own name of the object type, each character
+  /// outside ASCII letters and digits a `_` (Turkish Word's "Microsoft Excel
+  /// Çalışma Sayfası" gives `Microsoft_Excel__al__ma_Sayfas_.xlsx`, then
+  /// `..._1.xlsx`; the owner's `chart_reference.docx`), and finds it by the
+  /// relationship, never by the name. With no chart style or colour part
+  /// beside it, the relationship is `rId1` where Word's is `rId3`.
   String _addWorkbook(String chart, Uint8List bytes, {String? id}) {
     final OpcPackage opc = _package.package;
     final String folder = opc.isNewPartName('/word/embeddings/_')

@@ -25,10 +25,10 @@ const int _cases = 300;
 /// Adler-32 of every case's mutation and bytes, computed once on the VM. The
 /// Chrome leg compares it, which proves both get the same cases. A change to
 /// the corpus (the `t1_*`, `t2_*` and `t3_*` templates, `t3_pictures`,
-/// `t3_anchored` and the fill data's pictures among them,
+/// `t3_anchored`, `c3_template` and the fill data's pictures among them,
 /// `template_documents.dart`, `t3_documents.dart`, `sectionsByHand`), to the
 /// mutations or to the `package:archive` version resolved changes it.
-const int _casesDigest = 2149680351;
+const int _casesDigest = 2146908150;
 
 /// Adler-32 of [data], in arithmetic that stays exact in a browser.
 int _adler32(List<int> data) {
@@ -42,7 +42,7 @@ int _adler32(List<int> data) {
 }
 
 void main() {
-  test('the corpus is the eleven templates, and each opens and fills', () {
+  test('the corpus is the twelve templates, and each opens and fills', () {
     final List<({String name, Uint8List bytes})> corpus = templateFuzzCorpus();
     expect(
       <String>[for (final c in corpus) c.name],
@@ -58,6 +58,7 @@ void main() {
         't3_contract_template',
         't3_pictures_template',
         't3_anchored_template',
+        'c3_template',
       ],
     );
     for (final ({String name, Uint8List bytes}) entry in corpus) {

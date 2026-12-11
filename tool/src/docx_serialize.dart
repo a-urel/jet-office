@@ -343,8 +343,8 @@ Map<String, bool> _storyParts(Map<String, Uint8List> entries) {
 /// (and its grid), row and cell, of each section and of the blocks of each
 /// story it has as its own, of the document defaults and each style, of
 /// each level of each abstract list definition, and the document properties.
-/// The typed members of each picture, hyperlink and bookmark count too.
-/// Returns how many were set.
+/// The typed members of each picture, chart, hyperlink and bookmark count
+/// too. Returns how many were set.
 ///
 /// A value the model cannot read throws. The styles, numbering and settings
 /// parts and every story a section names are loaded by this.
@@ -405,6 +405,7 @@ int _blocks(List<DocxBlock> blocks) {
               set += _run(held.properties);
               for (final DocxRunContent content in held.content) {
                 if (content is DocxPicture) set += _picture(content);
+                if (content is DocxChartDrawing) set += _chart(content);
               }
             }
           });
@@ -446,6 +447,17 @@ int _picture(DocxPicture picture) => _count(<Object?>[
   picture.name,
   picture.description,
   picture.image,
+]);
+
+/// Reads the typed members of [chart]: its size, name and description, and
+/// its chart part as a view and in typed form (C3).
+int _chart(DocxChartDrawing chart) => _count(<Object?>[
+  chart.widthPt,
+  chart.heightPt,
+  chart.name,
+  chart.description,
+  chart.view,
+  chart.typed,
 ]);
 
 /// Reads the document properties [p]: every field, and each custom one.

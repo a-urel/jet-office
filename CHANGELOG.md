@@ -317,8 +317,34 @@
   `templateTagNotTyped`, since "placeholder" now means a picture
   placeholder. The design spec still uses the old names.
 
+#### Phase 4, DOCX charts, C3
+
+- Charts in Word documents (decision 0028): a chart in the body, a cell, a
+  header or a footer reads as a `DocxChartDrawing` with its size, name, alt
+  text, whether it floats, the `Chart` it shows (`view`, in the document
+  theme's colours) and, when writing it again loses nothing, a typed
+  `DocxChart`. `DocxParagraphCharts.addChart` adds an inline chart with an
+  embedded workbook built by `XlsxWorkbook`, which Word's Edit Data opens;
+  `DocxRunCharts.replaceChartAt`, `resizeChartAt` and `removeChartAt` edit
+  one as one recorded edit, rewriting its embedded data in place when it
+  can. `DocxReadLimits.maxChartPartBytes` caps a chart part; two warning
+  codes, `chartInvalid` and `chartDataReplaced`. The template fill leaves
+  charts alone, and a repeated block gives each copy a chart part and
+  workbook of its own.
+- Word's chart parts, settled against the owner's `chart_reference.docx`: a
+  chart the model adds to a document writes no `c:printSettings`, as Word
+  does (an XLSX chart still writes Excel's), and its embedded workbook's
+  table has no filter and no style, as Word's.
+- Verification: the `c3_*` fixtures, charts in `tool/round_trip_docx.dart`,
+  `tool/edit_docx.dart` and `tool/fill_docx.dart` in CI, chart cases in the
+  DOCX, chart and template fuzz runs, and `tool/write_c3_check.dart` for the
+  owner's Word check (`docs/word-checks.md`, "C3", open).
+
 ### Changed
 
+- DOCX (C3): `DocxRunContent` has a new subtype, `DocxChartDrawing`; a chart
+  that read as `DocxOpaqueRunContent` before reads as one now, so an
+  exhaustive `switch` over `DocxRunContent` needs a case for it.
 - Workbook model (W6): `XlsxSheet.removePicture` is now `removePictureAt`,
   `XlsxSheet.movePicture` is now `movePictureAt`,
   `XlsxFormulaTokenKind.open` and `close` are now `parenOpen` and

@@ -508,6 +508,7 @@ final class _ChartReader {
       ),
       autoTitle: autoTitle,
       externalData: externalData,
+      printSettings: root.child('printSettings') != null,
     );
     counts?.typedChecks++;
     final DrawingChartWritten written;

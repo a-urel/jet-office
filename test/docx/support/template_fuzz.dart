@@ -29,6 +29,7 @@ import 'package:jet_office/jet_office.dart';
 import '../../../tool/src/docx_ids.dart';
 import '../../../tool/src/fill_data.dart';
 import '../../../tool/src/part_compare.dart';
+import '../../fixtures/c3_fixtures.dart' show c3Template;
 import '../../fixtures/docx_fixtures.dart'
     show
         t1MergeFieldsTemplate,
@@ -37,8 +38,8 @@ import '../../fixtures/docx_fixtures.dart'
         t2ValuesTemplate;
 import '../../support/fuzz_mutations.dart';
 import '../../support/read_xlsx.dart';
-import '../../xlsx/read/support/zip_builder.dart';
-import 'docx_fuzz.dart' show docxAttributeMutation, docxFuzzTokens;
+import 'docx_fuzz.dart'
+    show docxAttributeMutation, docxFuzzTokens, docxRebuildStored;
 import 't3_documents.dart';
 import 'template_documents.dart';
 
@@ -71,8 +72,10 @@ export '../../support/fuzz_mutations.dart' show FuzzCase, mutatedPart;
 /// the header, a cell and a repeated row, text tags of pictures, a text
 /// value, a missing name and a placeholder in a tracked insertion) and
 /// `t3_anchored_template` (the template of `t3_anchored`: a floating logo
-/// placeholder in the header and a square-wrapped one in the body), each
-/// rebuilt with stored entries.
+/// placeholder in the header and a square-wrapped one in the body) and
+/// `c3_template` (`c3Template()`: a chart in a repeated block, copied once
+/// per item, C3), each rebuilt with stored entries, a chart's embedded
+/// workbook too.
 List<({String name, Uint8List bytes})> templateFuzzCorpus() =>
     <({String name, Uint8List bytes})>[
       (name: 't1_template', bytes: _rebuild(t1ValuesTemplate())),
@@ -106,6 +109,7 @@ List<({String name, Uint8List bytes})> templateFuzzCorpus() =>
       (name: 't3_contract_template', bytes: _rebuild(t3ContractTemplate())),
       (name: 't3_pictures_template', bytes: _rebuild(t3PicturesTemplate())),
       (name: 't3_anchored_template', bytes: _rebuild(t3AnchoredTemplate())),
+      (name: 'c3_template', bytes: _rebuild(c3Template())),
     ];
 
 /// A paragraph of one run of [text].
@@ -157,11 +161,9 @@ Uint8List sectionsByHand() {
   );
 }
 
-/// [zip] with the same entries in the same order, written again stored.
-Uint8List _rebuild(Uint8List zip) => buildZipOrdered(<(String, List<int>)>[
-  for (final MapEntry<String, Uint8List> e in readXlsxBytes(zip).entries)
-    (e.key, e.value),
-], store: true);
+/// [zip] with the same entries in the same order, written again stored, a
+/// chart's embedded workbook too (`docxRebuildStored`).
+Uint8List _rebuild(Uint8List zip) => docxRebuildStored(zip);
 
 /// Whether the part [name] holds a story whose tags the fill fills: the main
 /// part, a header or a footer. The extra mutations go there.

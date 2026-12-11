@@ -7,8 +7,9 @@
 ///
 /// For every `*.docx` in the first directory it opens the document with
 /// `DocxDocument.open`, reads the body, reads every typed property
-/// of every paragraph, run, picture, hyperlink, bookmark, style, list level and
-/// section, the blocks of every story and the document properties, which loads
+/// of every paragraph, run, picture, chart (its view and typed form, which
+/// opens its part), hyperlink, bookmark, style, list level and section, the
+/// blocks of every story and the document properties, which loads
 /// the styles, numbering and settings parts, the headers and footers and the
 /// properties parts, saves it and writes the bytes to `<outDir>/<name>.docx`.
 /// It then compares the saved package with the input by `comparePackages`

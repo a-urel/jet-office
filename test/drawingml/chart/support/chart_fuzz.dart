@@ -8,7 +8,7 @@
 /// runs any range by hand.
 ///
 /// A seed gives the same cases on the VM and in a browser: [Xorshift32]
-/// stays within 32 bits, and the corpus is text (the Excel parts as
+/// stays within 32 bits, and the corpus is text (the Excel and Word parts as
 /// committed, the C1 and C2 parts as the writer writes them), never a ZIP,
 /// so no deflater is involved (decision 0006).
 ///
@@ -29,6 +29,7 @@ import '../../../fixtures/c2_fixtures.dart';
 import '../../../support/fuzz_mutations.dart';
 import 'excel_charts.dart';
 import 'excel_charts_j4.dart';
+import 'word_charts.dart';
 
 export '../../../support/fuzz_mutations.dart' show FuzzCase, Xorshift32;
 
@@ -60,6 +61,12 @@ final List<_Entry> _corpus = <_Entry>[
       bytes: utf8.encode(part),
       theme: ChartTheme.office,
     ),
+  for (final (int i, String part) in wordCharts.indexed)
+    (
+      name: 'word_chart${i + 1}',
+      bytes: utf8.encode(part),
+      theme: ChartTheme.office,
+    ),
   for (final (String fixture, List<C1Chart> charts)
       in <(String, List<C1Chart>)>[
         for (final String fixture in _fixtures) (fixture, c1Charts(fixture)),
@@ -78,11 +85,15 @@ final List<_Entry> _corpus = <_Entry>[
 /// The two parts of the owner's `chart_defaults.xlsx` as `excel_column` and
 /// `excel_line` (`excel_charts.dart`), the seven of the owner's
 /// `chart_reference_j4.xlsx` as `excel_j4_chart<n>` (`excel_charts_j4.dart`),
-/// then every chart of `c1_kinds`, of `c1_options` and of `c2_kinds`, written
-/// by `writeDrawingChartSpace` in its own theme, as `<fixture>_chart<n>` (`n`
-/// from 1, in part order). Each reads typed in the theme [chartFuzzTheme]
-/// gives it, but `excel_j4_chart5`, a combination whose category labels Excel
-/// writes `nextTo` where the writer writes `low`, which reads as a view only.
+/// the four of the owner's `chart_reference.docx` (Word, C3) as
+/// `word_chart<n>` (`word_charts.dart`), then every chart of `c1_kinds`, of
+/// `c1_options` and of `c2_kinds`, written by `writeDrawingChartSpace` in its
+/// own theme, as `<fixture>_chart<n>` (`n` from 1, in part order). Each reads
+/// typed in the theme [chartFuzzTheme] gives it, but `excel_j4_chart5`, a
+/// combination whose category labels Excel writes `nextTo` where the writer
+/// writes `low`, and Word's four, whose caches spell Word's sample numbers
+/// with 17 digits (`docs/drawingml-charts.md`, "Word's parts"), which read as
+/// views only.
 List<({String name, Uint8List bytes})> chartFuzzCorpus() =>
     <({String name, Uint8List bytes})>[
       for (final _Entry e in _corpus) (name: e.name, bytes: e.bytes),

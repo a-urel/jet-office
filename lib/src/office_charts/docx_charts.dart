@@ -186,6 +186,7 @@ extension DocxRunCharts on DocxRun {
             ),
       dataReplaced: inPlace == null ? !source.added : source.dataReplaced,
       dropStyles: !source.added && source.readKind != chart.kind,
+      printSettings: typed?.printSettings ?? false,
     );
     final DocxChartDrawing next = replacedChartDrawing(old, content);
     _swap(index, next);
@@ -277,6 +278,7 @@ DocxChartContent _content(
   DrawingChartExternalData? externalData,
   bool dataReplaced = false,
   bool dropStyles = false,
+  bool printSettings = false,
 }) {
   final List<DrawingChartIssue> issues = DrawingChart.created(
     DrawingChartSpace(
@@ -287,6 +289,7 @@ DocxChartContent _content(
       externalData:
           externalData ??
           const DrawingChartExternalData('rId1', autoUpdate: false),
+      printSettings: printSettings,
     ),
     theme,
   ).issues;
@@ -303,6 +306,7 @@ DocxChartContent _content(
     charactersRemoved: issues.contains(DrawingChartIssue.invalidCharacter),
     dataReplaced: dataReplaced,
     dropStyles: dropStyles,
+    printSettings: printSettings,
   );
 }
 

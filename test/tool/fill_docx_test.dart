@@ -625,6 +625,65 @@ void main() {
     );
   });
 
+  test('accepts a section that copies a chart: each copy its own chart '
+      'part, relationships part and embedded workbook', () {
+    put('c3_template.docx', fixture('c3_template'));
+    put('c3_charts.docx', fixture('c3_charts'));
+    final StringBuffer out = StringBuffer();
+    expect(run(out: out), 0, reason: '$out');
+    final Map<String, Uint8List> filled = readXlsxBytes(
+      File('${output.path}/c3_template.docx').readAsBytesSync(),
+    );
+    expect(
+      filled.keys.where(
+        (String k) => RegExp(r'^word/charts/chart\d+\.xml$').hasMatch(k),
+      ),
+      hasLength(3),
+    );
+  });
+
+  test('reports a chart part added that no copied chart names', () {
+    put('c3_charts.docx', fixture('c3_charts'));
+    final StringBuffer out = StringBuffer();
+    expect(
+      run(
+        out: out,
+        corruptForTest: (String name, Uint8List saved) =>
+            buildZip(<String, List<int>>{
+              ...readXlsxBytes(saved),
+              'word/charts/chart9.xml': readXlsxBytes(
+                saved,
+              )['word/charts/chart1.xml']!,
+            }),
+      ),
+      1,
+    );
+    expect(
+      out.toString(),
+      contains('a part outside the allowed set: word/charts/chart9.xml'),
+    );
+  });
+
+  test('reports a chart part the template had that changed', () {
+    put('c3_template.docx', fixture('c3_template'));
+    final StringBuffer out = StringBuffer();
+    expect(
+      run(
+        out: out,
+        corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+          saved,
+          'word/charts/chart1.xml',
+          (String xml) => xml.replaceFirst('tr-TR', 'de-DE'),
+        ),
+      ),
+      1,
+    );
+    expect(
+      out.toString(),
+      contains('a part outside the allowed set: word/charts/chart1.xml'),
+    );
+  });
+
   test('accepts a placeholder whose value is null, kept silently', () {
     // `logo` is null: the header's placeholder stays with its alt text and
     // no warning, and the tool accepts that; removing its alt text is

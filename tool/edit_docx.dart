@@ -34,8 +34,10 @@
 /// * it appends a paragraph `A picture, links to jet_office and the added
 ///   heading.`: a run `A picture`, a 4 by 2 pixel PNG picture
 ///   (`addPicture`, 3 by 1.5 points), a run, an external link `jet_office` to
-///   `https://example.com/jet-office` and an internal link `the added heading`
-///   to the bookmark `Model_edit` (`addHyperlink`);
+///   `https://example.com/jet-office`, an internal link `the added heading`
+///   to the bookmark `Model_edit` (`addHyperlink`) and, last, an inline
+///   column chart `Model chart` of two series, `North` and `South`, over
+///   `a`, `b` and `c` (`addChart`, C3), bound to its embedded workbook;
 /// * it appends a paragraph `Added by the model` styled with
 ///   `styles.ensure(DocxBuiltInStyle.heading1)`: the document's own heading
 ///   style, whatever its id (`Balk1` under a Turkish Word), or Word's
@@ -55,7 +57,8 @@
 /// break of its own, so `addSection` added a paragraph for it. The run must be
 /// bold, the heading must have the style `ensure` returned and the bookmark
 /// with an id its end shares, the picture the PNG at its size, the links their
-/// targets, the list items the new list's number, the document one section
+/// targets, the chart typed, a column chart of its two series bound to the
+/// embedded sheet `Sheet1`, the list items the new list's number, the document one section
 /// more and the title set, the footer its two fields, in both last sections,
 /// and the table the width of the landscape page. Last, `comparePackages` from
 /// `tool/src/part_compare.dart` must find differences only in the allowed
@@ -66,9 +69,12 @@
 /// the extended properties part if the file lacks that too: an extended part
 /// added beside a core part the file had is a problem), at most one media
 /// part the file lacked (none when the file has the PNG already: the picture
-/// shares it), `[Content_Types].xml` when the edit created a part, and the
-/// main part's relationships, which may only gain relationships of the
-/// hyperlink and image types, and of the footer, styles and numbering types
+/// shares it), at most one chart part (`charts/chart{n}.xml` beside the main
+/// part), its relationships part and one embedded workbook
+/// (`embeddings/*.xlsx`) the file lacked, `[Content_Types].xml` when the
+/// edit created a part, and the main part's relationships, which may only
+/// gain relationships of the hyperlink, image and chart types, and of the
+/// footer, styles and numbering types
 /// when the edit created such a part: a relationship that goes or changes, or
 /// one of another type, is a problem.
 ///
@@ -143,6 +149,27 @@ const String internalLinkText = 'the added heading';
 
 /// The name of the bookmark over the added heading.
 const String bookmarkName = 'Model_edit';
+
+/// The name of the chart the tool adds to the paragraph of the picture and
+/// the links.
+const String modelChartName = 'Model chart';
+
+/// The chart the tool adds: a column chart of the series `North` and `South`
+/// over the categories `a`, `b` and `c`.
+Chart modelChart() => Chart(
+  kind: ChartKind.column,
+  series: <ChartSeries>[
+    for (final (String name, List<double?> values) in <(String, List<double?>)>[
+      ('North', <double?>[1, 2, 3]),
+      ('South', <double?>[4, 5, 6]),
+    ])
+      ChartSeries(
+        name: ChartData<String>(values: <String?>[name]),
+        categories: ChartData<Object>(values: <Object?>['a', 'b', 'c']),
+        values: ChartData<double>(values: values),
+      ),
+  ],
+);
 
 /// The namespace of the elements of a relationships part.
 const String _relsNs =
@@ -350,8 +377,9 @@ void _appendTable(DocxBody body) {
   table.mergeCells(firstRow: 2, firstColumn: 0, lastRow: 2, lastColumn: 1);
 }
 
-/// Appends the paragraph [linksText]: a picture of [png4x2], an external link
-/// and an internal link to [bookmarkName].
+/// Appends the paragraph [linksText]: a picture of [png4x2], an external link,
+/// an internal link to [bookmarkName] and, last, the inline chart
+/// [modelChart], named [modelChartName], with its embedded workbook.
 void _appendLinks(DocxBody body) {
   body.addParagraph('A picture')
     ..addPicture(OfficeImage(png4x2), description: 'A PNG of 4 by 2 pixels')
@@ -359,7 +387,8 @@ void _appendLinks(DocxBody body) {
     ..addHyperlink(externalLinkText, url: externalUrl)
     ..addRun(' and ')
     ..addHyperlink(internalLinkText, anchor: bookmarkName)
-    ..addRun('.');
+    ..addRun('.')
+    ..addChart(DocxChart(modelChart(), name: modelChartName));
 }
 
 /// The problems of the parts [saved] changes: any difference outside the
@@ -382,6 +411,9 @@ List<String> _partProblems(Uint8List input, Uint8List saved, _Edits edits) {
   final bool coreCreated = !layout.has(core);
   final String app = layout.appPart ?? 'docProps/app.xml';
   final Set<String> media = <String>{};
+  final Set<String> chartParts = <String>{};
+  final Set<String> chartRels = <String>{};
+  final Set<String> workbooks = <String>{};
   final Set<String> allowed = <String>{
     layout.mainPart,
     layout.numberingPart,
@@ -405,6 +437,20 @@ List<String> _partProblems(Uint8List input, Uint8List saved, _Edits edits) {
     } else if (part.startsWith(layout.mediaDir) &&
         d == '$part: added to the actual package') {
       media.add(part);
+    } else if (d == '$part: added to the actual package' &&
+        RegExp(
+          '^${RegExp.escape(layout.chartsDir)}chart\\d+\\.xml\$',
+        ).hasMatch(part)) {
+      chartParts.add(part);
+    } else if (d == '$part: added to the actual package' &&
+        RegExp(
+          '^${RegExp.escape(layout.chartsDir)}_rels/chart\\d+\\.xml\\.rels\$',
+        ).hasMatch(part)) {
+      chartRels.add(part);
+    } else if (d == '$part: added to the actual package' &&
+        part.startsWith(layout.embeddingsDir) &&
+        part.endsWith('.xlsx')) {
+      workbooks.add(part);
     } else if (!allowed.contains(part)) {
       problems.add('a part outside the allowed set: $d');
     }
@@ -412,7 +458,14 @@ List<String> _partProblems(Uint8List input, Uint8List saved, _Edits edits) {
   if (media.length > 1) {
     problems.add('more than one media part was added: $media');
   }
-  final bool created = partCreated || coreCreated || media.isNotEmpty;
+  if (chartParts.length > 1 || chartRels.length > 1 || workbooks.length > 1) {
+    problems.add(
+      'more than one chart part, chart relationships part or embedded '
+      'workbook was added: ${<String>{...chartParts, ...chartRels, ...workbooks}}',
+    );
+  }
+  final bool created =
+      partCreated || coreCreated || media.isNotEmpty || chartParts.isNotEmpty;
   if (contentTypes && !created) {
     problems.add(
       'a part outside the allowed set: [Content_Types].xml, though no part '
@@ -430,12 +483,13 @@ List<String> _partProblems(Uint8List input, Uint8List saved, _Edits edits) {
   return problems;
 }
 
-/// The relationship types the edits add to the main part: a hyperlink's and
-/// a picture's, and, with [created], those of a footer, a styles and a
-/// numbering part.
+/// The relationship types the edits add to the main part: a hyperlink's, a
+/// picture's and a chart's, and, with [created], those of a footer, a styles
+/// and a numbering part.
 Set<String> _addedTypes({required bool created}) => <String>{
   'hyperlink',
   'image',
+  'chart',
   if (created) ...<String>['footer', 'styles', 'numbering'],
 };
 
@@ -513,6 +567,8 @@ final class _Layout {
     final String dir = slash < 0 ? '' : mainPart.substring(0, slash + 1);
     mainRels = '${dir}_rels/${mainPart.substring(slash + 1)}.rels';
     mediaDir = '${dir}media/';
+    chartsDir = '${dir}charts/';
+    embeddingsDir = '${dir}embeddings/';
     String related(String type, String fallback) {
       for (final XmlElement r in _relationships(mainRels)) {
         if (_type(r).endsWith('/$type')) {
@@ -541,6 +597,13 @@ final class _Layout {
 
   /// Where the model puts a new media part: `media/` beside the main part.
   late final String mediaDir;
+
+  /// Where the model puts a new chart part: `charts/` beside the main part.
+  late final String chartsDir;
+
+  /// Where the model puts a chart's embedded workbook: `embeddings/` beside
+  /// the main part.
+  late final String embeddingsDir;
 
   /// The core properties part the root relationship names, or null.
   late final String? corePart;
@@ -843,6 +906,22 @@ List<String> _checkLinks(DocxDocument doc, DocxBlock links, DocxBlock heading) {
     (DocxHyperlink h) => h.anchor == bookmarkName && h.text == internalLinkText,
   )) {
     problems.add('the internal link is missing');
+  }
+  final DocxChartDrawing? chart = inlines
+      .whereType<DocxRun>()
+      .expand((DocxRun r) => r.content)
+      .whereType<DocxChartDrawing>()
+      .firstOrNull;
+  final Chart? typed = chart?.typed?.chart;
+  if (chart == null ||
+      chart.name != modelChartName ||
+      chart.floating ||
+      typed == null ||
+      typed.kind != ChartKind.column ||
+      typed.series.length != 2 ||
+      typed.series.last.values.values.join(',') != '4.0,5.0,6.0' ||
+      !(typed.series.last.values.reference ?? '').startsWith('Sheet1!')) {
+    problems.add('the added chart is missing');
   }
   final List<DocxInline> marks = heading is DocxParagraph
       ? heading.inlines

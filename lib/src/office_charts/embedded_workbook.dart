@@ -9,10 +9,14 @@
 /// imports it, and the DOCX layer takes the built workbook as bytes
 /// (`test/architecture/layering_test.dart`).
 ///
-/// What Word writes in its own embedded workbook (the sheet's name per
-/// language, a table over the block, the table's and the empty corner's
-/// column names) is an estimate until the owner's `chart_reference.docx`
-/// (decision 0028, point 11; `docs/word-checks.md`, "C3 reference file").
+/// Word's own embedded workbook (the owner's `chart_reference.docx`, Word for
+/// Mac 16.114.4, Turkish) is one sheet holding the chart's table at `A1`, a
+/// space in `A1`, and a table over the block with that space as its first
+/// column's name, no filter buttons and no table style. Word names the sheet
+/// and the table in its own language (`Sayfa1` and `Tablo1` in Turkish);
+/// this builder writes English Word's names, whatever the chart's language
+/// (`docs/docx-model.md`, "Charts", the C3 rulings on Word's reference
+/// file).
 library;
 
 import 'dart:typed_data';
@@ -28,11 +32,12 @@ import '../xlsx/range.dart';
 import '../xlsx/table.dart';
 import '../xml/xml_escape.dart';
 
-/// The name of the embedded workbook's one sheet when none is given: the
-/// estimate of what English Word writes (Turkish Word may write `Sayfa1`).
+/// The name of the embedded workbook's one sheet when none is given: English
+/// Word's (Turkish Word writes `Sayfa1`).
 const String embeddedChartSheetName = 'Sheet1';
 
-/// The name of the table over the chart's block: the estimate of Word's.
+/// The name of the table over the chart's block: English Word's (Turkish
+/// Word writes `Tablo1`).
 const String embeddedChartTableName = 'Table1';
 
 /// Builds the embedded workbook of [chart]: a new [XlsxWorkbook] with one
@@ -44,14 +49,16 @@ const String embeddedChartTableName = 'Table1';
 /// theme and the 1900 date system.
 ///
 /// A table [embeddedChartTableName] covers the block, header row and all,
-/// when the chart has data and every header can name its column: a series
+/// with no filter buttons and no table style, as Word writes it, when the
+/// chart has data and every header can name its column: a series
 /// name (text of 1 to [XlsxLimits.maxTableColumnNameLength] UTF-16 code
 /// units, no line break, tab or character XML forbids, unique ignoring
 /// case); over the corner `A1` of a chart that is not a scatter chart, a
 /// space, so the corner still looks empty; over another cell no series
 /// names (a scatter series' x column, a series without a name), the first
 /// free `Column<n>` (`n` from 1). The cell then shows that name. Otherwise
-/// the data is written with no table. Those names are estimates of Word's.
+/// the data is written with no table. Word writes the corner's space; a
+/// `Column<n>` is Excel's name for a column without a header.
 ///
 /// Returns the chart bound to those cells (each series' `name`,
 /// `categories` and `values` referencing them absolutely, the sheet name
@@ -94,6 +101,8 @@ const String embeddedChartTableName = 'Table1';
           embeddedChartTableName,
           XlsxRange(0, 0, length, width - 1),
           <XlsxTableColumn>[for (final String n in names) XlsxTableColumn(n)],
+          autoFilter: false,
+          style: null,
         ),
       );
     }

@@ -204,7 +204,11 @@
 /// never stored in the model. [DocxDocument.properties] gives the core,
 /// extended and custom properties as `OfficeProperties`, the type
 /// [XlsxWorkbook.properties] gives too; a new document has none until one is
-/// set. A floating picture, a chart and a `w:fldSimple` stay opaque.
+/// set. A chart is a [DocxChartDrawing] (decision 0028):
+/// [DocxParagraphCharts.addChart] adds a [DocxChart] inline with its embedded
+/// workbook, and [DocxRunCharts.replaceChartAt],
+/// [DocxRunCharts.resizeChartAt] and [DocxRunCharts.removeChartAt] edit one.
+/// A floating picture and a `w:fldSimple` stay opaque.
 ///
 /// [DocxDocument.styles] gives the document's [DocxStyles]: the
 /// [DocxDocumentDefaults] and each [DocxStyle] of the styles part, by
@@ -279,6 +283,7 @@
 /// @docImport 'src/docx/read_limits.dart';
 /// @docImport 'src/docx/template/template.dart';
 /// @docImport 'src/docx/warnings.dart';
+/// @docImport 'src/office_charts/docx_charts.dart';
 /// @docImport 'src/xlsx/cell_formatting.dart';
 /// @docImport 'src/xlsx/chart.dart';
 /// @docImport 'src/xlsx/color.dart';

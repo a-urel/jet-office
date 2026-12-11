@@ -364,11 +364,26 @@ What cannot be filled (a missing value, a malformed tag, a tag in a tracked
 change, a content control or a text box) stays as written and is reported in
 the result's warnings; `template.tags` lists every tag before a fill.
 
+Charts are typed too: a chart in the body, a cell, a header or a footer reads
+as a `DocxChartDrawing` (its size, name, alt text and the `Chart` it shows),
+and a paragraph's `addChart` adds one with an embedded workbook Word's Edit
+Data opens. A run's `replaceChartAt`, `resizeChartAt` and `removeChartAt`
+edit one, and a template's repeated block copies it:
+
+```dart
+final DocxDocument report = DocxDocument();
+report.body
+    .addParagraph('Satışlar:')
+    .addChart(
+      DocxChart(salesChart, widthPt: 360, heightPt: 216, name: 'Satışlar'),
+    );
+```
+
 Paragraphs, runs and their text, tabs and breaks, their formatting, the
 styles, the numbering, tables, sections, headers, footers, complex fields,
-inline pictures, hyperlinks, bookmarks and the document properties are typed
-so far. Everything else in the file (content controls, tracked changes,
-floating drawings, charts, notes) is kept as written, so the file comes
+inline pictures, charts, hyperlinks, bookmarks and the document properties
+are typed so far. Everything else in the file (content controls, tracked
+changes, floating pictures, notes) is kept as written, so the file comes
 back with only your changes. The file is untrusted input, as
 for XLSX: `DocxReadLimits`, and a file that cannot be read throws a
 `DocxReadException`. [`docs/docx-model.md`](docs/docx-model.md) has the rules
@@ -484,9 +499,10 @@ with lower bounds: time and memory follow the size of the XML.
 
 - XLSX is complete; DOCX is complete for phase 4 (paragraphs, text, formatting,
   styles, lists, tables, sections, headers, footers, fields, inline pictures,
-  hyperlinks, bookmarks, properties, `DocxListExport` and `DocxTemplate`);
-  floating pictures, charts, notes and comments are kept as written but not
-  typed (a template fill swaps the image of a floating picture placeholder). The writer
+  hyperlinks, bookmarks, properties, `DocxListExport` and `DocxTemplate`) and
+  for its charts (C3: read, added inline, replaced, resized and removed);
+  floating pictures, notes and comments are kept as written but not typed (a
+  template fill swaps the image of a floating picture placeholder). The writer
   writes no charts, pivot tables, macros or encryption.
 - The reader reads values, formulas, number formats and merged ranges; it
   reads no other styles, notes, pictures or tables, and does not calculate

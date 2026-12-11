@@ -59,8 +59,13 @@
 ///   a changed story, which may only gain relationships of the image type
 ///   to `media/`; and `[Content_Types].xml`, which may only gain a `Default`
 ///   for `png` or `jpeg` (`image/png`, `image/jpeg`) when a media part of
-///   that extension was added. Nothing else may change: no media part that
-///   was there, no comments part (copies share them), no other part;
+///   that extension was added; and, for the charts a section copies (C3,
+///   decision 0028, ruling 10), each copy's new `word/charts/chart{n}.xml`
+///   that a changed story's new chart relationship names, its relationships
+///   part and the new parts those relationships name (the copy's embedded
+///   workbook, chart style and colour parts), their `Override`s and the
+///   `Default` for `xlsx`. Nothing else may change: no media or chart part
+///   that was there, no comments part (copies share them), no other part;
 /// * the saved story parts write no drawing, revision or content control id
 ///   more often than the input did (`duplicateIds`, `tool/src/docx_ids.dart`);
 /// * and `fill({})`, data that names nothing, gives the input back:
@@ -573,6 +578,46 @@ List<String> _partProblems(
   final List<String> problems = <String>[];
   Map<String, Uint8List>? inParts;
   Map<String, Uint8List>? outParts;
+  // The chart parts the fill added for copied charts (C3, decision 0028),
+  // and the parts their relationships name: each copy's own chart part, its
+  // relationships part and the copies of its embedded workbook and its
+  // style and colour parts.
+  final Set<String> addedCharts = <String>{
+    for (final String d in differences)
+      if (_chartPart.hasMatch(_partOf(d)) &&
+          d.endsWith(': added to the actual package'))
+        _partOf(d),
+  };
+  final Set<String> addedChartTargets = <String>{};
+  if (addedCharts.isNotEmpty) {
+    outParts ??= readXlsxBytes(saved);
+    // Only a chart part a story of the filled document names is a copy's.
+    final Set<String> named = <String>{
+      for (final MapEntry<String, Uint8List> e in outParts.entries)
+        if (_storyOfRels(e.key) case final String story?)
+          if (story.startsWith('word/') && !story.startsWith('word/charts/'))
+            for (final Map<String, String> r in _elements(
+              utf8.decode(e.value),
+              'Relationship',
+            ))
+              if (r['Type'] == _chartRelType && r['TargetMode'] != 'External')
+                _resolve(story, r['Target'] ?? ''),
+    };
+    addedCharts.retainWhere(named.contains);
+    for (final String chart in addedCharts) {
+      final String rels = _relsOf(chart);
+      addedChartTargets.add(rels);
+      final Uint8List? bytes = outParts[rels];
+      if (bytes == null) continue;
+      for (final Map<String, String> r in _elements(
+        utf8.decode(bytes),
+        'Relationship',
+      )) {
+        if (r['TargetMode'] == 'External') continue;
+        addedChartTargets.add(_resolve(chart, r['Target'] ?? ''));
+      }
+    }
+  }
   for (final String d in differences) {
     final String part = _partOf(d);
     if (allowed.contains(part)) continue;
@@ -580,11 +625,20 @@ List<String> _partProblems(
         d.endsWith(': added to the actual package')) {
       continue;
     }
+    if ((addedCharts.contains(part) || addedChartTargets.contains(part)) &&
+        d.endsWith(': added to the actual package')) {
+      continue;
+    }
     final String? story = _storyOfRels(part);
     if (story != null && allowed.contains(story)) {
       inParts ??= readXlsxBytes(input);
       outParts ??= readXlsxBytes(saved);
-      final List<String> gained = _relsProblems(inParts[part], outParts[part]);
+      final List<String> gained = _relsProblems(
+        inParts[part],
+        outParts[part],
+        story: story,
+        addedCharts: addedCharts,
+      );
       problems.addAll(<String>[for (final String g in gained) '$part: $g']);
       continue;
     }
@@ -596,6 +650,7 @@ List<String> _partProblems(
           inParts[part],
           outParts[part],
           addedMedia,
+          addedParts: <String>{...addedCharts, ...addedChartTargets},
         ))
           '$part: $g',
       ]);
@@ -604,6 +659,33 @@ List<String> _partProblems(
     problems.add('a part outside the allowed set: $d');
   }
   return problems;
+}
+
+/// A chart part of a document: `word/charts/chart{n}.xml`.
+final RegExp _chartPart = RegExp(r'^word/charts/chart\d+\.xml$');
+
+/// The relationships part of [part].
+String _relsOf(String part) {
+  final int slash = part.lastIndexOf('/');
+  return '${part.substring(0, slash + 1)}_rels/${part.substring(slash + 1)}'
+      '.rels';
+}
+
+/// The part name [target] names from the part [source], without a leading
+/// `/`.
+String _resolve(String source, String target) {
+  final String dir = source.substring(0, source.lastIndexOf('/') + 1);
+  final String path = target.startsWith('/') ? target : '$dir$target';
+  final List<String> out = <String>[];
+  for (final String segment in path.split('/')) {
+    if (segment.isEmpty || segment == '.') continue;
+    if (segment == '..') {
+      if (out.isNotEmpty) out.removeLast();
+      continue;
+    }
+    out.add(segment);
+  }
+  return out.join('/');
 }
 
 /// The story part whose relationships part is [part]
@@ -635,8 +717,14 @@ bool _sameAttributes(Map<String, String> a, Map<String, String> b) =>
 
 /// What is wrong with a story's relationships part [after] the fill, given
 /// it was [before] (`null` when absent): every relationship must stay as it
-/// was, and the ones gained must be image relationships to `media/`.
-List<String> _relsProblems(Uint8List? before, Uint8List? after) {
+/// was, and the ones gained must be image relationships to `media/`, or
+/// chart relationships of [story] to one of [addedCharts].
+List<String> _relsProblems(
+  Uint8List? before,
+  Uint8List? after, {
+  required String story,
+  required Set<String> addedCharts,
+}) {
   if (after == null) return <String>['the relationships part is gone'];
   final List<Map<String, String>> was = before == null
       ? const <Map<String, String>>[]
@@ -653,14 +741,26 @@ List<String> _relsProblems(Uint8List? before, Uint8List? after) {
       if (!was.any((Map<String, String> r) => _sameAttributes(r, n)) &&
           (n['Type'] != _imageRelType ||
               n.containsKey('TargetMode') ||
-              !(n['Target'] ?? '').startsWith('media/')))
-        'relationship ${n['Id']} gained is not an image in media/',
+              !(n['Target'] ?? '').startsWith('media/')) &&
+          (n['Type'] != _chartRelType ||
+              n.containsKey('TargetMode') ||
+              !addedCharts.contains(_resolve(story, n['Target'] ?? ''))))
+        'relationship ${n['Id']} gained is not an image in media/ or a '
+            'copied chart',
   ];
 }
+
+/// The chart relationship type.
+const String _chartRelType =
+    'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart';
 
 /// The image relationship type.
 const String _imageRelType =
     'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+
+/// The content type of an embedded workbook.
+const String _workbookType =
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /// The content types a fill may add, by extension.
 const Map<String, String> _pictureTypes = <String, String>{
@@ -670,12 +770,15 @@ const Map<String, String> _pictureTypes = <String, String>{
 
 /// What is wrong with `[Content_Types].xml` [after] the fill, given it was
 /// [before]: every entry must stay, and the ones gained must be a `Default`
-/// for `png` or `jpeg` of an extension in [addedMedia].
+/// for `png` or `jpeg` of an extension in [addedMedia], an `Override` of a
+/// part in [addedParts] (a copied chart's), or the `Default` for `xlsx`
+/// when [addedParts] holds an embedded workbook.
 List<String> _contentTypeProblems(
   Uint8List? before,
   Uint8List? after,
-  Set<String> addedMedia,
-) {
+  Set<String> addedMedia, {
+  Set<String> addedParts = const <String>{},
+}) {
   if (before == null || after == null) {
     return <String>['the content types part is gone or new'];
   }
@@ -701,10 +804,22 @@ List<String> _contentTypeProblems(
           extension != null &&
           _pictureTypes[extension] == n['ContentType'] &&
           addedMedia.contains(extension);
-      if (!picture) {
+      final String? partName = n['PartName'];
+      final bool chart =
+          (element == 'Override' &&
+              partName != null &&
+              addedParts.contains(
+                partName.startsWith('/') ? partName.substring(1) : partName,
+              )) ||
+          (element == 'Default' &&
+              n.length == 2 &&
+              extension == 'xlsx' &&
+              n['ContentType'] == _workbookType &&
+              addedParts.any((String p) => p.endsWith('.xlsx')));
+      if (!picture && !chart) {
         problems.add(
           '$element ${extension ?? n['PartName']} added that is not a png or '
-          'jpeg of an added media part',
+          'jpeg of an added media part, or a copied chart\'s',
         );
       }
     }

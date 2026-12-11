@@ -19,8 +19,8 @@ const int _cases = 100;
 /// Chrome leg compares it, which proves a seed gives the same cases in a
 /// browser. A change to the writer, to the C1 or C2 fixtures' charts, to the
 /// corpus or to the mutations changes it (C2 added the J4 Excel parts and
-/// `c2_kinds`).
-const int _casesDigest = 728719077;
+/// `c2_kinds`, C3 Word's four parts).
+const int _casesDigest = 528218257;
 
 /// Adler-32 of [data], in arithmetic that stays exact in a browser.
 int _adler32(List<int> data) {
@@ -34,7 +34,8 @@ int _adler32(List<int> data) {
 }
 
 void main() {
-  test('the corpus holds the Excel charts and every C1 and C2 chart', () {
+  test('the corpus holds the Excel and Word charts and every C1 and C2 '
+      'chart', () {
     final List<String> names = <String>[
       for (final ({String name, Uint8List bytes}) e in chartFuzzCorpus())
         e.name,
@@ -43,6 +44,7 @@ void main() {
       'excel_column',
       'excel_line',
       for (int i = 1; i <= 7; i++) 'excel_j4_chart$i',
+      for (int i = 1; i <= 4; i++) 'word_chart$i',
       for (int i = 1; i <= 12; i++) 'c1_kinds_chart$i',
       for (int i = 1; i <= 6; i++) 'c1_options_chart$i',
       for (int i = 1; i <= 7; i++) 'c2_kinds_chart$i',
@@ -50,7 +52,7 @@ void main() {
   });
 
   test('every corpus entry reads typed in its theme, but for the J4 '
-      'combination, and exercises cleanly', () {
+      'combination and Word\'s parts, and exercises cleanly', () {
     for (final ({String name, Uint8List bytes}) entry in chartFuzzCorpus()) {
       final DrawingChartRead read = readDrawingChartSpace(
         entry.bytes,
@@ -58,10 +60,13 @@ void main() {
       );
       expect(read.chart, isNotNull, reason: entry.name);
       // Excel writes its category labels `nextTo` under a negative value,
-      // where the writer writes `low` (`excel_reference_j4_test.dart`).
+      // where the writer writes `low` (`excel_reference_j4_test.dart`);
+      // Word spells its sample numbers with 17 digits (`chart_reader_test`).
       expect(
         read.typed,
-        entry.name == 'excel_j4_chart5' ? isNull : isNotNull,
+        entry.name == 'excel_j4_chart5' || entry.name.startsWith('word_')
+            ? isNull
+            : isNotNull,
         reason: entry.name,
       );
       expect(() => exerciseChart(entry.bytes, entry.name), returnsNormally);

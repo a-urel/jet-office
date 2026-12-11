@@ -42,10 +42,26 @@ final RegExp _chart = RegExp(r'<c:chart\b[^>]*?\sr:id="([^"]*)"');
 final RegExp _relationship = RegExp(r'<Relationship\b[^>]*>');
 final RegExp _relationshipId = RegExp(r'\sId="([^"]*)"');
 final RegExp _relationshipTarget = RegExp(r'\sTarget="([^"]*)"');
+final RegExp _relationshipType = RegExp(r'\sType="([^"]*)"');
+final RegExp _relationshipMode = RegExp(r'\sTargetMode="External"');
+
+/// The relationship type of a chart part.
+const String _chartType =
+    'http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart';
+
+/// A relationships part as Word and the model write it: a declaration, then
+/// `Relationships` holding empty `Relationship` elements only.
+final RegExp _wellFormedRels = RegExp(
+  r'^\uFEFF?\s*(<\?xml[^<>]*\?>\s*)?<Relationships\b[^<>]*>\s*'
+  r'(<Relationship\b[^<>]*/>\s*)*</Relationships>\s*$',
+);
 
 /// The chart parts the `c:chart` elements of the story part [name] name,
 /// through its relationships part in [files]: the target as an absolute
-/// part name, or `<name>#<id>` for an id the part does not relate.
+/// part name. Only a chart the model reads as one counts: its id names an
+/// internal relationship of the chart type to a part of [files], in a
+/// relationships part of the form [_wellFormedRels]. Any other is opaque
+/// content to the model, which a fill's copies repeat as read.
 List<String> _chartParts(
   String name,
   String text,
@@ -61,18 +77,22 @@ List<String> _chartParts(
       rels.content as List<int>,
       allowMalformed: true,
     );
+    if (!_wellFormedRels.hasMatch(relsText)) return const <String>[];
     for (final Match m in _relationship.allMatches(relsText)) {
-      final String? id = _relationshipId.firstMatch(m[0]!)?[1];
-      final String? target = _relationshipTarget.firstMatch(m[0]!)?[1];
-      if (id != null && target != null) targets[id] = target;
+      final String rel = m[0]!;
+      final String? id = _relationshipId.firstMatch(rel)?[1];
+      final String? target = _relationshipTarget.firstMatch(rel)?[1];
+      if (id == null || target == null) continue;
+      if (_relationshipType.firstMatch(rel)?[1] != _chartType) continue;
+      if (_relationshipMode.hasMatch(rel)) continue;
+      targets[id] = target;
     }
   }
   return <String>[
     for (final Match m in _chart.allMatches(text))
-      switch (targets[m[1]!]) {
-        null => '$name#${m[1]}',
-        final String t => _absolute(folder, t),
-      },
+      if (targets[m[1]!] case final String t
+          when files.containsKey(_absolute(folder, t).substring(1)))
+        _absolute(folder, t),
   ];
 }
 

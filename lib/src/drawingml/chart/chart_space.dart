@@ -122,8 +122,9 @@ final class DrawingChartExternalData {
   /// Creates the element naming relationship [relationshipId], with a
   /// `c:autoUpdate` of [autoUpdate], or none when it is `null`.
   ///
-  /// Word writes `rId3` and `autoUpdate` off for a chart's embedded workbook
-  /// (an estimate until the owner's `chart_reference.docx`).
+  /// Word writes `rId3` (after its chart style and colour style parts,
+  /// `rId1` and `rId2`) and `autoUpdate` off for a chart's embedded workbook
+  /// (the owner's `chart_reference.docx`).
   const DrawingChartExternalData(this.relationshipId, {this.autoUpdate});
 
   /// The `r:id` of the element: the id of a relationship of the chart part.
@@ -156,12 +157,16 @@ final class DrawingChartSpace {
   /// title without text, which Excel shows as the series name); it is ignored
   /// when [chart] has a title. [externalData] is the part's `c:externalData`,
   /// none when `null` (Excel's parts in a workbook have none).
+  /// [printSettings] writes Excel's `c:printSettings` at the end of the part,
+  /// as Excel writes it in a workbook; Word writes none in a document's part
+  /// (the owner's `chart_reference.docx`).
   DrawingChartSpace({
     required this.chart,
     this.language = 'en-US',
     this.ids = const DrawingChartIds(),
     this.autoTitle = false,
     this.externalData,
+    this.printSettings = true,
   });
 
   /// The chart the part shows.
@@ -180,6 +185,10 @@ final class DrawingChartSpace {
   /// The part's `c:externalData`, or `null` when it has none.
   final DrawingChartExternalData? externalData;
 
+  /// Whether the part ends in Excel's `c:printSettings` (page margins of
+  /// 0.75 and 0.7 inches, an empty header and footer and page setup).
+  final bool printSettings;
+
   @override
   bool operator ==(Object other) =>
       other is DrawingChartSpace &&
@@ -187,11 +196,12 @@ final class DrawingChartSpace {
       language == other.language &&
       ids == other.ids &&
       autoTitle == other.autoTitle &&
-      externalData == other.externalData;
+      externalData == other.externalData &&
+      printSettings == other.printSettings;
 
   @override
   int get hashCode =>
-      Object.hash(chart, language, ids, autoTitle, externalData);
+      Object.hash(chart, language, ids, autoTitle, externalData, printSettings);
 
   @override
   String toString() => 'DrawingChartSpace($chart, $language)';

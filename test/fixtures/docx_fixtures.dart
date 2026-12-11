@@ -14,7 +14,9 @@
 /// (`t3_removed_comment`), every kind of picture placeholder and picture
 /// value filled (`t3_pictures`), floating picture placeholders filled
 /// (`t3_anchored`), and those templates unfilled (`t3_*_template`). Their
-/// placeholders show the data's images.
+/// placeholders show the data's images. Last, C3's charts (`c3_fixtures.dart`,
+/// decision 0028): `c3_charts`, `c3_options`, `c3_floating`, `c3_template`
+/// and `c3_template_filled`.
 ///
 /// New in jet_office. Every D fixture starts from `DocxDocument()`, the blank
 /// document, so what LibreOffice and the Open XML SDK see is what the model
@@ -35,6 +37,7 @@ import '../../tool/src/fill_data.dart';
 import '../../tool/src/text_compare.dart' show docxFullText, docxStoriesText;
 import '../docx/support/t3_documents.dart';
 import '../docx/support/template_documents.dart';
+import 'c3_fixtures.dart';
 import 'docx_fixture.dart';
 import 'm4_fixtures.dart' show jpeg3x5, png4x2;
 
@@ -319,6 +322,7 @@ List<DocxFixture> docxFixtures() => <DocxFixture>[
       data: <String, Object?>{'ek': false},
     ),
   ),
+  ...c3Fixtures(),
 ];
 
 /// The text of `d3_basic`, written by hand from what `_fillBasic` adds: the

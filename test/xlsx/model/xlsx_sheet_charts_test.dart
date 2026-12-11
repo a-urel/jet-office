@@ -15,7 +15,6 @@ import 'package:test/test.dart';
 
 import '../../../tool/src/part_compare.dart';
 import '../../drawingml/chart/support/excel_charts.dart';
-import '../../drawingml/chart/support/word_charts.dart';
 import '../../fixtures/c1_fixtures.dart';
 import '../../fixtures/fixtures.dart';
 import '../../fixtures/m4_fixtures.dart';
@@ -291,6 +290,17 @@ void _undone(Uint8List input, void Function(XlsxSheet sheet) edit) {
     isEmpty,
   );
 }
+
+/// A `c:externalData` as Word writes it (the owner's
+/// `chart_reference.docx`).
+const String _externalData =
+    '<c:externalData r:id="rId3"><c:autoUpdate val="0"/></c:externalData>';
+
+/// Excel's column chart holding [_externalData] where the schema puts it.
+final String _excelWithExternalData = excelColumnChart.replaceFirst(
+  '<c:printSettings>',
+  '$_externalData<c:printSettings>',
+);
 
 void main() {
   group('XlsxChart', () {
@@ -1169,7 +1179,7 @@ void main() {
       final Uint8List input = _package(
         _twoCell(_frame(2, 'rIdC')),
         charts: <String, List<int>>{
-          'rIdC': utf8.encode(wordColumnChartEstimate),
+          'rIdC': utf8.encode(_excelWithExternalData),
         },
         extraParts: <String, List<int>>{
           'xl/charts/_rels/chart1.xml.rels': utf8.encode(
@@ -1195,7 +1205,7 @@ void main() {
       final Uint8List saved = book.save().bytes;
       expect(
         _text(saved, 'xl/charts/chart1.xml'),
-        contains('$wordExternalDataEstimate<c:printSettings>'),
+        contains('$_externalData<c:printSettings>'),
       );
       expect(
         _text(saved, 'xl/charts/_rels/chart1.xml.rels'),
@@ -1218,6 +1228,27 @@ void main() {
         isNot(contains('externalData')),
       );
       expect(data, const DrawingChartExternalData('rId3', autoUpdate: false));
+    });
+
+    test('a part without c:printSettings is replaced without them', () {
+      final String part = excelColumnChart.replaceFirst(
+        RegExp('<c:printSettings>.*</c:printSettings>'),
+        '',
+      );
+      final Uint8List input = _package(
+        _twoCell(_frame(2, 'rIdC')),
+        charts: <String, List<int>>{'rIdC': utf8.encode(part)},
+      );
+      final XlsxWorkbook book = XlsxWorkbook.open(input);
+      final XlsxSheet sheet = book.sheets.single;
+      expect(sheet.charts.single.typed, isNotNull);
+      sheet.replaceChartAt(
+        0,
+        sheet.charts.single.typed!.chart.copyWith(kind: ChartKind.line),
+      );
+      final String saved = _text(book.save().bytes, 'xl/charts/chart1.xml');
+      expect(saved, contains('<c:lineChart>'));
+      expect(saved, isNot(contains('<c:printSettings>')));
     });
 
     test("a pie for Excel's column chart drops its style parts", () {

@@ -299,6 +299,7 @@ final class DocxChartContent {
     this.charactersRemoved = false,
     this.dataReplaced = false,
     this.dropStyles = false,
+    this.printSettings = false,
   });
 
   /// What the chart shows, bound to its embedded workbook.
@@ -342,6 +343,12 @@ final class DocxChartContent {
   /// as the chart's kind is not the kind the part showed.
   final bool dropStyles;
 
+  /// Whether the part ends in Excel's `c:printSettings`: Word writes none in
+  /// a document's part (the owner's `chart_reference.docx`), so an added
+  /// chart has none, and a replace keeps what the read part had when it
+  /// read typed.
+  final bool printSettings;
+
   /// The chart part this content writes as `chart{n}.xml`, its
   /// `c:externalData` naming [externalId] when it keeps none of its own.
   DrawingChart part(int n, {String? externalId}) => DrawingChart.created(
@@ -353,6 +360,7 @@ final class DocxChartContent {
       externalData:
           externalData ??
           DrawingChartExternalData(externalId ?? 'rId1', autoUpdate: false),
+      printSettings: printSettings,
     ),
     theme,
   );
@@ -453,6 +461,7 @@ DocxChartReplaceSource chartReplaceSource(DocxChartDrawing drawing) {
         ids: content.ids ?? docxChartPartIds(n, content.chart.series.length),
         autoTitle: content.autoTitle,
         externalData: content.externalData,
+        printSettings: content.printSettings,
       ),
       partNumber: n,
       added: part == null,

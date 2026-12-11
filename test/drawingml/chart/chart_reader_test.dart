@@ -13,6 +13,14 @@ import 'package:test/test.dart';
 import 'support/excel_charts.dart';
 import 'support/word_charts.dart';
 
+/// Word's column chart, its sample numbers spelled as the writer spells
+/// them: a part that reads typed with `c:externalData`.
+final String _wordColumn = wordChartRespelled(wordCharts[0]);
+
+/// The `c:externalData` of Word's parts.
+const String _wordExternalData =
+    '<c:externalData r:id="rId3"><c:autoUpdate val="0"/></c:externalData>';
+
 final ChartTheme _office = ChartTheme.office;
 
 /// The digits of the long number test: a megabyte.
@@ -1546,12 +1554,6 @@ void main() {
   });
 
   group('external data', () {
-    const DrawingChartIds excelIds = DrawingChartIds(
-      categoryAxis: 1690013631,
-      valueAxis: 1469245055,
-      series: <String>['{00000000-8918-7940-9A01-4B67489FEBC8}'],
-    );
-
     test('a written part reads typed with it, each autoUpdate', () {
       for (final DrawingChartExternalData? data in <DrawingChartExternalData?>[
         const DrawingChartExternalData('rId1', autoUpdate: false),
@@ -1575,28 +1577,42 @@ void main() {
       }
     });
 
-    test("the estimate of Word's column and line charts reads typed "
-        '(an estimate until the owner\'s chart_reference.docx)', () {
-      for (final String part in <String>[
-        wordColumnChartEstimate,
-        wordLineChartEstimate,
-      ]) {
-        final DrawingChartRead read = _read(part);
-        expect(read.issues, isEmpty);
+    test("Word's parts read typed but for Word's spelling of its sample "
+        'numbers and the ids of its pie slices', () {
+      final List<ChartKind> kinds = <ChartKind>[
+        ChartKind.column,
+        ChartKind.pie,
+        ChartKind.line,
+        ChartKind.bar,
+      ];
+      for (int i = 0; i < wordCharts.length; i++) {
+        final DrawingChartRead read = _read(wordCharts[i]);
+        expect(read.issues, isEmpty, reason: '${i + 1}');
+        expect(read.chart!.kind, kinds[i], reason: '${i + 1}');
+        // As Word wrote it: a view. Its caches spell 4.4 and 8.2 with 17
+        // significant digits (Word's sample data); the writer writes the
+        // shortest spelling of the same double.
+        expect(read.typed, isNull, reason: '${i + 1}');
+        final DrawingChartRead respelled = _read(
+          wordChartRespelled(wordCharts[i]),
+        );
+        expect(respelled.chart, read.chart, reason: '${i + 1}');
+        if (kinds[i] == ChartKind.pie) {
+          // A slice's c:dPt holds a c16:uniqueId of its own, which the
+          // writer does not write: still a view.
+          expect(respelled.typed, isNull);
+          continue;
+        }
+        final DrawingChartSpace typed = respelled.typed!;
         expect(
-          read.typed!.externalData,
+          typed.externalData,
           const DrawingChartExternalData('rId3', autoUpdate: false),
         );
-        expect(read.typed!.language, 'tr-TR');
-        expect(read.typed!.autoTitle, isTrue);
-        // Excel's part reads the same chart, without external data.
-        final DrawingChartRead excel = _read(
-          part.replaceFirst(wordExternalDataEstimate, ''),
-        );
-        expect(excel.typed!.externalData, isNull);
-        expect(excel.typed!.chart, read.typed!.chart);
+        expect(typed.printSettings, isFalse);
+        expect(typed.language, 'tr-TR');
+        expect(typed.autoTitle, isTrue);
+        expect(typed.chart, read.chart);
       }
-      expect(_read(wordColumnChartEstimate).typed!.ids, excelIds);
     });
 
     test('a part it does not reproduce is a view without typed', () {
@@ -1631,36 +1647,62 @@ void main() {
       };
       for (final MapEntry<String, String> v in variants.entries) {
         final DrawingChartRead read = _read(
-          wordColumnChartEstimate.replaceFirst(
-            wordExternalDataEstimate,
-            v.value,
-          ),
+          _wordColumn.replaceFirst(_wordExternalData, v.value),
         );
         expect(read.chart, isNotNull, reason: v.key);
         expect(read.chart!.kind, ChartKind.column, reason: v.key);
         expect(read.typed, isNull, reason: v.key);
       }
-      // Two of them, and one after c:printSettings.
+      // The part as given reads typed; two of them, or one before the
+      // part's c:txPr, do not.
+      expect(_read(_wordColumn).typed, isNotNull);
       expect(
         _read(
-          wordColumnChartEstimate.replaceFirst(
-            wordExternalDataEstimate,
-            '$wordExternalDataEstimate$wordExternalDataEstimate',
+          _wordColumn.replaceFirst(
+            _wordExternalData,
+            '$_wordExternalData$_wordExternalData',
           ),
         ).typed,
         isNull,
       );
       expect(
         _read(
-          wordColumnChartEstimate
-              .replaceFirst(wordExternalDataEstimate, '')
+          _wordColumn
+              .replaceFirst(_wordExternalData, '')
               .replaceFirst(
-                '</c:chartSpace>',
-                '$wordExternalDataEstimate</c:chartSpace>',
+                '<c:lang val="tr-TR"/>',
+                '<c:lang val="tr-TR"/>$_wordExternalData',
               ),
         ).typed,
         isNull,
       );
+    });
+  });
+
+  group('print settings', () {
+    test('a part without c:printSettings reads typed with them off', () {
+      for (final bool on in <bool>[true, false]) {
+        final DrawingChartSpace space = DrawingChartSpace(
+          chart: _chart(
+            ChartKind.column,
+            series: <ChartSeries>[_series(name: 'S', nameReference: r'S!$B$1')],
+          ),
+          printSettings: on,
+        );
+        final DrawingChartRead read = readDrawingChartSpace(
+          writeDrawingChartSpace(space, _office).bytes,
+        );
+        expect(read.typed, space, reason: '$on');
+        expect(read.typed!.printSettings, on);
+      }
+    });
+
+    test('print settings other than Excel\'s give a view', () {
+      final String other = excelColumnChart.replaceFirst('b="0.75"', 'b="1"');
+      expect(other, isNot(excelColumnChart));
+      final DrawingChartRead read = _read(other);
+      expect(read.chart, isNotNull);
+      expect(read.typed, isNull);
     });
   });
 

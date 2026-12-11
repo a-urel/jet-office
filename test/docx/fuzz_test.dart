@@ -5,7 +5,9 @@ import 'package:test/test.dart';
 
 import '../fixtures/m4_fixtures.dart' show png4x2;
 import '../support/event_loop.dart';
+import '../support/read_xlsx.dart';
 import '../support/timing.dart';
+import 'support/charts_document.dart';
 import 'support/docx_fuzz.dart';
 import 'support/drawings_document.dart';
 import 'support/table_document.dart';
@@ -14,7 +16,7 @@ import 'support/table_document.dart';
 const List<int> _seeds = <int>[1, 2, 3, 4];
 
 /// The cases per seed in the quality gate.
-const int _cases = 1400;
+const int _cases = 1900;
 
 /// The length and Adler-32 checksum of every corpus entry, computed once on
 /// the VM. The Chrome leg compares them, which proves the corpus (and so
@@ -67,9 +69,13 @@ const Map<String, ({int length, int adler32})> _corpus =
       't3_anchored': (length: 30073, adler32: 4278802350),
       't3_removed_comment_template': (length: 25787, adler32: 86545123),
       't3_removed_comment': (length: 25276, adler32: 2837441821),
+      'c3_charts': (length: 126813, adler32: 2927380655),
+      'c3_floating': (length: 43117, adler32: 2858338705),
+      'c3_template_filled': (length: 73659, adler32: 1069765229),
       'tables_by_hand': (length: 9996, adler32: 2530907752),
       'sections_by_hand': (length: 10839, adler32: 3271755158),
       'drawings_by_hand': (length: 18633, adler32: 842550552),
+      'charts_by_hand': (length: 46686, adler32: 1282192978),
       'ns0_prefix': (length: 1407, adler32: 3668097186),
       'default_namespace': (length: 1344, adler32: 3335628311),
       'no_override': (length: 1259, adler32: 3490218517),
@@ -90,7 +96,94 @@ int _adler32(List<int> data) {
   return b * 65536 + a;
 }
 
+/// The names of the entries of [zip] that are not stored, at any depth: an
+/// entry ending `.xlsx` is looked into too, as `<entry>/<nested entry>`.
+List<String> _compressed(Uint8List zip) {
+  final ByteData d = ByteData.sublistView(zip);
+  int end = zip.length - 22;
+  while (end >= 0 && d.getUint32(end, Endian.little) != 0x06054b50) {
+    end--;
+  }
+  final Map<String, Uint8List> entries = readXlsxBytes(zip);
+  final List<String> found = <String>[];
+  int at = d.getUint32(end + 16, Endian.little);
+  for (int n = d.getUint16(end + 10, Endian.little); n > 0; n--) {
+    final int method = d.getUint16(at + 10, Endian.little);
+    final int nameLength = d.getUint16(at + 28, Endian.little);
+    final String name = String.fromCharCodes(
+      zip.sublist(at + 46, at + 46 + nameLength),
+    );
+    if (method != 0) found.add(name);
+    if (name.endsWith('.xlsx')) {
+      found.addAll(<String>[
+        for (final String inner in _compressed(entries[name]!)) '$name/$inner',
+      ]);
+    }
+    at +=
+        46 +
+        nameLength +
+        d.getUint16(at + 30, Endian.little) +
+        d.getUint16(at + 32, Endian.little);
+  }
+  return found;
+}
+
 void main() {
+  test('no corpus entry holds a deflated entry, at any depth', () {
+    for (final ({String name, Uint8List bytes}) e in docxFuzzCorpus()) {
+      expect(_compressed(e.bytes), isEmpty, reason: e.name);
+    }
+    final Uint8List charts = docxFuzzCorpus()
+        .firstWhere(
+          (({String name, Uint8List bytes}) e) => e.name == 'c3_charts',
+        )
+        .bytes;
+    expect(
+      readXlsxBytes(charts).keys.where((String k) => k.endsWith('.xlsx')),
+      hasLength(6),
+    );
+  });
+
+  test('charts_by_hand reads its charts, edits them and saves', () {
+    final DocxDocument doc = DocxDocument.open(chartsByHandDocx());
+    final List<DocxBlock> blocks = doc.body.blocks.toList();
+    final List<DocxChartDrawing> charts = <DocxChartDrawing>[];
+    void walk(List<DocxBlock> list) {
+      for (final DocxBlock b in list) {
+        if (b is DocxParagraph) {
+          for (final DocxRun r in b.inlines.whereType<DocxRun>()) {
+            charts.addAll(r.content.whereType<DocxChartDrawing>());
+          }
+        } else if (b is DocxTable) {
+          for (final DocxTableRow row in b.rows) {
+            for (final DocxTableCell cell in row.cells) {
+              walk(cell.blocks);
+            }
+          }
+        }
+      }
+    }
+
+    walk(blocks);
+    walk(doc.sections.single.header.blocks);
+    expect(charts.map((DocxChartDrawing c) => c.name), <String>[
+      'Grafik 1',
+      'Grafik 2',
+      'Cell chart',
+      'Huge',
+      'Not a chart',
+      'Bad workbook',
+      'Grafik 5',
+    ]);
+    expect(charts[1].floating, isTrue);
+    expect(charts[1].typed, isNotNull, reason: "Excel's part reads typed");
+    expect(charts[3].widthPt, greaterThan(1584), reason: 'read as written');
+    expect(charts[3].heightPt, isNull, reason: 'a negative extent');
+    expect(charts[4].view, isNull);
+    expect(docxEditCharts(blocks), 6);
+    expect(() => doc.save(), returnsNormally);
+  });
+
   test('the table edits take on tables_by_hand', () {
     final ({int rows, int merges}) edits = docxEditTables(
       DocxDocument.open(tablesByHandDocx()).body.blocks.toList(),
@@ -298,5 +391,5 @@ void main() {
       }
     }
     expect(failures, isEmpty);
-  }, timeout: const Timeout(Duration(minutes: 4)));
+  }, timeout: const Timeout(Duration(minutes: 6)));
 }

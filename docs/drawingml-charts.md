@@ -215,20 +215,40 @@ Each rule has the test that holds it.
   data"), `chart_part_test.dart` ("external data"),
   `test/xlsx/model/xlsx_sheet_charts_test.dart` ("a part holding
   c:externalData keeps it, and its workbook").
-- **Word's parts are estimates until the owner's file.** No Word-made chart
-  part is in the repository yet (decision 0028, point 11).
-  `test/drawingml/chart/support/word_charts.dart` holds estimates: Excel's
-  default column and line charts with `c:externalData r:id="rId3"` and
-  `c:autoUpdate val="0"` added; both read typed (`chart_reader_test.dart`,
-  "the estimate of Word's column and line charts reads typed"). What Word
-  writes beyond `c:externalData` (whether it keeps `c:printSettings`, which
-  Excel writes for printing a sheet and Word may leave out; a `c:clrMapOvr`;
-  the `c16r3` extension; its `c:roundedCorners`) is open. If Word's parts
-  differ from the writer's in more than `c:externalData`, they read as views
-  only until the writer follows Word too, and each difference is recorded
-  here for the owner to decide, as ruling R3 of C1 did. The owner's
-  `chart_reference.docx` (`docs/word-checks.md`, "C3 reference file")
-  settles it; P4 of C3 replaces the estimates with its parts.
+- **Word's parts (C3 P4).** The owner's `chart_reference.docx`
+  (`docs/word-checks.md`, "C3 reference file"; Word for Mac 16.114.4,
+  Turkish) holds a column, a pie, a line and a bar chart;
+  `test/drawingml/chart/support/word_charts.dart` holds the four parts byte
+  for byte (`word_charts_test.dart` proves them equal to the file's), and the
+  chart fuzz corpus takes them as `word_chart1` to `word_chart4`. Word's part
+  is Excel's default chart with `c:externalData r:id="rId3"` and
+  `c:autoUpdate val="0"` after `c:txPr` and no `c:printSettings`; its
+  `c:roundedCorners`, `c14:style` alternate content, `c16r3` extension and
+  automatic title are the writer's. None reads typed as Word wrote it: Word's
+  workbook holds the sample numbers 4.4 and 8.2, which its caches spell
+  `4.4000000000000004` and `8.1999999999999993` (17 digits; Excel spells them
+  shortest), so the cache the writer gives back differs and the part is a
+  view (ruling R2: equal by `xmlDifference` or a view). With those two
+  respelled the column, line and bar charts read typed in the Office theme
+  with Word's `externalData`, `language` `tr-TR`, `autoTitle` and no print
+  settings; the pie stays a view, for Word writes a `c16:uniqueId` extension
+  on each slice's `c:dPt`, which the typed form has no field for. Neither is
+  followed: a chart read as Word wrote it shows its view and keeps its bytes
+  until replaced, and the owner may decide later to spell numbers as Word
+  does or to keep the slice ids. `chart_reader_test.dart` ("Word's parts read
+  typed but for Word's spelling of its sample numbers and the ids of its pie
+  slices").
+- **Print settings (C3 P4).** `DrawingChartSpace.printSettings`, `true` by
+  default, says whether the part ends in Excel's `c:printSettings` (header
+  and footer, margins, page setup). The reader sets it from the part, so a
+  part without them, as Word writes, still reads typed, and the writer writes
+  them only when it is on. An XLSX chart writes them, as Excel does; a chart
+  the DOCX host adds has none, as Word does; a replace keeps what the read
+  part had. It takes part in equality. `chart_writer_test.dart` and
+  `chart_reader_test.dart` ("print settings"),
+  `test/xlsx/model/xlsx_sheet_charts_test.dart` ("a part without
+  c:printSettings is replaced without them"),
+  `test/docx/model/charts_edit_test.dart`.
 - **A part's own date system.** `readDrawingChartSpace` and
   `DrawingChart.opened` take `date1904`; omitted it is `false` (the 1900
   system), as before C3, and an XLSX host passes the workbook's. Given as
@@ -534,12 +554,29 @@ Each item C1 left open for C2, and where it went:
   by `addChart`, and, since the follow-up to C2, by every part the model adds
   (`OpcPackage.freePartName`; `docs/xlsx-model.md`, "Untrusted input").
 
-## Open for C3
+## What C3 closed
 
-- `c:externalData` and the embedded workbook built by `XlsxWriter`.
-- Inline and anchored chart drawings in the body.
-- `DocxWarningCode`s for chart issues.
-- A chart that is a picture today stays one when opened.
+Each item C1 left open for C3, and where it went (decision 0028;
+`docs/docx-model.md`, "Charts"):
+
+- `c:externalData` and the embedded workbook: `DrawingChartSpace.externalData`
+  types the element; the workbook is built by `XlsxWorkbook` in
+  `lib/src/office_charts/embedded_workbook.dart` (a sheet `Sheet1` of the
+  chart's data under a table `Table1`, `A1` a space), as Word's own is but
+  for the names in Word's language, and a replace rewrites its cells in
+  place when the table keeps its columns.
+- Inline and anchored chart drawings in the body: a `w:drawing` whose
+  graphic holds one `c:chart` reads as a `DocxChartDrawing`, in the body, a
+  cell, a header or a footer; `addChart` adds an inline one, and an anchored
+  one keeps its position and wrapping when replaced or resized.
+- `DocxWarningCode`s for chart issues: `chartInvalid` (a drawing or part
+  that cannot be read) and `chartDataReplaced` (a replace that writes a new
+  workbook), with `en`, `de` and `tr` messages.
+- A chart that is a picture today stays one when opened: a `w:drawing` of a
+  picture (its fallback image included) is a `DocxPicture` as before; only a
+  chart's graphic is a chart.
+- Word's parts, which were estimates until the owner's file: "Word's parts"
+  and "Print settings" above.
 
 ## Open for both
 

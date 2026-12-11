@@ -360,6 +360,32 @@ void main() {
       expect(readTypedProperties(doc), readTypedProperties(bare) + 4);
     });
 
+    test('readTypedProperties reads a chart: its size, name, description, '
+        'view and typed form, in the body and a header', () {
+      final Chart chart = Chart(
+        kind: ChartKind.column,
+        series: <ChartSeries>[
+          ChartSeries(
+            name: ChartData<String>(values: <String?>['S']),
+            categories: ChartData<Object>(values: <Object?>['a', 'b']),
+            values: ChartData<double>(values: <double?>[1, 2]),
+          ),
+        ],
+      );
+      final DocxDocument bare = reopened((DocxDocument d) {
+        d.body.addParagraph().addRun('x');
+        d.sections.last.header.addParagraph('x');
+      });
+      final DocxDocument doc = reopened((DocxDocument d) {
+        d.body.addParagraph()
+          ..addRun('x')
+          ..addChart(DocxChart(chart, description: 'Alt'));
+        d.sections.last.header.addParagraph('x').addChart(DocxChart(chart));
+      });
+      // Six in the body, five in the header (no description).
+      expect(readTypedProperties(doc), readTypedProperties(bare) + 11);
+    });
+
     test('readTypedProperties reads a bookmark\'s ids and name', () {
       final DocxDocument bare = reopened(
         (DocxDocument d) => d.body.addParagraph('x'),

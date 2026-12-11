@@ -114,6 +114,15 @@ Uint8List _withChart([Chart? chart]) {
   return doc.save().bytes;
 }
 
+/// The targets of the package relationships of `word/charts/chart1.xml` in
+/// [docx].
+List<String> _packageRelationships(Uint8List docx) => <String>[
+  for (final RegExpMatch m in RegExp(
+    r'<Relationship [^>]*Type="([^"]*)"[^>]*Target="([^"]*)"',
+  ).allMatches(_text(docx, 'word/charts/_rels/chart1.xml.rels')))
+    if (m[1] == _packageType) m[2]!,
+];
+
 /// The one sheet of the embedded workbook [bytes].
 XlsxSheet _sheetOf(Uint8List bytes) => XlsxWorkbook.open(bytes).sheets.first;
 
@@ -170,9 +179,14 @@ void main() {
       expect(main, contains('<wp:inline'));
       expect(main, contains('<wp:extent cx="5486400" cy="3200400"/>'));
       expect(main, contains('name="Chart 1"'));
+      // Word's form: c:externalData ends the part, with no c:printSettings
+      // (the owner's chart_reference.docx).
       expect(
         _text(bytes, 'word/charts/chart1.xml'),
-        contains('<c:externalData r:id="rId1"><c:autoUpdate val="0"/>'),
+        endsWith(
+          '<c:externalData r:id="rId1"><c:autoUpdate val="0"/>'
+          '</c:externalData></c:chartSpace>',
+        ),
       );
 
       final DocxDocument back = DocxDocument.open(bytes);
@@ -403,6 +417,31 @@ void main() {
   });
 
   group('replaceChartAt', () {
+    test('a read chart whose relationships part cannot be read is written '
+        'to a new part; the read one stays as it was', () {
+      const String rels = 'word/charts/_rels/chart1.xml.rels';
+      final Uint8List input = _withEntry(
+        _withChart(),
+        rels,
+        utf8.encode('<Relati'),
+      );
+      final DocxDocument doc = DocxDocument.open(input);
+      final ({DocxRun run, int index}) at = _chartRun(doc);
+      at.run.replaceChartAt(at.index, _pie());
+      final Uint8List bytes = doc.save().bytes;
+      final Map<String, Uint8List> saved = _entries(bytes);
+      expect(saved[rels], utf8.encode('<Relati'));
+      expect(
+        saved['word/charts/chart1.xml'],
+        _entries(input)['word/charts/chart1.xml'],
+      );
+      expect(saved.keys, contains('word/charts/chart2.xml'));
+      final DocxChartDrawing read = _charts(
+        DocxDocument.open(bytes).body.blocks,
+      ).single;
+      expect(read.typed?.chart.kind, ChartKind.pie);
+    });
+
     test('a read typed chart keeps its drawing, relationship, part, language, '
         'ids and automatic title; the data is rewritten in place', () {
       final DocxDocument added = DocxDocument();
@@ -561,8 +600,69 @@ void main() {
           ).keys.where((String k) => k.startsWith('word/embeddings/')),
           hasLength(2),
         );
+        expect(_packageRelationships(saved.bytes), hasLength(1));
       },
     );
+
+    test('a template copy replaced by another column count has one package '
+        'relationship', () {
+      final DocxDocument template = DocxDocument();
+      final DocxParagraph first = template.body.blocks.first as DocxParagraph;
+      first.addRun('{{#a}}');
+      template.body.addParagraph().addChart(DocxChart(_columns()));
+      template.body.addParagraph('{{/a}}');
+      final Uint8List filled = DocxTemplate(template.save().bytes).fill(
+        <String, Object?>{
+          'a': <Object?>[<String, Object?>{}, <String, Object?>{}],
+        },
+      ).bytes;
+      final DocxDocument doc = DocxDocument.open(filled);
+      final List<DocxChartDrawing> charts = _charts(doc.body.blocks);
+      expect(charts, hasLength(2));
+      for (final DocxBlock block in doc.body.blocks) {
+        if (block is! DocxParagraph) continue;
+        for (final DocxRun run in block.inlines.whereType<DocxRun>()) {
+          final int i = run.content.indexWhere(
+            (DocxRunContent c) => c is DocxChartDrawing,
+          );
+          if (i >= 0) run.replaceChartAt(i, _pie());
+        }
+      }
+      final Map<String, Uint8List> saved = _entries(doc.save().bytes);
+      for (final String name in saved.keys.where(
+        (String k) => k.startsWith('word/charts/_rels/'),
+      )) {
+        final int count = RegExp(
+          'Type="$_packageType"',
+        ).allMatches(utf8.decode(saved[name]!)).length;
+        expect(count, 1, reason: name);
+      }
+    });
+
+    test('a new workbook for another column count takes the place of the '
+        "read one's relationship: one package relationship, the read part "
+        'kept', () {
+      final Uint8List input = _withChart();
+      final DocxDocument doc = DocxDocument.open(input);
+      final ({DocxRun run, int index}) at = _chartRun(doc);
+      at.run.replaceChartAt(at.index, _pie());
+      final DocxResult saved = doc.save();
+      expect(
+        saved.warnings.map((DocxWarning w) => w.code),
+        contains(DocxWarningCode.chartDataReplaced),
+      );
+      final List<String> targets = _packageRelationships(saved.bytes);
+      expect(targets, hasLength(1));
+      expect(targets.single, isNot(contains('Worksheet.xlsx')));
+      expect(
+        _entries(saved.bytes)['word/embeddings/Microsoft_Excel_Worksheet.xlsx'],
+        _entries(input)['word/embeddings/Microsoft_Excel_Worksheet.xlsx'],
+      );
+      final DocxChartDrawing read = _charts(
+        DocxDocument.open(saved.bytes).body.blocks,
+      ).single;
+      expect(read.typed?.chart.kind, ChartKind.pie);
+    });
 
     test('a linked workbook gets a new embedded one', () {
       final Uint8List input = _withEntry(
@@ -648,6 +748,36 @@ void main() {
       },
     );
 
+    test("a read typed part keeps Excel's print settings when it has "
+        'them', () {
+      final Uint8List base = _withChart();
+      const String printSettings =
+          '<c:printSettings><c:headerFooter/><c:pageMargins b="0.75" '
+          'l="0.7" r="0.7" t="0.75" header="0.3" footer="0.3"/>'
+          '<c:pageSetup/></c:printSettings>';
+      final Uint8List input = _withEntry(
+        base,
+        'word/charts/chart1.xml',
+        utf8.encode(
+          _text(
+            base,
+            'word/charts/chart1.xml',
+          ).replaceFirst('</c:chartSpace>', '$printSettings</c:chartSpace>'),
+        ),
+      );
+      final DocxDocument doc = DocxDocument.open(input);
+      final ({DocxRun run, int index}) at = _chartRun(doc);
+      expect((at.run.content[at.index] as DocxChartDrawing).typed, isNotNull);
+      at.run.replaceChartAt(
+        at.index,
+        _columns(north: const <double?>[7, 8, 9]),
+      );
+      expect(
+        _text(doc.save().bytes, 'word/charts/chart1.xml'),
+        endsWith('$printSettings</c:chartSpace>'),
+      );
+    });
+
     test('a part that reads as a view only gets the ids of its number', () {
       final Uint8List base = _withChart();
       final Uint8List input = _withEntry(
@@ -669,6 +799,10 @@ void main() {
       ).single.typed!;
       expect(back.chart.kind, ChartKind.pie);
       expect(back.language, 'en-US');
+      expect(
+        _text(bytes, 'word/charts/chart1.xml'),
+        isNot(contains('<c:printSettings>')),
+      );
       expect(docxChartIds(back)?.series, <String>[
         '{00000000-00C1-0000-0001-000000000000}',
       ]);

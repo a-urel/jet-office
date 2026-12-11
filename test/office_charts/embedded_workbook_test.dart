@@ -70,8 +70,8 @@ void main() {
       expect(chart.kind, ChartKind.column);
     });
 
-    test('a table Table1 covers the block (an estimate of what Word '
-        'writes)', () {
+    test('a table Table1 covers the block, as Word writes one: no filter '
+        'buttons, no table style (chart_reference.docx)', () {
       final (chart: _, :Uint8List bytes) = embeddedChartWorkbook(_columns());
       final XlsxTable table = XlsxWorkbook.open(
         bytes,
@@ -85,6 +85,8 @@ void main() {
       ]);
       expect(table.headerRow, isTrue);
       expect(table.totalsRow, isFalse);
+      expect(table.autoFilter, isFalse);
+      expect(table.style, isNull);
     });
 
     test('names a table cannot take leave the table out, not the data', () {
