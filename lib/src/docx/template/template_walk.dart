@@ -13,6 +13,7 @@ library;
 import 'package:jet_core/jet_core.dart' show FormatLocale;
 
 import '../../opc/ooxml.dart' show Ns, RelType;
+import '../../opc/opaque_xml.dart' show OpaqueXml;
 import '../../opc/package.dart' show OpcRelationship;
 import '../docx_document.dart';
 import '../docx_package.dart';
@@ -520,11 +521,13 @@ final class _InlineWalk {
           if (counting) offset++;
         case DocxChartDrawing():
           // The fill leaves a chart alone (decision 0028, point 9): a tag in
-          // its alternative text is reported, as in opaque content.
-          for (final OpaqueFind f in placeholdersIn(
-            chartDrawingXml(c),
-            maxDepth: maxDepth,
-          )) {
+          // its alternative text is reported, as in opaque content. An added
+          // chart has no element to look in.
+          final OpaqueXml? xml = chartDrawingXml(c);
+          for (final OpaqueFind f
+              in xml == null
+                  ? const <OpaqueFind>[]
+                  : placeholdersIn(xml, maxDepth: maxDepth)) {
             entries.add(
               opaqueEntry(
                 f,

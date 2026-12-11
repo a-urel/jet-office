@@ -61,7 +61,12 @@ import 'model/inlines.dart' show DocxBookmarkStart;
 import 'model/numbering.dart';
 import 'model/primitives.dart' as primitives;
 import 'model/primitives.dart' show DocxEdits;
-import 'model/run_content.dart' show DocxChartPart, DocxPicture;
+import 'model/run_content.dart'
+    show
+        DocxChartPart,
+        DocxChartWorkbook,
+        DocxRunContent,
+        chartPackageRelationshipType;
 import 'model/section_formatting.dart' show DocxSectionStart;
 import 'model/sections.dart';
 import 'model/styles.dart';
@@ -522,8 +527,67 @@ final class DocxDocument {
         target,
         open: () => _openChartPart(target),
         report: report,
+        workbook: (String? id) => _chartWorkbook(target, id),
       );
     };
+  }
+
+  /// The embedded workbook of the chart part [chart] (plan P3, Ruling 7):
+  /// the target of its relationship [id], or of its one package
+  /// relationship when [id] is `null`, peeked, never marked for rewriting;
+  /// `null` when there is none, the relationship is external or not of the
+  /// package type, its target is no part of the file or declares more than
+  /// [DocxReadLimits.maxEntryBytes], or its bytes cannot be read. Never
+  /// throws for what the file holds.
+  DocxChartWorkbook? _chartWorkbook(String chart, String? id) {
+    final OpcPackage package = _package.package;
+    final List<OpcRelationship> relationships;
+    try {
+      relationships = _package.guard(
+        relationshipsPartOf(chart),
+        () => package.peekRelationships(chart),
+      );
+    } on DocxReadException {
+      return null;
+    }
+    OpcRelationship? found;
+    if (id != null) {
+      for (final OpcRelationship rel in relationships) {
+        if (rel.id == id) {
+          found = rel;
+          break;
+        }
+      }
+    } else {
+      final List<OpcRelationship> packages = <OpcRelationship>[
+        for (final OpcRelationship rel in relationships)
+          if (rel.type == chartPackageRelationshipType) rel,
+      ];
+      if (packages.length == 1) found = packages.single;
+    }
+    if (found == null ||
+        found.external ||
+        found.type != chartPackageRelationshipType) {
+      return null;
+    }
+    final String? target = package.canonicalPartName(
+      package.resolve(chart, found.target),
+    );
+    if (target == null ||
+        (package.contentOf(target) == null &&
+            (package.declaredSize(target) ?? 0) >
+                _package.limits.maxEntryBytes)) {
+      return null;
+    }
+    try {
+      return (
+        relationshipId: found.id,
+        partName: target,
+        bytes: _package.guard(target, () => package.bytesOf(target)),
+      );
+    } on DocxReadException {
+      return null;
+    }
   }
 
   /// The chart parts chart drawings named, by absolute part name.
@@ -553,7 +617,12 @@ final class DocxDocument {
         return null;
       }
       if (bytes.length > cap) return null;
-      return DrawingChart.opened(bytes, themeColors: _themeColors);
+      // The part's own c:date1904 says its date system (plan P2, Ruling 2).
+      return DrawingChart.opened(
+        bytes,
+        themeColors: _themeColors,
+        date1904: null,
+      );
     }
 
     return _openedCharts[name] = open();
@@ -1011,10 +1080,12 @@ final class DocxDocument {
           Map<DocxBookmarkStart, int>.identity();
       int bookmarkId(DocxBookmarkStart start) =>
           bookmarkIds.putIfAbsent(start, () => _saveIds.nextBookmarkId());
-      // So is a built picture's wp:docPr id, which its default name repeats.
-      final Map<DocxPicture, int> drawingIds = Map<DocxPicture, int>.identity();
-      int drawingId(DocxPicture picture) =>
-          drawingIds.putIfAbsent(picture, () => _saveIds.nextDrawingId());
+      // So is a built picture's or an added chart's wp:docPr id, which its
+      // default name repeats.
+      final Map<DocxRunContent, int> drawingIds =
+          Map<DocxRunContent, int>.identity();
+      int drawingId(DocxRunContent drawing) =>
+          drawingIds.putIfAbsent(drawing, () => _saveIds.nextDrawingId());
       // A copy's new ids come from the same counters, so they never meet an
       // id a built picture or bookmark takes (plan T2, Rulings 3 and 4).
       final SaveIds ids = _saveIds;

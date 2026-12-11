@@ -413,6 +413,142 @@ ChartDrawingFrame? _readChartFrame(XmlPullReader r, {required bool floating}) {
   return children == 1 ? chart : null;
 }
 
+/// What an added chart's drawing writes (C3, plan P3, Ruling 6): its
+/// `wp:docPr` `id`, `name` and `description`, the id of the chart
+/// relationship of its part (`chartId`, none when `null`), and its size in
+/// EMU, `cx` by `cy`.
+typedef BuiltChartDrawing = ({
+  int id,
+  String name,
+  String? description,
+  String? chartId,
+  int cx,
+  int cy,
+});
+
+/// Writes the `wp:inline` of the added [chart] to [w], as Word writes a chart
+/// it inserts: no distance from the text, the size in `wp:extent`, a zero
+/// effect extent, an empty `wp:cNvGraphicFramePr`, and one `a:graphic`
+/// holding one `c:chart` that names the chart relationship.
+///
+/// **An estimate** until the owner's `chart_reference.docx` (decision 0028,
+/// point 11; plan Part 2c): Word may write `a:graphicFrameLocks`, other
+/// distances or `wp14` ids. This is the one place the frame is written, so
+/// P4 corrects it here.
+///
+/// [declaredAbove] is the prefix to namespace bindings in scope where it is
+/// written. `wp` is declared on `wp:inline`, `a` on `a:graphic`, and `c` and
+/// `r` on `c:chart`, each only when [declaredAbove] does not bind it to its
+/// namespace. The name and the description take plain XML escaping: the
+/// caller has refused characters XML forbids.
+void writeChartInline(
+  XmlWriter w,
+  BuiltChartDrawing chart, {
+  Map<String, String> declaredAbove = const <String, String>{},
+}) {
+  bool bound(String prefix, String uri) => declaredAbove[prefix] == uri;
+  w.start('wp:inline');
+  if (!bound('wp', Ns.wp)) w.attribute('xmlns:wp', Ns.wp);
+  w
+    ..attribute('distT', '0')
+    ..attribute('distB', '0')
+    ..attribute('distL', '0')
+    ..attribute('distR', '0')
+    ..empty('wp:extent', <String, String>{
+      'cx': '${chart.cx}',
+      'cy': '${chart.cy}',
+    })
+    ..empty('wp:effectExtent', const <String, String>{
+      'l': '0',
+      't': '0',
+      'r': '0',
+      'b': '0',
+    })
+    ..empty('wp:docPr', <String, String>{
+      'id': '${chart.id}',
+      'name': chart.name,
+      if (chart.description != null) 'descr': chart.description!,
+    })
+    ..empty('wp:cNvGraphicFramePr', const <String, String>{})
+    ..start('a:graphic');
+  if (!bound('a', _drawingMain)) w.attribute('xmlns:a', _drawingMain);
+  w
+    ..start('a:graphicData')
+    ..attribute('uri', chartGraphicNamespace)
+    ..empty('c:chart', <String, String>{
+      if (!bound('c', chartGraphicNamespace)) 'xmlns:c': chartGraphicNamespace,
+      if (!bound('r', Ns.rel)) 'xmlns:r': Ns.rel,
+      if (chart.chartId != null) 'r:id': chart.chartId!,
+    })
+    ..end()
+    ..end()
+    ..end();
+}
+
+/// Writes the read chart drawing [drawing] to [w] with its `wp:extent` set
+/// to [extent] (EMU) when given, and its `c:chart/@r:id` set to [chartId]
+/// when given; nothing else changes (plan P3, Rulings 8 and 10). Position,
+/// wrapping, effect extent and every other attribute and element stay as
+/// read. The prefixes the drawing uses and the bindings [declaredAbove]
+/// lacks are declared on its start tag, as [OpaqueXml.writeTo] declares
+/// them.
+void writeRewrittenChartDrawing(
+  XmlWriter w,
+  OpaqueXml drawing, {
+  ({int cx, int cy})? extent,
+  String? chartId,
+  Map<String, String> declaredAbove = const <String, String>{},
+}) {
+  final XmlPullReader r = _readerOver(drawing);
+  final StringBuffer out = StringBuffer();
+  int copied = r.eventEnd;
+  void flush(int to) {
+    if (to > copied) out.write(r.sourceText(copied, to));
+  }
+
+  final List<(String, String)> open = <(String, String)>[];
+  bool sized = false;
+  while (r.next()) {
+    final XmlEventType type = r.eventType;
+    if (type == XmlEventType.endElement) {
+      if (r.depth == 0) break;
+      if (r.eventEnd - r.eventStart != 2 && open.isNotEmpty) open.removeLast();
+      continue;
+    }
+    if (type != XmlEventType.startElement) continue;
+    final String ns = r.namespaceUri;
+    final String name = r.localName;
+    final (String, String)? parent = open.lastOrNull;
+    _Edit? edit;
+    if (open.length == 2 &&
+        ns == Ns.wp &&
+        name == 'extent' &&
+        extent != null &&
+        !sized) {
+      sized = true;
+      edit = _Edit()
+        ..set('', 'cx', '${extent.cx}')
+        ..set('', 'cy', '${extent.cy}');
+    } else if (ns == chartGraphicNamespace &&
+        name == 'chart' &&
+        parent == (_drawingMain, 'graphicData') &&
+        chartId != null) {
+      edit = _Edit()..set(Ns.rel, 'id', chartId);
+    }
+    if (edit != null) {
+      final String? tag = edit.startTag(r);
+      if (tag != null) {
+        flush(r.eventStart);
+        out.write(tag);
+        copied = r.eventEnd;
+      }
+    }
+    if (!r.isEmptyElement) open.add((ns, name));
+  }
+  flush(r.eventStart);
+  w.raw(_withDeclarations(out.toString(), drawing, declaredAbove));
+}
+
 /// What [writeRewrittenDrawing] gives a read picture's drawing for a new
 /// image (T3, plan P1, Rulings 7 and 8): the box, `cx` by `cy` EMU, which
 /// `wp:extent` and the picture's `a:xfrm/a:ext` take; the [description],

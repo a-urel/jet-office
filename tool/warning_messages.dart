@@ -132,9 +132,10 @@ XlsxWarning _sample(
 /// the detail they name; `numberingNotFound` names the list `7` and
 /// `styleNotFound` the style `Foo`; `bookmarkNameRepaired` names `2 Totals!`;
 /// each `template` code counts 1 at `body/p[0]` and names `{{musteri.unvan}}`;
-/// `chartInvalid` counts 2, names the chart `Chart 1` and no location.
+/// `chartInvalid`, `chartValueOmitted` and `chartDataReplaced` count 2,
+/// name the chart `Chart 1` and no location.
 /// With [one], `invalidCharactersRemoved`, `numberingNotFound`,
-/// `styleNotFound`, `bookmarkNameRepaired` and `chartInvalid` count 1 (at
+/// `styleNotFound`, `bookmarkNameRepaired` and the three chart codes count 1 (at
 /// `body/p[0]` for the first four), for their singular text.
 DocxWarning _docxSample(DocxWarningCode code, {bool one = false}) {
   final DocxWarningCollector collector = DocxWarningCollector();
@@ -182,6 +183,8 @@ DocxWarning _docxSample(DocxWarningCode code, {bool one = false}) {
         );
       }
     case DocxWarningCode.chartInvalid:
+    case DocxWarningCode.chartValueOmitted:
+    case DocxWarningCode.chartDataReplaced:
       for (int i = 0; i < (one ? 1 : 2); i++) {
         collector.add(code, part: '/word/document.xml', detail: 'Chart 1');
       }
@@ -289,9 +292,10 @@ String warningMessagesMarkdown() {
     ..writeln('`numberingNotFound`, `styleNotFound` and')
     ..writeln('`bookmarkNameRepaired` rows count 1 and name `body/p[0]`, for')
     ..writeln('the singular. Each `template` code counts 1, names `body/p[0]`')
-    ..writeln('and the tag `{{musteri.unvan}}`. `chartInvalid` counts 2 and')
-    ..writeln('names the chart `Chart 1` and no location; its second row')
-    ..writeln('counts 1.')
+    ..writeln('and the tag `{{musteri.unvan}}`. `chartInvalid`,')
+    ..writeln('`chartValueOmitted` and `chartDataReplaced` count 2 and name')
+    ..writeln('the chart `Chart 1` and no location; their second rows count')
+    ..writeln('1.')
     ..writeln()
     ..writeln('| Code | en | de | tr |')
     ..writeln('|---|---|---|---|');
@@ -306,7 +310,9 @@ String warningMessagesMarkdown() {
         code == DocxWarningCode.numberingNotFound ||
         code == DocxWarningCode.styleNotFound ||
         code == DocxWarningCode.bookmarkNameRepaired ||
-        code == DocxWarningCode.chartInvalid) {
+        code == DocxWarningCode.chartInvalid ||
+        code == DocxWarningCode.chartValueOmitted ||
+        code == DocxWarningCode.chartDataReplaced) {
       docxRow('`docx: ${code.name}` (one)', _docxSample(code, one: true));
     }
   }

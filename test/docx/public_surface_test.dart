@@ -278,5 +278,34 @@ void main() {
     expect(DocxChartDrawing, isNotNull);
     expect(const DocxReadLimits().maxChartPartBytes, 32 * 1024 * 1024);
     expect(DocxWarningCode.chartInvalid, isNotNull);
+    expect(DocxWarningCode.chartValueOmitted, isNotNull);
+    expect(DocxWarningCode.chartDataReplaced, isNotNull);
+    final DocxParagraph p = DocxParagraph();
+    final DocxChartDrawing added = p.addChart(
+      DocxChart(
+        Chart(
+          kind: ChartKind.column,
+          series: <ChartSeries>[
+            ChartSeries(
+              name: ChartData<String>(values: <String?>['A']),
+              categories: ChartData<Object>(values: <Object?>['x']),
+              values: ChartData<double>(values: <double?>[1]),
+            ),
+          ],
+        ),
+      ),
+    );
+    final DocxRun run = p.inlines.single as DocxRun;
+    expect(run.content.single, same(added));
+    expect(run.resizeChartAt(0, widthPt: 100, heightPt: 80).widthPt, 100);
+    run.removeChartAt(0);
+    expect(run.content, isEmpty);
+    expect(
+      () => run.replaceChartAt(
+        0,
+        Chart(kind: ChartKind.pie, series: const <ChartSeries>[]),
+      ),
+      throwsRangeError,
+    );
   });
 }

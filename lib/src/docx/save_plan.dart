@@ -35,11 +35,21 @@
 /// the media index are as they were and the next save adds them again.
 library;
 
+import 'dart:typed_data';
+
 import '../common/image.dart';
+import '../drawingml/chart/chart_space.dart'
+    show drawingChartContentType, drawingChartRelationshipType;
 import '../drawingml/media.dart';
 import '../opc/ooxml.dart' show RelType;
 import '../opc/package.dart'
-    show OpcFormatException, OpcPackage, OpcRelationship;
+    show
+        DetachedPart,
+        OpcFormatException,
+        OpcPackage,
+        OpcRelationship,
+        PartContent,
+        RelationshipsMark;
 import '../xml/xml_escape.dart' show scrubXmlText;
 import 'docx_package.dart';
 import 'model/blocks.dart';
@@ -92,6 +102,8 @@ final class SavePlan {
               content,
               anchoredPictureReplacement(content)?.image,
             );
+          } else if (content is DocxChartDrawing) {
+            _package.guard(part, () => _planChart(part, content));
           }
         }
         return;
@@ -253,11 +265,354 @@ final class SavePlan {
 
   Set<String>? _targets;
 
+  /// The chart parts and embedded workbooks this save added, in the order
+  /// added.
+  final List<String> _addedChartParts = <String>[];
+
+  /// The read parts whose content this save switched (a replaced chart's
+  /// part and its embedded workbook), in the order switched.
+  final List<_SwitchedContent> _switched = <_SwitchedContent>[];
+
+  /// The relationships of the read chart parts this save changed, as they
+  /// were before, by the part's lower-cased name.
+  final Map<String, RelationshipsMark> _chartMarks =
+      <String, RelationshipsMark>{};
+
+  /// The chart style and colour style parts this save took out, in order.
+  final List<DetachedPart> _detached = <DetachedPart>[];
+
+  /// The lower-cased names of the read chart parts this save rewrote.
+  final Set<String> _rewritten = <String>{};
+
+  /// Whether this save declared the `xlsx` default content type.
+  bool _declaredWorkbook = false;
+
+  /// Gives the chart drawing [chart] of the story part [story] what its part
+  /// needs (C3, plan P3, Rulings 6, 7 and 10):
+  ///
+  /// - an added chart, or a template copy of a read one: a chart part of its
+  ///   own (`chart{n}.xml`, n the lowest free), with its content type
+  ///   override, the story's chart relationship to it under the drawing for
+  ///   the writer, and its embedded workbook; a copy's part holds the read
+  ///   part's bytes (or its replacement's) and relationships, each target
+  ///   without relationships of its own copied too, the rest shared;
+  /// - a read chart that was replaced: its part rewritten in place, its
+  ///   embedded workbook rewritten in place or a new one related, and its
+  ///   chart style and colour style relationships dropped on a kind change;
+  /// - a read chart otherwise: nothing.
+  void _planChart(String story, DocxChartDrawing chart) {
+    final DocxChartContent? content = chartDrawingContent(chart);
+    final DocxChartPart? read = chartDrawingPart(chart);
+    if (read != null && !isCopiedChart(chart)) {
+      if (content != null) _rewriteChart(read.partName, content);
+      return;
+    }
+    final OpcPackage opc = _package.package;
+    final ({String name, int number}) free = _freeChartName();
+    final _PlannedContent planned = _PlannedContent();
+    final String name = opc.addPart(
+      free.name,
+      drawingChartContentType,
+      planned,
+    );
+    _addedChartParts.add(name);
+    if (content == null) {
+      // A template copy of a read chart as read.
+      planned.bytes = _currentBytes(read!.partName);
+      _copyRelationships(read.partName, name);
+    } else {
+      if (read != null) {
+        final String? kept = content.workbookPart == null
+            ? null
+            : content.externalData?.relationshipId;
+        _copyRelationships(
+          read.partName,
+          name,
+          skip: (OpcRelationship rel) =>
+              rel.id == kept || (content.dropStyles && _isStyle(rel)),
+        );
+      }
+      final String id = _relateWorkbook(name, content);
+      planned.bytes = _joined(content.part(free.number, externalId: id));
+    }
+    relate(
+      story,
+      chart,
+      type: drawingChartRelationshipType,
+      target: relationshipTargetFrom(story, name),
+    );
+  }
+
+  /// Rewrites the read chart part [name] for [content], once per save: the
+  /// first replaced drawing of the part in document order gives it.
+  void _rewriteChart(String name, DocxChartContent content) {
+    final OpcPackage opc = _package.package;
+    final String key = name.toLowerCase();
+    if (!opc.hasPart(name) || !_rewritten.add(key)) return;
+    _chartMarks.putIfAbsent(key, () => opc.markRelationships(name));
+    if (content.dropStyles) {
+      for (final OpcRelationship rel in opc.peekRelationships(name).toList()) {
+        if (rel.external || !_isStyle(rel)) continue;
+        opc.removeRelationship(name, rel.id);
+        final String? target = opc.canonicalPartName(
+          opc.resolve(name, rel.target),
+        );
+        if (target == null) continue;
+        bool shared;
+        try {
+          shared = opc.isReferenced(target);
+        } on OpcFormatException {
+          shared = true;
+        }
+        if (!shared) _detached.add(opc.detachPart(target));
+      }
+    }
+    final String id = _relateWorkbook(name, content);
+    final int number =
+        int.tryParse(
+          RegExp(
+                r'chart(\d{1,9})\.xml$',
+                caseSensitive: false,
+              ).firstMatch(name)?[1] ??
+              '',
+        ) ??
+        1;
+    _switch(name, _joined(content.part(number, externalId: id)));
+  }
+
+  /// The id of the relationship of the chart part [chart] to the embedded
+  /// workbook of [content]: the read one rewritten in place, whose content
+  /// this save switches, or a new part this save adds, related under the
+  /// lowest `rId<n>` the part's relationships leave free.
+  String _relateWorkbook(String chart, DocxChartContent content) {
+    final OpcPackage opc = _package.package;
+    final String? inPlace = content.workbookPart;
+    final String? kept = content.externalData?.relationshipId;
+    if (inPlace != null && kept != null) {
+      if (opc.hasPart(inPlace)) {
+        _switch(inPlace, content.workbook);
+      } else {
+        // A template copy: the read workbook is not related from the copy.
+        _addWorkbook(chart, content.workbook, id: kept);
+      }
+      return kept;
+    }
+    return _addWorkbook(chart, content.workbook);
+  }
+
+  /// Adds an embedded workbook of [bytes] at
+  /// `word/embeddings/Microsoft_Excel_Worksheet{k}.xlsx` (k none, then 1, 2,
+  /// ... as Word numbers them), declares the `xlsx` default when missing,
+  /// and relates it from [chart] under [id] or the lowest free `rId<n>`.
+  String _addWorkbook(String chart, Uint8List bytes, {String? id}) {
+    final OpcPackage opc = _package.package;
+    final String folder = opc.isNewPartName('/word/embeddings/_')
+        ? '/word/embeddings/'
+        : '/';
+    final String name = _freeName(
+      (int k) => '${folder}Microsoft_Excel_Worksheet${k == 0 ? '' : '$k'}.xlsx',
+      from: 0,
+    );
+    if (opc.ensureDefault('xlsx', embeddedWorkbookContentType)) {
+      _declaredWorkbook = true;
+    }
+    final String added = opc.addPart(
+      name,
+      embeddedWorkbookContentType,
+      DrawingMediaContent(bytes),
+      byExtension: true,
+    );
+    _addedChartParts.add(added);
+    _chartMarks.putIfAbsent(
+      chart.toLowerCase(),
+      () => opc.markRelationships(chart),
+    );
+    final Set<String> taken = <String>{
+      for (final OpcRelationship rel in opc.peekRelationships(chart)) rel.id,
+    };
+    String? given = id;
+    if (given == null) {
+      int n = 1;
+      while (taken.contains('rId$n')) {
+        n++;
+      }
+      given = 'rId$n';
+    }
+    return opc.addRelationship(
+      chart,
+      type: chartPackageRelationshipType,
+      target: _relativeTarget(chart, added),
+      id: given,
+    );
+  }
+
+  /// Copies the relationships of the read chart part [from] to the new part
+  /// [to], each under its own id, but those [skip] names: an external one as
+  /// it is, one whose target has relationships of its own (user shapes) to
+  /// the same target, one whose target is no part as written, and any other
+  /// to a copy of its target, a part of its own with the same content type.
+  void _copyRelationships(
+    String from,
+    String to, {
+    bool Function(OpcRelationship rel)? skip,
+  }) {
+    final OpcPackage opc = _package.package;
+    final Set<String> seen = <String>{};
+    for (final OpcRelationship rel in opc.peekRelationships(from).toList()) {
+      if (!seen.add(rel.id) || (skip?.call(rel) ?? false)) continue;
+      if (rel.external) {
+        opc.addRelationship(
+          to,
+          type: rel.type,
+          target: rel.target,
+          external: true,
+          id: rel.id,
+        );
+        continue;
+      }
+      final String? target = opc.canonicalPartName(
+        opc.resolve(from, rel.target),
+      );
+      final String? type = target == null ? null : opc.contentTypeOf(target);
+      bool leaf = false;
+      if (target != null && type != null) {
+        try {
+          leaf = opc.peekRelationships(target).isEmpty;
+        } on OpcFormatException {
+          leaf = false;
+        }
+      }
+      if (target == null || type == null || !leaf) {
+        opc.addRelationship(
+          to,
+          type: rel.type,
+          target: target == null ? rel.target : _relativeTarget(to, target),
+          id: rel.id,
+        );
+        continue;
+      }
+      final int slash = target.lastIndexOf('/');
+      final String file = target.substring(slash + 1);
+      final int dot = file.lastIndexOf('.');
+      final String stem = (dot <= 0 ? file : file.substring(0, dot))
+          .replaceFirst(RegExp(r'\d+$'), '');
+      final String extension = dot <= 0 ? '' : file.substring(dot);
+      final String folder = target.substring(0, slash + 1);
+      final bool byExtension = !opc.declaresPart(target);
+      final String name = _freeName(
+        (int k) => '$folder$stem$k$extension',
+        from: 1,
+      );
+      final String added = opc.addPart(
+        name,
+        type,
+        DrawingMediaContent(_currentBytes(target)),
+        byExtension: byExtension,
+      );
+      _addedChartParts.add(added);
+      opc.addRelationship(
+        to,
+        type: rel.type,
+        target: _relativeTarget(to, added),
+        id: rel.id,
+      );
+    }
+  }
+
+  /// The name of a new chart part, `chart{n}.xml` in `word/charts/`, and n.
+  ({String name, int number}) _freeChartName() {
+    final OpcPackage opc = _package.package;
+    final String folder = opc.isNewPartName('/word/charts/_')
+        ? '/word/charts/'
+        : '/';
+    int number = 1;
+    final String name = _freeName((int n) {
+      number = n;
+      return '${folder}chart$n.xml';
+    }, from: 1);
+    return (name: name, number: number);
+  }
+
+  /// The first of [nameOf] from [from] up that no part has, no override
+  /// declares, no part lives under and no relationship targets.
+  String _freeName(String Function(int n) nameOf, {required int from}) {
+    final OpcPackage opc = _package.package;
+    final Set<String> targets = _relationshipTargets();
+    int n = from;
+    while (true) {
+      final String name = nameOf(n);
+      if (opc.isNewPartName(name) &&
+          !opc.declaresPart(name) &&
+          !targets.contains(name.toLowerCase())) {
+        return name;
+      }
+      n++;
+    }
+  }
+
+  /// The bytes of the part [name] as the file holds them, before any switch
+  /// of this save.
+  Uint8List _currentBytes(String name) {
+    final OpcPackage opc = _package.package;
+    final PartContent? content = opc.contentOf(name);
+    if (content is _SwitchedContent) return _joined(content.unswitched());
+    return opc.bytesOf(name);
+  }
+
+  /// Gives the read part [name] [bytes] for this save.
+  void _switch(String name, Uint8List bytes) {
+    final OpcPackage opc = _package.package;
+    final PartContent? content = opc.contentOf(name);
+    final _SwitchedContent switched;
+    if (content is _SwitchedContent) {
+      switched = content;
+    } else {
+      switched = _SwitchedContent(content, () => opc.originalBytes(name));
+      opc.setContent(name, switched);
+    }
+    switched.current = bytes;
+    _switched.add(switched);
+  }
+
+  static bool _isStyle(OpcRelationship rel) =>
+      rel.type == chartStyleRelationshipType ||
+      rel.type == chartColorStyleRelationshipType;
+
+  static Uint8List _joined(PartContent content) {
+    final List<Uint8List> chunks = content.encode();
+    if (chunks.length == 1) return chunks.single;
+    final BytesBuilder builder = BytesBuilder(copy: false);
+    chunks.forEach(builder.add);
+    return builder.takeBytes();
+  }
+
   /// Takes back what the plan added to the package, newest first: each
   /// media part, the content type default it declared, and its entry in the
-  /// media index. The relationships to them are [SaveIds]'s to take back.
+  /// media index; each chart part and embedded workbook, the read parts'
+  /// content and relationships it switched, the style parts it took out and
+  /// the `xlsx` default it declared. The relationships of the story parts
+  /// to them are [SaveIds]'s to take back.
   void restore() {
     final OpcPackage opc = _package.package;
+    for (final _SwitchedContent switched in _switched) {
+      switched.current = null;
+    }
+    _switched.clear();
+    for (final RelationshipsMark mark in _chartMarks.values.toList().reversed) {
+      opc.restoreRelationships(mark);
+    }
+    _chartMarks.clear();
+    for (final DetachedPart part in _detached.reversed) {
+      opc.restorePart(part);
+    }
+    _detached.clear();
+    for (final String part in _addedChartParts.reversed) {
+      opc.removePart(part, sources: const <String>[]);
+    }
+    _addedChartParts.clear();
+    if (_declaredWorkbook) opc.removeDefault('xlsx');
+    _declaredWorkbook = false;
+    _rewritten.clear();
     for (final ({String part, String? extension}) added in _added.reversed) {
       opc.removePart(added.part, sources: const <String>[]);
       final String? extension = added.extension;
@@ -295,4 +650,66 @@ void visitStoryInlines(
       if (b is DocxParagraph) b.inlines.forEach(inline);
     });
   }
+}
+
+/// The target of a relationship of [source] to the part [part], relative to
+/// [source]'s folder as Word writes it (`../embeddings/x.xlsx` from
+/// `word/charts/chart1.xml`).
+String _relativeTarget(String source, String part) {
+  final List<String> from =
+      (source.startsWith('/') ? source.substring(1) : source).split('/')
+        ..removeLast();
+  final List<String> to = (part.startsWith('/') ? part.substring(1) : part)
+      .split('/');
+  int common = 0;
+  while (common < from.length &&
+      common < to.length - 1 &&
+      from[common].toLowerCase() == to[common].toLowerCase()) {
+    common++;
+  }
+  return <String>[
+    for (int i = common; i < from.length; i++) '..',
+    ...to.skip(common),
+  ].join('/');
+}
+
+/// The content of a part this save added, whose bytes are known once its
+/// relationships are.
+final class _PlannedContent implements PartContent {
+  Uint8List bytes = Uint8List(0);
+
+  @override
+  List<Uint8List> encode() => <Uint8List>[bytes];
+}
+
+/// The content of a read part a save may switch: the [current] bytes during
+/// the save that set them, else what the part held before ([_before], or its
+/// original bytes), so the part writes as it did once the save is over.
+final class _SwitchedContent implements PartContent {
+  _SwitchedContent(this._before, this._original);
+
+  final PartContent? _before;
+  final Uint8List Function() _original;
+
+  /// The bytes of the save running now; `null` outside it.
+  Uint8List? current;
+
+  /// What the part writes outside a save.
+  PartContent unswitched() => _before ?? _Bytes(_original());
+
+  @override
+  List<Uint8List> encode() {
+    final Uint8List? bytes = current;
+    if (bytes != null) return <Uint8List>[bytes];
+    return unswitched().encode();
+  }
+}
+
+final class _Bytes implements PartContent {
+  _Bytes(this._bytes);
+
+  final Uint8List _bytes;
+
+  @override
+  List<Uint8List> encode() => <Uint8List>[_bytes];
 }

@@ -93,9 +93,10 @@ names `body/p[0]` and `body/p[1]` and the style `Foo`;
 `numberingNotFound`, `styleNotFound` and
 `bookmarkNameRepaired` rows count 1 and name `body/p[0]`, for
 the singular. Each `template` code counts 1, names `body/p[0]`
-and the tag `{{musteri.unvan}}`. `chartInvalid` counts 2 and
-names the chart `Chart 1` and no location; its second row
-counts 1.
+and the tag `{{musteri.unvan}}`. `chartInvalid`,
+`chartValueOmitted` and `chartDataReplaced` count 2 and name
+the chart `Chart 1` and no location; their second rows count
+1.
 
 | Code | en | de | tr |
 |---|---|---|---|
@@ -126,3 +127,7 @@ counts 1.
 | `docx: templateLimitExceeded` | A limit of the fill was reached at {{musteri.unvan}} in /word/document.xml (body/p[0]); the tag or section was left as written, a section's content shown once. | Ein Grenzwert der Befüllung wurde bei {{musteri.unvan}} in /word/document.xml (body/p[0]) erreicht; das Tag oder der Abschnitt blieb unverändert, der Inhalt eines Abschnitts wurde einmal gezeigt. | /word/document.xml (body/p[0]) içindeki {{musteri.unvan}} için doldurmanın bir sınırına ulaşıldı; etiket ya da bölüm olduğu gibi bırakıldı, bölümün içeriği bir kez gösterildi. |
 | `docx: chartInvalid` | 2 charts named 'Chart 1' in /word/document.xml cannot be read; they are kept as written. | 2 Diagramme namens „Chart 1“ in /word/document.xml können nicht gelesen werden; sie bleiben unverändert. | /word/document.xml içindeki “Chart 1” adlı 2 grafik okunamıyor; olduğu gibi korunuyor. |
 | `docx: chartInvalid` (one) | A chart named 'Chart 1' in /word/document.xml cannot be read; it is kept as written. | Ein Diagramm namens „Chart 1“ in /word/document.xml kann nicht gelesen werden; es bleibt unverändert. | /word/document.xml içindeki “Chart 1” adlı grafik okunamıyor; olduğu gibi korunuyor. |
+| `docx: chartValueOmitted` | 2 charts named 'Chart 1' in /word/document.xml hold values that are not finite numbers; they were left out, and the charts show gaps there. | 2 Diagramme namens „Chart 1“ in /word/document.xml enthalten Werte, die keine endlichen Zahlen sind; sie wurden ausgelassen, und die Diagramme zeigen dort Lücken. | /word/document.xml içindeki “Chart 1” adlı 2 grafikte sonlu sayı olmayan değerler dışarıda bırakıldı; grafikler orada boşluk gösteriyor. |
+| `docx: chartValueOmitted` (one) | A value that is not a finite number was left out of the chart 'Chart 1' in /word/document.xml; the chart shows a gap there. | Ein Wert, der keine endliche Zahl ist, wurde im Diagramm „Chart 1“ in /word/document.xml ausgelassen; das Diagramm zeigt dort eine Lücke. | /word/document.xml içindeki “Chart 1” grafiğinde sonlu sayı olmayan bir değer dışarıda bırakıldı; grafik orada boşluk gösteriyor. |
+| `docx: chartDataReplaced` | The embedded workbooks of 2 charts named 'Chart 1' in /word/document.xml could not be updated; new ones holding the charts' data were written, and the old ones are kept. | Die eingebetteten Arbeitsmappen von 2 Diagrammen namens „Chart 1“ in /word/document.xml konnten nicht aktualisiert werden; neue mit den Daten der Diagramme wurden geschrieben, die alten bleiben erhalten. | /word/document.xml içindeki “Chart 1” adlı 2 grafiğin gömülü çalışma kitapları güncellenemedi; grafiklerin verilerini tutan yenileri yazıldı, eskileri korunuyor. |
+| `docx: chartDataReplaced` (one) | The embedded workbook of the chart 'Chart 1' in /word/document.xml could not be updated; a new one holding the chart's data was written, and the old one is kept. | Die eingebettete Arbeitsmappe des Diagramms „Chart 1“ in /word/document.xml konnte nicht aktualisiert werden; eine neue mit den Daten des Diagramms wurde geschrieben, die alte bleibt erhalten. | /word/document.xml içindeki “Chart 1” grafiğinin gömülü çalışma kitabı güncellenemedi; grafiğin verilerini tutan yeni bir çalışma kitabı yazıldı, eskisi korunuyor. |

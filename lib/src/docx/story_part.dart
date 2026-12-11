@@ -35,7 +35,7 @@ import '../xml/xml_pull_reader.dart';
 import '../xml/xml_writer.dart';
 import 'model/blocks.dart';
 import 'model/inlines.dart' show DocxBookmarkStart;
-import 'model/run_content.dart' show DocxChartPart, DocxPicture;
+import 'model/run_content.dart' show DocxChartPart, DocxRunContent;
 import 'model/styles.dart' show DocxStyleType;
 import 'part_root.dart';
 import 'read_exception.dart';
@@ -152,9 +152,9 @@ final class StoryPart implements PartContent {
   /// before it writes the part.
   int Function(DocxBookmarkStart start)? bookmarkId;
 
-  /// The `wp:docPr` id this save gives a built picture; `null` outside a
-  /// save. The save sets it before it writes the part.
-  int Function(DocxPicture picture)? drawingId;
+  /// The `wp:docPr` id this save gives a built picture or an added chart;
+  /// `null` outside a save. The save sets it before it writes the part.
+  int Function(DocxRunContent drawing)? drawingId;
 
   /// The id of the relationship this save gave the part for what the API
   /// built in it, such as a hyperlink to an address or a picture's media;

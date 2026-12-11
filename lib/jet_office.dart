@@ -470,6 +470,8 @@ export 'src/docx/template/template.dart'
         DocxTemplateTag,
         DocxTemplateTagKind;
 export 'src/docx/warnings.dart' show DocxWarning, DocxWarningCode;
+export 'src/office_charts/docx_charts.dart'
+    show DocxParagraphCharts, DocxRunCharts;
 export 'src/xlsx/alignment.dart'
     show
         XlsxAlignment,

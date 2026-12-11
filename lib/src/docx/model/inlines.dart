@@ -283,6 +283,10 @@ PropertyContainer runPropertiesOf(DocxRun run) => run._source;
 PropertySet runPropertySetOf(DocxRun run) =>
     propertySetOfRunProperties(run._properties);
 
+/// Whether [run] is in a paragraph of a document, so its edits are recorded
+/// and a chart it holds can reach the document's package.
+bool runInDocument(DocxRun run) => !identical(run._sink, DocxEditSink.none);
+
 /// The sink of the document [run] was read in, or `null` for a new run.
 DocxEditSink? runReadInOf(DocxRun run) => run._readIn;
 

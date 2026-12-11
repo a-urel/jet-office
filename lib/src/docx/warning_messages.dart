@@ -244,5 +244,63 @@ String formatDocxWarning(DocxWarning w, OfficeLocale locale) {
           : '$part içindeki '
                 "${w.detail == null ? '' : '“$detail” adlı '}$count grafik "
                 'okunamıyor; olduğu gibi korunuyor.',
+    (DocxWarningCode.chartValueOmitted, OfficeLocale.en) =>
+      count == 1
+          ? 'A value that is not a finite number was left out of the chart '
+                "${w.detail == null ? '' : "'$detail' "}in $part$locations; "
+                'the chart shows a gap there.'
+          : '$count charts${w.detail == null ? '' : " named '$detail'"} in '
+                '$part$locations hold values that are not finite numbers; '
+                'they were left out, and the charts show gaps there.',
+    (DocxWarningCode.chartValueOmitted, OfficeLocale.de) =>
+      count == 1
+          ? 'Ein Wert, der keine endliche Zahl ist, wurde im Diagramm '
+                "${w.detail == null ? '' : '„$detail“ '}in $part$locations "
+                'ausgelassen; das Diagramm zeigt dort eine Lücke.'
+          : '$count Diagramme${w.detail == null ? '' : ' namens „$detail“'} '
+                'in $part$locations enthalten Werte, die keine endlichen '
+                'Zahlen sind; sie wurden ausgelassen, und die Diagramme '
+                'zeigen dort Lücken.',
+    // Turkish keeps the noun singular after a numeral: "2 grafik".
+    (DocxWarningCode.chartValueOmitted, OfficeLocale.tr) =>
+      count == 1
+          ? '$part$locations içindeki '
+                "${w.detail == null ? 'bir grafikte' : '“$detail” grafiğinde'} "
+                'sonlu sayı olmayan bir değer dışarıda bırakıldı; grafik '
+                'orada boşluk gösteriyor.'
+          : '$part$locations içindeki '
+                "${w.detail == null ? '' : '“$detail” adlı '}$count grafikte "
+                'sonlu sayı olmayan değerler dışarıda bırakıldı; grafikler '
+                'orada boşluk gösteriyor.',
+    (DocxWarningCode.chartDataReplaced, OfficeLocale.en) =>
+      count == 1
+          ? "The embedded workbook of the chart${w.detail == null ? '' : " '$detail'"} "
+                'in $part$locations could not be updated; a new one holding '
+                "the chart's data was written, and the old one is kept."
+          : 'The embedded workbooks of $count charts'
+                "${w.detail == null ? '' : " named '$detail'"} in "
+                '$part$locations could not be updated; new ones holding the '
+                "charts' data were written, and the old ones are kept.",
+    (DocxWarningCode.chartDataReplaced, OfficeLocale.de) =>
+      count == 1
+          ? 'Die eingebettete Arbeitsmappe des Diagramms'
+                "${w.detail == null ? '' : ' „$detail“'} in $part$locations "
+                'konnte nicht aktualisiert werden; eine neue mit den Daten '
+                'des Diagramms wurde geschrieben, die alte bleibt erhalten.'
+          : 'Die eingebetteten Arbeitsmappen von $count Diagrammen'
+                "${w.detail == null ? '' : ' namens „$detail“'} in "
+                '$part$locations konnten nicht aktualisiert werden; neue mit '
+                'den Daten der Diagramme wurden geschrieben, die alten '
+                'bleiben erhalten.',
+    (DocxWarningCode.chartDataReplaced, OfficeLocale.tr) =>
+      count == 1
+          ? '$part$locations içindeki '
+                "${w.detail == null ? 'bir grafiğin' : '“$detail” grafiğinin'} "
+                'gömülü çalışma kitabı güncellenemedi; grafiğin verilerini '
+                'tutan yeni bir çalışma kitabı yazıldı, eskisi korunuyor.'
+          : '$part$locations içindeki '
+                "${w.detail == null ? '' : '“$detail” adlı '}$count grafiğin "
+                'gömülü çalışma kitapları güncellenemedi; grafiklerin '
+                'verilerini tutan yenileri yazıldı, eskileri korunuyor.',
   };
 }

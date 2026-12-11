@@ -111,9 +111,23 @@ void main() {
       'copyOfChartDrawing',
       'chartDrawingXml',
       'chartDrawingPart',
+      'chartDrawingContent',
+      'DocxChartContent',
+      'docxChartPartIds',
+      'keptChartIds',
+      'chartReplaceSource',
+      'builtChartDrawing',
+      'replacedChartDrawing',
+      'resizedChartDrawing',
+      'checkDocxChart',
     ]) {
       expect(fromRunContent, isNot(contains(name)), reason: name);
     }
+    expect(exports['src/office_charts/docx_charts.dart'], <String>{
+      'DocxParagraphCharts',
+      'DocxRunCharts',
+    });
+    expect(exports.keys, isNot(contains('src/docx/model/charts.dart')));
   });
 
   test('every export of the barrel has a show list', () {

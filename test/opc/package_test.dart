@@ -560,6 +560,26 @@ void main() {
       maxCompressionRatio: 1000,
     );
 
+    test('are written in the input order, parsed or not', () {
+      OpcPackage make() => _package(<(String, String)>[
+        ('[Content_Types].xml', '<Types xmlns="$_typesNs"/>'),
+        ('_rels/.rels', _rels(<String>[_item('rId1', _rel, 'a.xml')])),
+        ('_rels/a.xml.rels', _rels(<String>[_item('rId1', _rel, 'b.xml')])),
+        ('_rels/b.xml.rels', _rels(<String>[_item('rId1', _rel, 'a.xml')])),
+        ('a.xml', '<a/>'),
+        ('b.xml', '<b/>'),
+      ]);
+      final OpcPackage untouched = make();
+      final OpcPackage parsed = make()..relationshipsOf('/a.xml');
+      List<String> names(OpcPackage p) => open(write(p)).names.toList();
+      expect(names(parsed), names(untouched));
+      expect(names(untouched).sublist(1, 4), <String>[
+        '_rels/.rels',
+        '_rels/a.xml.rels',
+        '_rels/b.xml.rels',
+      ]);
+    });
+
     test('empty ones are still written', () {
       final OpcPackage p = _package(<(String, String)>[
         ('_rels/.rels', '<Relationships/>'),

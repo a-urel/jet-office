@@ -16,6 +16,7 @@ import 'package:jet_office/src/opc/ooxml.dart';
 import 'package:jet_office/src/xml/xml_pull_reader.dart';
 import 'package:test/test.dart';
 
+import '../../tool/src/docx_ids.dart';
 import '../fixtures/docx_fixtures.dart';
 import '../support/read_xlsx.dart';
 import 'support/docx_builder.dart';
@@ -185,8 +186,8 @@ void main() {
     expect(_cNvPrIds(saved), ids);
   });
 
-  test('a copied chart is a chart with a new docPr id; the copies share '
-      'its part', () {
+  test('a copied chart is a chart with a new docPr id and a part of its '
+      'own', () {
     const String chartNs =
         'http://schemas.openxmlformats.org/drawingml/2006/chart';
     final DocxDocument doc = DocxDocument.open(
@@ -236,12 +237,136 @@ void main() {
     expect(ids, hasLength(3));
     expect(ids.first, '7');
     expect(ids.toSet(), hasLength(3));
-    // Until C3's P3 gives each copy its own part, every copy names rId5.
+    // Each copy names a part of its own (C3 plan P3, Task 3.3), a copy of
+    // the part as read.
+    final Map<String, Uint8List> parts = readXlsxBytes(saved);
+    final List<String> rIds = <String>[
+      for (final Match m in RegExp(
+        r'<c:chart [^>]*r:id="([^"]+)"',
+      ).allMatches(utf8.decode(parts['word/document.xml']!)))
+        m[1]!,
+    ];
+    expect(rIds, hasLength(3));
+    expect(rIds.first, 'rId5');
+    expect(rIds.toSet(), hasLength(3));
+    expect(utf8.decode(parts['word/charts/chart2.xml']!), '<c:chartSpace/>');
+    expect(utf8.decode(parts['word/charts/chart3.xml']!), '<c:chartSpace/>');
+    expect(duplicateIds(saved), isEmpty);
+    final DocxDocument back = DocxDocument.open(saved);
+    expect(<DocxChartDrawing>[
+      for (final DocxParagraph p in back.body.blocks.cast<DocxParagraph>())
+        for (final DocxRun r in p.inlines.whereType<DocxRun>())
+          ...r.content.whereType<DocxChartDrawing>(),
+    ], hasLength(3));
+  });
+
+  test('copies of a read and an added chart get their own parts and '
+      'workbooks; two drawings naming one part are found', () {
+    final DocxDocument source = DocxDocument();
+    (source.body.blocks.first as DocxParagraph).addChart(
+      DocxChart(
+        Chart(
+          kind: ChartKind.column,
+          series: <ChartSeries>[
+            ChartSeries(
+              name: ChartData<String>(values: <String?>['North']),
+              categories: ChartData<Object>(values: <Object?>['Q1', 'Q2']),
+              values: ChartData<double>(values: <double?>[1, 2]),
+            ),
+          ],
+        ),
+      ),
+    );
+    source.body.addParagraph();
+    final Uint8List input = source.save().bytes;
+    final DocxDocument doc = DocxDocument.open(input);
+    final DocxParagraph first = doc.body.blocks.first as DocxParagraph;
+    first.addChart(
+      DocxChart(
+        Chart(
+          kind: ChartKind.pie,
+          series: <ChartSeries>[
+            ChartSeries(
+              name: ChartData<String>(values: <String?>['Share']),
+              categories: ChartData<Object>(values: <Object?>['a', 'b']),
+              values: ChartData<double>(values: <double?>[3, 4]),
+            ),
+          ],
+        ),
+      ),
+    );
+    _copyInto(doc.body, 0, 1, times: 2);
+
+    final Uint8List saved = doc.save().bytes;
+
+    final Map<String, Uint8List> parts = readXlsxBytes(saved);
+    final List<String> charts =
+        parts.keys.where((String k) => k.startsWith('word/charts/c')).toList()
+          ..sort();
+    expect(charts, hasLength(6));
     expect(
-      RegExp(
-        'r:id="rId5"',
-      ).allMatches(utf8.decode(readXlsxBytes(saved)['word/document.xml']!)),
-      hasLength(3),
+      parts.keys.where((String k) => k.startsWith('word/embeddings/')),
+      hasLength(6),
+    );
+    for (final String chart in charts) {
+      final String name = chart.substring('word/charts/'.length);
+      expect(
+        utf8.decode(parts['word/charts/_rels/$name.rels']!),
+        contains('../embeddings/Microsoft_Excel_Worksheet'),
+      );
+    }
+    expect(duplicateIds(saved), isEmpty);
+    expect(duplicateIds(saved, template: input), isEmpty);
+    expect(doc.save().bytes, saved, reason: 'the copies save the same twice');
+
+    // The check finds two drawings naming one part.
+    final String main = utf8.decode(parts['word/document.xml']!);
+    final String twice = main.replaceAllMapped(
+      RegExp(r'(<c:chart [^>]*r:id=")rId\d+"'),
+      (Match m) => '${m[1]}rId4"',
+    );
+    expect(twice, isNot(main));
+    final Map<String, List<int>> broken = <String, List<int>>{
+      ...parts,
+      'word/document.xml': utf8.encode(twice),
+    };
+    expect(
+      duplicateIds(buildZip(broken)),
+      contains(startsWith('chart part id /word/')),
+    );
+  });
+
+  test('fill({}) gives a template with charts back unchanged', () {
+    final DocxDocument source = DocxDocument();
+    (source.body.blocks.first as DocxParagraph)
+      ..addRun('{{#rows}}')
+      ..addChart(
+        DocxChart(
+          Chart(
+            kind: ChartKind.column,
+            series: <ChartSeries>[
+              ChartSeries(
+                name: ChartData<String>(values: <String?>['North']),
+                categories: ChartData<Object>(values: <Object?>['Q1']),
+                values: ChartData<double>(values: <double?>[1]),
+              ),
+            ],
+          ),
+        ),
+      )
+      ..addRun('{{/rows}}');
+    source.body.addParagraph();
+    final Uint8List template = source.save().bytes;
+    expect(DocxTemplate(template).fill(<String, Object?>{}).bytes, template);
+    final Uint8List twice = DocxTemplate(template).fill(<String, Object?>{
+      'rows': <Map<String, Object?>>[<String, Object?>{}, <String, Object?>{}],
+    }).bytes;
+    expect(duplicateIds(twice, template: template), isEmpty);
+    expect(
+      readXlsxBytes(
+        twice,
+      ).keys.where((String k) => k.startsWith('word/charts/c')),
+      hasLength(2),
     );
   });
 

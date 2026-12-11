@@ -151,6 +151,7 @@ final class OpcPackage {
         final String? source = _sourceOfRels(name);
         if (source != null) {
           _relsEntries[_key(source)] = name;
+          _relsOrder[_key(source)] ??= _relsOrder.length;
           continue;
         }
         _parts[key] = _Part('/${_plain(name)}', name);
@@ -185,6 +186,10 @@ final class OpcPackage {
   // Lower-cased source part name (no slash, '' for the package) to the ZIP
   // entry of its relationships, for entries not parsed yet.
   final Map<String, String> _relsEntries = <String, String>{};
+  // The place of each relationships entry of the input among them, by the
+  // same key: the write order of the relationships parts, whether parsed or
+  // not, so reading a part's relationships never moves them in the ZIP.
+  final Map<String, int> _relsOrder = <String, int>{};
   // Parsed or created relationships by the same key, in first-use order.
   final Map<String, ({String source, Relationships rels, bool fromInput})>
   _rels = <String, ({String source, Relationships rels, bool fromInput})>{};
@@ -706,7 +711,8 @@ final class OpcPackage {
   }
 
   /// Writes the package to [zip]: `[Content_Types].xml`, the relationships
-  /// parts, then every part in [partNames] order,
+  /// parts (the package's first, then the input's in its order, then new
+  /// ones in the order they were made), then every part in [partNames] order,
   /// from its content when a model set it, else from its original bytes.
   ///
   /// A relationships part of the input that was never parsed is copied from
@@ -721,10 +727,20 @@ final class OpcPackage {
     // Package relationships first, then the rest. An input part never
     // parsed is copied from its bytes; a parsed or new one is written from
     // the model (an input one even when empty, a new empty one not at all).
+    // Those of the input in its order, parsed or not, then the new ones in
+    // the order they were made.
     final List<String> all = <String>[..._relsEntries.keys, ..._rels.keys];
+    final List<String> input = <String>[
+      for (final String k in all)
+        if (_relsOrder.containsKey(k)) k,
+    ]..sort((String a, String b) => _relsOrder[a]!.compareTo(_relsOrder[b]!));
+    final List<String> ordered = <String>[
+      ...input,
+      ...all.where((String k) => !_relsOrder.containsKey(k)),
+    ];
     final List<String> keys = <String>[
-      ...all.where((String k) => k.isEmpty),
-      ...all.where((String k) => k.isNotEmpty),
+      ...ordered.where((String k) => k.isEmpty),
+      ...ordered.where((String k) => k.isNotEmpty),
     ];
     for (final String key in keys) {
       final String? pending = _relsEntries[key];

@@ -148,6 +148,21 @@ enum DocxWarningCode {
   /// saved byte for byte). Reported once per drawing; [DocxWarning.detail] is
   /// the drawing's name (`wp:docPr/@name`), or null when it has none.
   chartInvalid,
+
+  /// A chart added or replaced through the API holds a value that is not a
+  /// finite number (`NaN`, an infinity); it was left out of the chart part
+  /// and of its embedded workbook, and the chart shows a gap there. Every
+  /// save of a document that holds the chart reports it, once per chart;
+  /// [DocxWarning.detail] is the chart drawing's name.
+  chartValueOmitted,
+
+  /// A replaced chart's embedded workbook could not be rewritten in place:
+  /// it is missing, linked (outside the file) or cannot be read, or no
+  /// series of the chart named a block of one of its sheets. A new embedded
+  /// workbook holding the chart's data was written instead, and the old one
+  /// stays in the file. Every save of a document that holds the replaced
+  /// chart reports it; [DocxWarning.detail] is the chart drawing's name.
+  chartDataReplaced,
 }
 
 /// One data problem found while reading or writing a DOCX file, possibly
@@ -174,8 +189,9 @@ final class DocxWarning {
   /// carries the id of the list; [DocxWarningCode.styleNotFound] carries the
   /// id of the style; [DocxWarningCode.propertyValueInvalid] carries the
   /// name of the property's element; [DocxWarningCode.bookmarkNameRepaired]
-  /// carries the name as given; [DocxWarningCode.chartInvalid] carries the
-  /// chart drawing's name. Every `template` code carries the tag or
+  /// carries the name as given; [DocxWarningCode.chartInvalid],
+  /// [DocxWarningCode.chartValueOmitted] and
+  /// [DocxWarningCode.chartDataReplaced] carry the chart drawing's name. Every `template` code carries the tag or
   /// field instruction as written in the document, such as
   /// `{{musteri.unvan}}`. A part and code keep at most ten distinct details;
   /// the occurrences past them are counted in a warning whose detail is

@@ -1,5 +1,6 @@
 /// The id check of the template fill's tools: a filled document writes no
-/// drawing, revision or content control id twice (T2 plan Ruling 9).
+/// drawing, revision or content control id twice (T2 plan Ruling 9), and no
+/// two chart drawings name one chart part (C3 plan P3, Task 3.3).
 ///
 /// Not ported from Quds; written for jet_office (decision 0024, T2). It uses
 /// no `dart:io`, so the fuzz tests that import it run in a browser too.
@@ -37,6 +38,59 @@ final RegExp _revision = RegExp(
   '<w:(?:${_revisions.join('|')})\\b[^>]*?\\sw:id="([^"]*)"',
 );
 final RegExp _contentControl = RegExp(r'<w:id\b[^>]*?\sw:val="([^"]*)"');
+final RegExp _chart = RegExp(r'<c:chart\b[^>]*?\sr:id="([^"]*)"');
+final RegExp _relationship = RegExp(r'<Relationship\b[^>]*>');
+final RegExp _relationshipId = RegExp(r'\sId="([^"]*)"');
+final RegExp _relationshipTarget = RegExp(r'\sTarget="([^"]*)"');
+
+/// The chart parts the `c:chart` elements of the story part [name] name,
+/// through its relationships part in [files]: the target as an absolute
+/// part name, or `<name>#<id>` for an id the part does not relate.
+List<String> _chartParts(
+  String name,
+  String text,
+  Map<String, ArchiveFile> files,
+) {
+  final int slash = name.lastIndexOf('/');
+  final String folder = name.substring(0, slash + 1);
+  final ArchiveFile? rels =
+      files['${folder}_rels/${name.substring(slash + 1)}.rels'];
+  final Map<String, String> targets = <String, String>{};
+  if (rels != null) {
+    final String relsText = utf8.decode(
+      rels.content as List<int>,
+      allowMalformed: true,
+    );
+    for (final Match m in _relationship.allMatches(relsText)) {
+      final String? id = _relationshipId.firstMatch(m[0]!)?[1];
+      final String? target = _relationshipTarget.firstMatch(m[0]!)?[1];
+      if (id != null && target != null) targets[id] = target;
+    }
+  }
+  return <String>[
+    for (final Match m in _chart.allMatches(text))
+      switch (targets[m[1]!]) {
+        null => '$name#${m[1]}',
+        final String t => _absolute(folder, t),
+      },
+  ];
+}
+
+/// [target] of a relationship of a part in [folder], as an absolute part
+/// name (`/word/charts/chart1.xml`).
+String _absolute(String folder, String target) {
+  if (target.startsWith('/')) return target;
+  final List<String> parts = folder.split('/')
+    ..removeWhere((String p) => p.isEmpty);
+  for (final String segment in target.split('/')) {
+    if (segment == '..') {
+      if (parts.isNotEmpty) parts.removeLast();
+    } else if (segment != '.' && segment.isNotEmpty) {
+      parts.add(segment);
+    }
+  }
+  return '/${parts.join('/')}';
+}
 
 /// The ids of each kind in the story parts of [docx] (the body, headers,
 /// footers, notes and comments), each id as often as it is written; empty
@@ -46,6 +100,7 @@ Map<String, List<String>> _ids(Uint8List docx) {
     'drawing': <String>[],
     'revision': <String>[],
     'content control': <String>[],
+    'chart part': <String>[],
   };
   final Archive archive;
   try {
@@ -53,6 +108,10 @@ Map<String, List<String>> _ids(Uint8List docx) {
   } on Object {
     return out;
   }
+  final Map<String, ArchiveFile> files = <String, ArchiveFile>{
+    for (final ArchiveFile f in archive.files)
+      if (f.isFile) f.name: f,
+  };
   for (final ArchiveFile file in archive.files) {
     if (!file.isFile || !_storyPart.hasMatch(file.name)) continue;
     final String text;
@@ -70,6 +129,7 @@ Map<String, List<String>> _ids(Uint8List docx) {
         out[kind]!.add(m[1]!);
       }
     }
+    out['chart part']!.addAll(_chartParts(file.name, text, files));
   }
   return out;
 }
@@ -77,7 +137,9 @@ Map<String, List<String>> _ids(Uint8List docx) {
 /// The ids [docx] writes more often than [template] did (at most once when
 /// [template] is `null` or wrote it once or not at all), one line each, as
 /// `<kind> id <id> written <n> times`: a fill's copies must get ids of their
-/// own (`wp:docPr/@id`, the `w:id` of a revision, `w:sdtPr/w:id/@w:val`).
+/// own (`wp:docPr/@id`, the `w:id` of a revision, `w:sdtPr/w:id/@w:val`) and
+/// chart parts of their own (`chart part id /word/charts/chart1.xml`: the
+/// part a `c:chart` names through its story's relationships).
 /// Ids the template itself repeats may stay repeated as often.
 ///
 /// The parts are read as text: a `wp:` or `w:` prefix other than Word's is

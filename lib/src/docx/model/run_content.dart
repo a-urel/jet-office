@@ -14,6 +14,8 @@
 /// @docImport 'inlines.dart';
 library;
 
+import 'dart:typed_data';
+
 import 'package:jet_charts_core/jet_charts_core.dart';
 
 import '../../common/image.dart' show OfficeImage, checkImage;

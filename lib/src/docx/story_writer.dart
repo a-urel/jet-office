@@ -28,7 +28,12 @@ import '../xml/xml_escape.dart' show escapeXmlAttribute, scrubXmlText;
 import '../xml/xml_pull_reader.dart';
 import '../xml/xml_writer.dart';
 import 'drawing.dart'
-    show DrawingImageRewrite, writeInlineDrawing, writeRewrittenDrawing;
+    show
+        DrawingImageRewrite,
+        writeChartInline,
+        writeInlineDrawing,
+        writeRewrittenChartDrawing,
+        writeRewrittenDrawing;
 import 'model/blocks.dart';
 import 'model/formatting.dart' show DocxNumberingRef;
 import 'model/inlines.dart';
@@ -118,7 +123,7 @@ final class StoryWriter {
     this._listDefined,
     this._styleDefined, {
     int Function(DocxBookmarkStart start)? bookmarkId,
-    int Function(DocxPicture picture)? drawingId,
+    int Function(DocxRunContent drawing)? drawingId,
     String? Function(Object built)? relationshipId,
     CopyIds? copyIds,
   }) : _bookmarkId = bookmarkId,
@@ -150,9 +155,9 @@ final class StoryWriter {
   /// from 0.
   final int Function(DocxBookmarkStart start)? _bookmarkId;
 
-  /// The `wp:docPr` id of a built picture in this save; `null` outside a
-  /// save, when the writer numbers them itself from 1.
-  final int Function(DocxPicture picture)? _drawingId;
+  /// The `wp:docPr` id of a built picture or an added chart in this save;
+  /// `null` outside a save, when the writer numbers them itself from 1.
+  final int Function(DocxRunContent drawing)? _drawingId;
 
   /// The id of the relationship this save gave the part for what the API
   /// built, such as a hyperlink or a picture; `null` outside a save, and for
@@ -162,7 +167,8 @@ final class StoryWriter {
   final Map<DocxBookmarkStart, int> _ownBookmarkIds =
       Map<DocxBookmarkStart, int>.identity();
 
-  final Map<DocxPicture, int> _ownDrawingIds = Map<DocxPicture, int>.identity();
+  final Map<DocxRunContent, int> _ownDrawingIds =
+      Map<DocxRunContent, int>.identity();
 
   /// The new ids of this save for the template fill's copies; `null` outside
   /// a save, when the writer numbers each kind itself, from one more than the
@@ -553,6 +559,7 @@ final class StoryWriter {
       rPr.writeTo(w, '${_p}rPr', prefix: _prefix, declaredAbove: scope);
     }
     for (final DocxRunContent c in r.content) {
+      if (c is DocxChartDrawing) _chartWarnings(c, path);
       _content(c);
     }
     w.end();
@@ -623,9 +630,7 @@ final class StoryWriter {
           _builtPicture(c);
         }
       case DocxChartDrawing():
-        // Written as read (C3, plan P2); a copy's ids are renewed as any
-        // drawing's.
-        chartDrawingXml(c).writeTo(w, declaredAbove: scope);
+        _chart(c);
       case DocxOpaqueRunContent():
         final PictureReplacement? replacement = anchoredPictureReplacement(c);
         if (replacement != null) {
@@ -665,8 +670,67 @@ final class StoryWriter {
     _w.end();
   }
 
-  int _ownDrawingId(DocxPicture picture) =>
-      _ownDrawingIds.putIfAbsent(picture, () => _ownDrawingIds.length + 1);
+  /// Writes the chart drawing [chart] (C3, plan P3): an added chart's
+  /// `w:drawing` with the `wp:docPr` id of this save, the name given or
+  /// `Chart <id>` and the chart relationship this save gave it; a read one
+  /// as read, with a new `wp:extent` when it was resized and the
+  /// relationship of its own part when this save gave it one (a template
+  /// copy's). A copy's drawing ids are renewed as any drawing's.
+  void _chart(DocxChartDrawing chart) {
+    final OpaqueXml? xml = chartDrawingXml(chart);
+    final String? chartId = _relationshipId?.call(chart);
+    if (xml == null) {
+      final int id = (_drawingId ?? _ownDrawingId)(chart);
+      final ({int cx, int cy}) extent = chartDrawingExtent(chart)!;
+      _w.start('${_p}drawing');
+      writeChartInline(_w, (
+        id: id,
+        name: builtChartName(chart) ?? 'Chart $id',
+        description: chart.description,
+        chartId: chartId,
+        cx: extent.cx,
+        cy: extent.cy,
+      ), declaredAbove: scope);
+      _w.end();
+      return;
+    }
+    final ({int cx, int cy})? extent = chartDrawingExtent(chart);
+    if (extent == null && chartId == null) {
+      xml.writeTo(_w, declaredAbove: scope);
+      return;
+    }
+    writeRewrittenChartDrawing(
+      _w,
+      xml,
+      extent: extent,
+      chartId: chartId,
+      declaredAbove: scope,
+    );
+  }
+
+  /// Reports at [path] what building the chart [chart] found (plan P3,
+  /// Rulings 7 and 12), each once, with the name it is written with.
+  void _chartWarnings(DocxChartDrawing chart, String path) {
+    final DocxChartContent? content = chartDrawingContent(chart);
+    if (content == null) return;
+    String name() {
+      if (chartDrawingXml(chart) != null) return chart.name;
+      return builtChartName(chart) ??
+          'Chart ${(_drawingId ?? _ownDrawingId)(chart)}';
+    }
+
+    for (final (bool found, DocxWarningCode code) in <(bool, DocxWarningCode)>[
+      (content.charactersRemoved, DocxWarningCode.invalidCharactersRemoved),
+      (content.valueOmitted, DocxWarningCode.chartValueOmitted),
+      (content.dataReplaced, DocxWarningCode.chartDataReplaced),
+    ]) {
+      if (!found) continue;
+      _warnings.add(code, part: _partName, location: path, detail: name());
+    }
+  }
+
+  int _ownDrawingId(DocxRunContent drawing) =>
+      _ownDrawingIds.putIfAbsent(drawing, () => _ownDrawingIds.length + 1);
 
   /// Writes [unit] by [write]: as it is when it is no copy, else renewed as
   /// the library comment says. A copy inside a copy is written between two
