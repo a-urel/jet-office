@@ -48,7 +48,14 @@ reference; supersedes parts of `0026`) and `0028` (C3: the DOCX chart
 host; charts in documents read typed, added inline, replaced, resized and
 removed, with an embedded workbook built by `XlsxWorkbook` in
 `lib/src/office_charts/`; the template fill leaves charts alone; supersedes
-parts of `0010` and `0014`) before any design change.
+parts of `0010` and `0014`) and `0029` (J5's jet side:
+rounded bar ends on screen only, a pie's label threshold in files, font
+loading, `JetChartDefaults`, a git dependency at one full commit sha for
+every listed package with a tag as its label, and a migration guide; scatter
+styles and a bar chart's secondary axis move to J6; the consumer's move is
+its own scope; supersedes 0014's J5 sentence and its export-look sentence
+for rounded ends, and 0017's "J4 and J5 keep their scope") before any
+design change.
 
 Phase 3, the workbook model, is complete at W6 (proof and release readiness):
 its names are fixed, so a rename of a public name of `XlsxWorkbook` is breaking
