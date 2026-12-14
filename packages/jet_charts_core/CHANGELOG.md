@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- J5: rounded bar ends, on screen only (decision 0029, point 5):
+  `ChartTheme.barCornerRadius` (0 by default and in the Office theme; taken
+  by `copyWith` and `fromColors`; finite and not negative), `ChartCorners`
+  (`topLeft`, `topRight`, `bottomRight`, `bottomLeft`), and
+  `RectPrimitive.cornerRadius` and `RectPrimitive.corners`. The layout
+  rounds each bar's far end; in a stack only the last segment of positive
+  length per side of zero. `RectPrimitive`'s `==` and `hashCode` now
+  include `cornerRadius` and `corners`. The gallery and goldens gain
+  `column_rounded` and `bar_rounded_stacked`; `docs/parity.md` gains
+  "Rounded corners, screen only". The layout fuzz draws `barCornerRadius`
+  from a third `Random`, so no J2 or J4 case moved; its fingerprint is new.
+
 - J4: pie, donut, sparkline, scatter and combination charts are laid out
   (`layoutChart`), with `ChartSeries.kind` and `axis`,
   `Chart.secondaryValueAxis` (column, line, area and combination charts), smooth

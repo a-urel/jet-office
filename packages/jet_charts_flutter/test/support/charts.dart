@@ -45,6 +45,7 @@ final Map<String, ChartTheme> goldenThemes = <String, ChartTheme>{
   'sparkline_area': robotoTheme(ChartTheme.office.copyWith(areaOpacity: 0.1)),
   'donut_center_dark': darkAppTheme,
   'combo_column_line_dark': darkAppTheme,
+  'column_rounded': robotoTheme(ChartTheme.office.copyWith(barCornerRadius: 4)),
 };
 
 /// The size of every golden but the tile's.
@@ -334,6 +335,17 @@ List<(String, Chart, ChartSize)> goldenCharts() => <(String, Chart, ChartSize)>[
           140,
           80,
         ]).copyWith(kind: ChartKind.line, axis: ChartAxisBinding.secondary),
+      ],
+    ),
+    goldenSize,
+  ),
+  (
+    'column_rounded',
+    _column(
+      title: 'Rounded ends',
+      series: <ChartSeries>[
+        _series('Profit', _quarters, <double?>[14, -6, 9, 1]),
+        _series('Cash', _quarters, <double?>[-3, 8, 12, 5]),
       ],
     ),
     goldenSize,

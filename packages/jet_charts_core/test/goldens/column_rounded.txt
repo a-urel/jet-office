@@ -1,0 +1,34 @@
+rect background 0.38,0.38 359.25x239.25 fill=FFFFFF stroke=D9D9D9 width=0.75
+text title 129.60,8.00 100.80x16.80 rotation=0.00 size=14.00 color=595959 bold=false "Rounded ends"
+rect legend 136.00,221.20 88.00x10.80 fill=- stroke=- width=1.00
+rect legend/0/symbol 136.00,223.10 7.00x7.00 fill=156082 stroke=- width=1.00
+text legend/0/text 147.00,221.20 32.40x10.80 rotation=0.00 size=9.00 color=595959 bold=false "Profit"
+rect legend/1/symbol 191.40,223.10 7.00x7.00 fill=E97132 stroke=- width=1.00
+text legend/1/text 202.40,221.20 21.60x10.80 rotation=0.00 size=9.00 color=595959 bold=false "Cash"
+rect plot 28.20,36.20 323.80x164.20 fill=- stroke=- width=1.00
+path grid/value/0 28.20,200.40 352.00,200.40 closed=false fill=- stroke=D9D9D9 width=0.75 dash=-
+path grid/value/1 28.20,167.56 352.00,167.56 closed=false fill=- stroke=D9D9D9 width=0.75 dash=-
+path grid/value/2 28.20,134.72 352.00,134.72 closed=false fill=- stroke=D9D9D9 width=0.75 dash=-
+path grid/value/3 28.20,101.88 352.00,101.88 closed=false fill=- stroke=D9D9D9 width=0.75 dash=-
+path grid/value/4 28.20,69.04 352.00,69.04 closed=false fill=- stroke=D9D9D9 width=0.75 dash=-
+path grid/value/5 28.20,36.20 352.00,36.20 closed=false fill=- stroke=D9D9D9 width=0.75 dash=-
+clip plot/clip 28.20,36.20 323.80x164.20
+  rect series/0/bar/0 48.07,42.77 18.15x91.95 fill=156082 stroke=- width=1.00 radius=4.00 corners=tl,tr
+  rect series/0/bar/1 129.02,134.72 18.15x39.41 fill=156082 stroke=- width=1.00 radius=4.00 corners=br,bl
+  rect series/0/bar/2 209.97,75.61 18.15x59.11 fill=156082 stroke=- width=1.00 radius=4.00 corners=tl,tr
+  rect series/0/bar/3 290.92,128.15 18.15x6.57 fill=156082 stroke=- width=1.00 radius=4.00 corners=tl,tr
+  rect series/1/bar/0 71.13,134.72 18.15x19.70 fill=E97132 stroke=- width=1.00 radius=4.00 corners=br,bl
+  rect series/1/bar/1 152.08,82.18 18.15x52.54 fill=E97132 stroke=- width=1.00 radius=4.00 corners=tl,tr
+  rect series/1/bar/2 233.03,55.90 18.15x78.82 fill=E97132 stroke=- width=1.00 radius=4.00 corners=tl,tr
+  rect series/1/bar/3 313.98,101.88 18.15x32.84 fill=E97132 stroke=- width=1.00 radius=4.00 corners=tl,tr
+path axis/category/line 28.20,134.72 352.00,134.72 closed=false fill=- stroke=D9D9D9 width=0.75 dash=-
+text axis/value/label/0 8.00,195.00 16.20x10.80 rotation=0.00 size=9.00 color=595959 bold=false "-10"
+text axis/value/label/1 13.40,162.16 10.80x10.80 rotation=0.00 size=9.00 color=595959 bold=false "-5"
+text axis/value/label/2 18.80,129.32 5.40x10.80 rotation=0.00 size=9.00 color=595959 bold=false "0"
+text axis/value/label/3 18.80,96.48 5.40x10.80 rotation=0.00 size=9.00 color=595959 bold=false "5"
+text axis/value/label/4 13.40,63.64 10.80x10.80 rotation=0.00 size=9.00 color=595959 bold=false "10"
+text axis/value/label/5 13.40,30.80 10.80x10.80 rotation=0.00 size=9.00 color=595959 bold=false "15"
+text axis/category/label/0 63.27,204.40 10.80x10.80 rotation=0.00 size=9.00 color=595959 bold=false "Q1"
+text axis/category/label/1 144.22,204.40 10.80x10.80 rotation=0.00 size=9.00 color=595959 bold=false "Q2"
+text axis/category/label/2 225.17,204.40 10.80x10.80 rotation=0.00 size=9.00 color=595959 bold=false "Q3"
+text axis/category/label/3 306.13,204.40 10.80x10.80 rotation=0.00 size=9.00 color=595959 bold=false "Q4"

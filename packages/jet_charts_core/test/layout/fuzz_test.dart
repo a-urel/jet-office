@@ -11,7 +11,7 @@ const int _cases = 100;
 
 /// The fingerprint of the gate's cases, computed once on the VM. The Chrome
 /// leg compares it, which proves a browser draws the same cases.
-const int _fingerprint = 256557245;
+const int _fingerprint = 322612470;
 
 /// The kinds J4 added; the gate's cases must draw each of them.
 const List<ChartKind> _j4Kinds = <ChartKind>[
@@ -114,12 +114,40 @@ void main() {
     });
   });
 
+  test('a rounded corner larger than its rect is a problem', () {
+    expect(
+      _problems(const <ChartPrimitive>[
+        RectPrimitive(
+          'r',
+          ChartRect(0, 0, 10, 4.5),
+          cornerRadius: 5.5,
+          corners: ChartCorners(topLeft: true),
+        ),
+      ]),
+      // Fractions print alike on the VM and in a browser.
+      <String>['r: corner radius 5.5 exceeds 4.5'],
+    );
+    expect(
+      _problems(const <ChartPrimitive>[
+        RectPrimitive('r', ChartRect(0, 0, 10, 4.5), cornerRadius: -1.5),
+      ]),
+      <String>['r: corner radius -1.5 exceeds 4.5'],
+    );
+    expect(
+      _problems(const <ChartPrimitive>[
+        RectPrimitive('r', ChartRect(0, 0, 10, 4), cornerRadius: 2),
+      ]),
+      isEmpty,
+    );
+  });
+
   test('the gate\'s cases reach every J4 kind and option', () {
     final Map<String, int> counts = <String, int>{
       for (final ChartKind k in _j4Kinds) k.name: 0,
       'secondary series': 0,
       'donut centre text': 0,
       'fromColors theme': 0,
+      'rounded bars': 0,
     };
     for (final int seed in _seeds) {
       for (int i = 0; i < _cases; i++) {
@@ -138,6 +166,12 @@ void main() {
         }
         if (c.themeName.startsWith('fromColors')) {
           counts.update('fromColors theme', (int n) => n + 1);
+        }
+        if (c.theme.barCornerRadius > 0 &&
+            (chart.kind == ChartKind.column ||
+                chart.kind == ChartKind.bar ||
+                chart.kind == ChartKind.combination)) {
+          counts.update('rounded bars', (int n) => n + 1);
         }
       }
     }

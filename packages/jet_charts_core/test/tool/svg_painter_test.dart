@@ -43,6 +43,37 @@ void main() {
       );
     });
 
+    test('a rectangle with rounded corners is a path of arcs', () {
+      expect(
+        _body(<ChartPrimitive>[
+          RectPrimitive(
+            'r',
+            const ChartRect(0, 0, 10, 20),
+            fill: ChartColor.rgb(0x4472C4),
+            cornerRadius: 4,
+            corners: const ChartCorners(topLeft: true, topRight: true),
+          ),
+          // The radius is at most half the width.
+          const RectPrimitive(
+            'b',
+            ChartRect(0, 0, 4, 10),
+            cornerRadius: 9,
+            corners: ChartCorners(bottomRight: true),
+          ),
+          // A radius of 0 is a plain rectangle.
+          const RectPrimitive(
+            'z',
+            ChartRect(0, 0, 4, 10),
+            corners: ChartCorners(bottomRight: true),
+          ),
+        ]),
+        '<path d="M4 0L6 0A4 4 0 0 1 10 4L10 20L0 20L0 4A4 4 0 0 1 4 0Z" '
+        'fill="#4472C4"/>\n'
+        '<path d="M0 0L4 0L4 8A2 2 0 0 1 2 10L0 10L0 0Z" fill="none"/>\n'
+        '<rect x="0" y="0" width="4" height="10" fill="none"/>',
+      );
+    });
+
     test('a path, open and dashed, and a closed one', () {
       expect(
         _body(<ChartPrimitive>[

@@ -21,15 +21,62 @@ sealed class ChartPrimitive {
   final String id;
 }
 
-/// A rectangle, filled, stroked or both.
+/// Which corners of a rectangle are rounded.
+final class ChartCorners {
+  /// Creates a set of corners; each is square unless set.
+  const ChartCorners({
+    this.topLeft = false,
+    this.topRight = false,
+    this.bottomRight = false,
+    this.bottomLeft = false,
+  });
+
+  /// Whether the top left corner is rounded.
+  final bool topLeft;
+
+  /// Whether the top right corner is rounded.
+  final bool topRight;
+
+  /// Whether the bottom right corner is rounded.
+  final bool bottomRight;
+
+  /// Whether the bottom left corner is rounded.
+  final bool bottomLeft;
+
+  @override
+  bool operator ==(Object other) {
+    return other is ChartCorners &&
+        topLeft == other.topLeft &&
+        topRight == other.topRight &&
+        bottomRight == other.bottomRight &&
+        bottomLeft == other.bottomLeft;
+  }
+
+  @override
+  int get hashCode => Object.hash(topLeft, topRight, bottomRight, bottomLeft);
+
+  @override
+  String toString() =>
+      'ChartCorners(topLeft: $topLeft, topRight: $topRight, '
+      'bottomRight: $bottomRight, bottomLeft: $bottomLeft)';
+}
+
+/// A rectangle, filled, stroked or both, with square or rounded corners.
 final class RectPrimitive extends ChartPrimitive {
   /// Creates a rectangle. A null [fill] or [stroke] is not drawn.
+  ///
+  /// The [corners] set are drawn rounded with [cornerRadius]; the others,
+  /// and all of them when [cornerRadius] is not above 0 or not finite, are
+  /// square. A backend draws a radius no larger than half the rectangle's
+  /// width or height. Hit tests and the overlap check use [rect].
   const RectPrimitive(
     super.id,
     this.rect, {
     this.fill,
     this.stroke,
     this.strokeWidth = 1,
+    this.cornerRadius = 0,
+    this.corners = const ChartCorners(),
   });
 
   /// The area.
@@ -44,6 +91,12 @@ final class RectPrimitive extends ChartPrimitive {
   /// The outline width.
   final double strokeWidth;
 
+  /// The radius of the rounded [corners], in points; 0 for none.
+  final double cornerRadius;
+
+  /// The corners drawn rounded with [cornerRadius].
+  final ChartCorners corners;
+
   @override
   bool operator ==(Object other) {
     return other is RectPrimitive &&
@@ -51,12 +104,21 @@ final class RectPrimitive extends ChartPrimitive {
         rect == other.rect &&
         fill == other.fill &&
         stroke == other.stroke &&
-        valueEquals(strokeWidth, other.strokeWidth);
+        valueEquals(strokeWidth, other.strokeWidth) &&
+        valueEquals(cornerRadius, other.cornerRadius) &&
+        corners == other.corners;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, rect, fill, stroke, valueHash(strokeWidth));
+  int get hashCode => Object.hash(
+    id,
+    rect,
+    fill,
+    stroke,
+    valueHash(strokeWidth),
+    valueHash(cornerRadius),
+    corners,
+  );
 
   @override
   String toString() => 'RectPrimitive($id, $rect)';

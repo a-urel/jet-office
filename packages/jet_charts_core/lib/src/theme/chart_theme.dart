@@ -51,6 +51,7 @@ final class ChartTheme {
     this.combinationGapWidthPercent = 150,
     this.scatterAxisLine,
     this.sliceLabelContrast = true,
+    this.barCornerRadius = 0,
   }) : palette = List<ChartColor>.unmodifiable(palette),
        semantic = Map<String, ChartColor>.unmodifiable(semantic),
        leaderLine = leaderLine ?? axisLine,
@@ -68,6 +69,7 @@ final class ChartTheme {
     }
     _checkWidth(sliceBorderWidth, 'sliceBorderWidth');
     _checkWidth(sparklineWidth, 'sparklineWidth');
+    _checkWidth(barCornerRadius, 'barCornerRadius');
   }
 
   /// An app's theme in one call, from its own colours and font.
@@ -80,11 +82,12 @@ final class ChartTheme {
   /// tooltip's border, and the leader line colour. The tooltip's background is [background] and its text
   /// is [fontFamily] at `fontSize + 1` in [text]. There is no [border] and no
   /// [valueAxisLine] and no [scatterAxisLine], and [exportColors] is
-  /// [ChartExportColors.fixed]. Every other value is the Office theme's. Dark mode is the same call with dark
-  /// colours.
+  /// [ChartExportColors.fixed]. [barCornerRadius] rounds the bars' far ends
+  /// on screen (0 by default, square, as in a file). Every other value is the
+  /// Office theme's. Dark mode is the same call with dark colours.
   ///
-  /// Throws an [ArgumentError] when [palette] is empty or [fontSize] is not
-  /// finite and positive.
+  /// Throws an [ArgumentError] when [palette] is empty, [fontSize] is not
+  /// finite and positive, or [barCornerRadius] is negative or not finite.
   static ChartTheme fromColors({
     required List<ChartColor> palette,
     required String fontFamily,
@@ -93,6 +96,7 @@ final class ChartTheme {
     ChartColor? gridLine,
     Map<String, ChartColor> semantic = const <String, ChartColor>{},
     double fontSize = 9,
+    double barCornerRadius = 0,
   }) {
     if (!fontSize.isFinite || fontSize <= 0) {
       throw ArgumentError.value(
@@ -123,6 +127,7 @@ final class ChartTheme {
         padding: office.tooltip.padding,
       ),
       exportColors: ChartExportColors.fixed,
+      barCornerRadius: barCornerRadius,
     );
   }
 
@@ -337,6 +342,17 @@ final class ChartTheme {
   bool lineMarkersOf(ChartKind kind) =>
       lineMarkers && (kind != ChartKind.combination || combinationLineMarkers);
 
+  /// The radius of a column's or bar's far end, in points: the end away
+  /// from where the value axis crosses, on screen only.
+  ///
+  /// 0, the default and the Office theme's, draws square ends, as Excel
+  /// does; a file never carries corners (`docs/parity.md`, "Rounded corners,
+  /// screen only"). Each bar of a cluster is rounded, and in a stack only the
+  /// last segment of positive length on each side of zero. A bar's radius
+  /// is at most half its thickness and at most its length. Must be finite
+  /// and not negative.
+  final double barCornerRadius;
+
   /// The style of `Chart.centerText`: [centerText], else [titleText].
   ChartTextStyle get centerTextStyle => centerText ?? titleText;
 
@@ -503,6 +519,7 @@ final class ChartTheme {
     double? combinationGapWidthPercent,
     ChartColor? scatterAxisLine,
     bool? sliceLabelContrast,
+    double? barCornerRadius,
   }) {
     return ChartTheme(
       palette: palette ?? this.palette,
@@ -539,6 +556,7 @@ final class ChartTheme {
           combinationGapWidthPercent ?? this.combinationGapWidthPercent,
       scatterAxisLine: scatterAxisLine ?? this.scatterAxisLine,
       sliceLabelContrast: sliceLabelContrast ?? this.sliceLabelContrast,
+      barCornerRadius: barCornerRadius ?? this.barCornerRadius,
     );
   }
 
@@ -575,7 +593,8 @@ final class ChartTheme {
         combinationLineMarkers == other.combinationLineMarkers &&
         combinationGapWidthPercent == other.combinationGapWidthPercent &&
         scatterAxisLine == other.scatterAxisLine &&
-        sliceLabelContrast == other.sliceLabelContrast;
+        sliceLabelContrast == other.sliceLabelContrast &&
+        barCornerRadius == other.barCornerRadius;
   }
 
   @override
@@ -611,6 +630,7 @@ final class ChartTheme {
     combinationGapWidthPercent,
     scatterAxisLine,
     sliceLabelContrast,
+    barCornerRadius,
   ]);
 
   @override

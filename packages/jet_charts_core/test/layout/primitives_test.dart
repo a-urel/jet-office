@@ -241,4 +241,63 @@ void main() {
       expect(PathPrimitive('p', points, fillOpacity: 1).fillOpacity, 1);
     });
   });
+
+  group('J5 rounded corners', () {
+    const ChartRect r = ChartRect(0, 0, 10, 20);
+
+    test('ChartCorners default to none and compare by value', () {
+      const ChartCorners none = ChartCorners();
+      expect(none.topLeft, isFalse);
+      expect(none.topRight, isFalse);
+      expect(none.bottomRight, isFalse);
+      expect(none.bottomLeft, isFalse);
+      const ChartCorners top = ChartCorners(topLeft: true, topRight: true);
+      expect(top, const ChartCorners(topRight: true, topLeft: true));
+      expect(
+        top.hashCode,
+        const ChartCorners(topRight: true, topLeft: true).hashCode,
+      );
+      expect(top, isNot(none));
+      for (final ChartCorners one in const <ChartCorners>[
+        ChartCorners(topLeft: true),
+        ChartCorners(topRight: true),
+        ChartCorners(bottomRight: true),
+        ChartCorners(bottomLeft: true),
+      ]) {
+        expect(one, isNot(none));
+        expect(one.hashCode, isNot(none.hashCode));
+      }
+      expect(top.toString(), contains('topLeft'));
+    });
+
+    test('a rect has no rounded corner by default', () {
+      const RectPrimitive p = RectPrimitive('r', r);
+      expect(p.cornerRadius, 0);
+      expect(p.corners, const ChartCorners());
+    });
+
+    test('cornerRadius and corners are in == and hashCode', () {
+      const RectPrimitive plain = RectPrimitive('r', r);
+      const RectPrimitive radius = RectPrimitive('r', r, cornerRadius: 4);
+      const RectPrimitive both = RectPrimitive(
+        'r',
+        r,
+        cornerRadius: 4,
+        corners: ChartCorners(topLeft: true, topRight: true),
+      );
+      expect(radius, isNot(plain));
+      expect(radius.hashCode, isNot(plain.hashCode));
+      expect(both, isNot(radius));
+      expect(both.hashCode, isNot(radius.hashCode));
+      expect(
+        both,
+        const RectPrimitive(
+          'r',
+          r,
+          cornerRadius: 4,
+          corners: ChartCorners(topLeft: true, topRight: true),
+        ),
+      );
+    });
+  });
 }

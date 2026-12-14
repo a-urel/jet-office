@@ -743,4 +743,63 @@ void main() {
       expect(dark.pointColorOf(s, 0), ChartColor.rgb(0x4ADE80));
     });
   });
+
+  group('J5 rounded bar ends', () {
+    test('barCornerRadius is 0 by default and in the Office theme', () {
+      expect(ChartTheme.office.barCornerRadius, 0);
+      expect(custom().barCornerRadius, 0);
+      expect(
+        ChartTheme.fromColors(
+          palette: <ChartColor>[ChartColor.rgb(0x112233)],
+          fontFamily: 'Inter',
+          text: ChartColor.rgb(0),
+          background: ChartColor.rgb(0xFFFFFF),
+        ).barCornerRadius,
+        0,
+      );
+    });
+
+    test('fromColors and copyWith hold it, and it is in ==', () {
+      final ChartTheme app = ChartTheme.fromColors(
+        palette: <ChartColor>[ChartColor.rgb(0x112233)],
+        fontFamily: 'Inter',
+        text: ChartColor.rgb(0),
+        background: ChartColor.rgb(0xFFFFFF),
+        barCornerRadius: 4,
+      );
+      expect(app.barCornerRadius, 4);
+      final ChartTheme changed = custom().copyWith(barCornerRadius: 6);
+      expect(changed.barCornerRadius, 6);
+      expect(changed, isNot(custom()));
+      expect(changed.copyWith(), changed);
+      expect(changed.copyWith().hashCode, changed.hashCode);
+      expect(custom().copyWith(barCornerRadius: 0), custom());
+    });
+
+    test('a negative or non-finite radius is an ArgumentError', () {
+      for (final double bad in <double>[
+        -0.5,
+        double.nan,
+        double.infinity,
+        double.negativeInfinity,
+      ]) {
+        expect(
+          () => custom().copyWith(barCornerRadius: bad),
+          throwsArgumentError,
+          reason: '$bad',
+        );
+        expect(
+          () => ChartTheme.fromColors(
+            palette: <ChartColor>[ChartColor.rgb(0x112233)],
+            fontFamily: 'Inter',
+            text: ChartColor.rgb(0),
+            background: ChartColor.rgb(0xFFFFFF),
+            barCornerRadius: bad,
+          ),
+          throwsArgumentError,
+          reason: '$bad',
+        );
+      }
+    });
+  });
 }

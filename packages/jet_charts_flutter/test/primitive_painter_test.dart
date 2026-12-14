@@ -64,6 +64,97 @@ Future<_Pixels> _paint(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('a rect rounds only the corners it names, as an RRect', () async {
+    final _Pixels p = await _paint(<ChartPrimitive>[
+      RectPrimitive(
+        'r',
+        const ChartRect(20, 20, 60, 60),
+        fill: _red,
+        cornerRadius: 20,
+        corners: const ChartCorners(topLeft: true, topRight: true),
+      ),
+    ]);
+    // Inside the square's corner but outside the quarter circle: white.
+    expect(p.at(22, 22), _white);
+    expect(p.at(77, 22), _white);
+    // The square corners stay filled.
+    expect(p.at(22, 77), 0xFF0000);
+    expect(p.at(77, 77), 0xFF0000);
+    expect(p.at(50, 50), 0xFF0000);
+    expect(p.at(50, 21), 0xFF0000);
+  });
+
+  test('a rect rounds its bottom or side corners as named', () async {
+    final _Pixels p = await _paint(<ChartPrimitive>[
+      RectPrimitive(
+        'r',
+        const ChartRect(20, 20, 60, 60),
+        fill: _red,
+        cornerRadius: 20,
+        corners: const ChartCorners(bottomRight: true, bottomLeft: true),
+      ),
+      RectPrimitive(
+        's',
+        const ChartRect(0, 0, 10, 10),
+        fill: _blue,
+        cornerRadius: 0,
+        corners: const ChartCorners(topLeft: true),
+      ),
+    ]);
+    expect(p.at(22, 22), 0xFF0000);
+    expect(p.at(22, 77), _white);
+    expect(p.at(77, 77), _white);
+    // A radius of 0 is a square.
+    expect(p.at(0, 0), 0x0000FF);
+  });
+
+  test('a corner radius is at most half the rect, and may be huge', () async {
+    final _Pixels p = await _paint(<ChartPrimitive>[
+      RectPrimitive(
+        'r',
+        const ChartRect(20, 40, 60, 20),
+        fill: _red,
+        cornerRadius: 1e9,
+        corners: const ChartCorners(
+          topLeft: true,
+          topRight: true,
+          bottomRight: true,
+          bottomLeft: true,
+        ),
+      ),
+      RectPrimitive(
+        'n',
+        const ChartRect(0, 0, 10, 10),
+        fill: _blue,
+        cornerRadius: double.nan,
+        corners: const ChartCorners(topLeft: true),
+      ),
+    ]);
+    // A capsule: round ends of radius 10, a straight middle.
+    expect(p.at(50, 41), 0xFF0000);
+    expect(p.at(21, 41), _white);
+    expect(p.at(30, 50), 0xFF0000);
+    // A radius that is not a number is drawn square.
+    expect(p.at(0, 0), 0x0000FF);
+  });
+
+  test('a rounded rect\'s stroke follows its corners', () async {
+    final _Pixels p = await _paint(<ChartPrimitive>[
+      RectPrimitive(
+        'r',
+        const ChartRect(20, 20, 60, 60),
+        stroke: _blue,
+        strokeWidth: 2,
+        cornerRadius: 20,
+        corners: const ChartCorners(topLeft: true),
+      ),
+    ]);
+    // The square corner is stroked; the rounded one is not at its point.
+    expect(p.at(79, 20), 0x0000FF);
+    expect(p.at(20, 20), _white);
+    expect(p.at(50, 20), 0x0000FF);
+  });
+
   test('a rect is filled inside and stroked on its edge', () async {
     final _Pixels p = await _paint(<ChartPrimitive>[
       RectPrimitive(

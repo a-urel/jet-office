@@ -179,6 +179,21 @@ theme's in `excel-checks.md`.
   extent of the stacked sums; neither has been compared with Excel, and
   neither breaks the overlap guarantee (deferred to J3).
 
+### Rounded corners, screen only
+
+- **Rounded bar ends (J5, decision 0029, point 5).** Excel's columns and
+  bars have square ends, and a file never carries corners: `jet_office`
+  writes every bar square. `ChartTheme.barCornerRadius` rounds a bar's far
+  end on screen only (the end away from where the bar starts on the value
+  axis: the top of a positive column, the bottom of a negative one, the
+  right or left end of a bar), each bar of a cluster and, in a stack, only
+  the last segment of positive length on each side of zero. A bar's radius
+  is the theme's, at most half its thickness and at most its length. The
+  Office theme, the one that promises Excel's look, keeps it 0, as does
+  `ChartTheme.fromColors` unless asked; it is an app theme's deliberate
+  difference. Hit tests and the overlap check use the bar's rectangle; a
+  data label inside a rounded bar keeps clear of the rounded end.
+
 ### J4 kinds
 
 An Excel value named here is "estimate, not checked in Excel" unless the

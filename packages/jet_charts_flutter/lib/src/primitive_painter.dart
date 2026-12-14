@@ -14,7 +14,9 @@ import 'text_measurer.dart';
 ///
 /// The rules, one per primitive kind:
 ///
-/// * a [RectPrimitive] is filled, then stroked;
+/// * a [RectPrimitive] is filled, then stroked; the corners it names are
+///   rounded by its corner radius (an `RRect`), at most half its width and
+///   height, and a radius not above 0 or not finite draws it square;
 /// * a [PathPrimitive] is a path through its points, closed when it says so,
 ///   filled, then stroked with round caps and joins (as Excel draws lines); a
 ///   `dash` cuts the stroke into dashes and gaps, and a dash with no positive
@@ -81,14 +83,46 @@ Paint _stroke(ChartColor c, double width) => Paint()
 
 void _paintRect(Canvas canvas, RectPrimitive p) {
   final Rect rect = _rect(p.rect);
-  if (p.fill != null) canvas.drawRect(rect, _fill(p.fill!));
-  if (p.stroke != null) {
-    // A rect's outline keeps square corners.
-    canvas.drawRect(
-      rect,
-      _stroke(p.stroke!, p.strokeWidth)..strokeJoin = StrokeJoin.miter,
-    );
+  final RRect? rounded = _rounded(rect, p);
+  if (p.fill != null) {
+    final Paint paint = _fill(p.fill!);
+    rounded == null
+        ? canvas.drawRect(rect, paint)
+        : canvas.drawRRect(rounded, paint);
   }
+  if (p.stroke != null) {
+    // A rect's outline keeps its square corners square.
+    final Paint paint = _stroke(p.stroke!, p.strokeWidth)
+      ..strokeJoin = StrokeJoin.miter;
+    rounded == null
+        ? canvas.drawRect(rect, paint)
+        : canvas.drawRRect(rounded, paint);
+  }
+}
+
+/// [rect] with [p]'s corners rounded, or `null` when none is: no corner
+/// named, or a radius not above 0 (after it is kept to half the width and
+/// height) or not finite.
+RRect? _rounded(Rect rect, RectPrimitive p) {
+  final ChartCorners c = p.corners;
+  if (!(c.topLeft || c.topRight || c.bottomRight || c.bottomLeft)) {
+    return null;
+  }
+  final double k = math.min(
+    p.cornerRadius,
+    math.min(rect.width / 2, rect.height / 2),
+  );
+  if (!(k > 0) || !k.isFinite) {
+    return null;
+  }
+  final Radius r = Radius.circular(k);
+  return RRect.fromRectAndCorners(
+    rect,
+    topLeft: c.topLeft ? r : Radius.zero,
+    topRight: c.topRight ? r : Radius.zero,
+    bottomRight: c.bottomRight ? r : Radius.zero,
+    bottomLeft: c.bottomLeft ? r : Radius.zero,
+  );
 }
 
 void _paintPath(Canvas canvas, PathPrimitive p) {

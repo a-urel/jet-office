@@ -88,8 +88,9 @@ Chart _column({
 /// with a gap; a stacked area; negative values; eight series; long category
 /// labels; data labels; a legend on the top, left and right (the bottom is the
 /// default of the rest); pies and donuts; sparklines; scatter charts;
-/// combination charts and a secondary value axis; and a tile, which stays
-/// last.
+/// combination charts and a secondary value axis; rounded bar ends (J5,
+/// screen only, in the Office theme with `barCornerRadius` set); and a
+/// tile, which stays last.
 List<GalleryChart> galleryCharts() => <GalleryChart>[
   GalleryChart('column_clustered', _column()),
   GalleryChart('column_stacked', _column(grouping: ChartGrouping.stacked)),
@@ -404,6 +405,31 @@ List<GalleryChart> galleryCharts() => <GalleryChart>[
     ),
   ),
   GalleryChart(
+    'column_rounded',
+    _column(
+      title: 'Rounded ends',
+      series: <ChartSeries>[
+        _series('Profit', _quarters, <double?>[14, -6, 9, 1]),
+        _series('Cash', _quarters, <double?>[-3, 8, 12, 5]),
+      ],
+    ),
+    theme: ChartTheme.office.copyWith(barCornerRadius: 4),
+  ),
+  GalleryChart(
+    'bar_rounded_stacked',
+    _column(
+      kind: ChartKind.bar,
+      grouping: ChartGrouping.stacked,
+      title: 'Rounded stack',
+      series: <ChartSeries>[
+        _series('North', _quarters, <double?>[12, 18, -4, 15]),
+        _series('South', _quarters, <double?>[8, -5, -6, 10]),
+        _series('West', _quarters, <double?>[5, 7, 6, 0]),
+      ],
+    ),
+    theme: ChartTheme.office.copyWith(barCornerRadius: 6),
+  ),
+  GalleryChart(
     'tile',
     _column(
       title: null,
@@ -424,12 +450,29 @@ List<(String, ChartLayout)> goldenLayouts() => <(String, ChartLayout)>[
 ];
 
 /// [primitives] as text, one line per primitive, numbers to two decimals; a
-/// path's fill opacity is printed only when it is not 1, and the children of
-/// a clip are indented below it. This is the golden files' format.
+/// path's fill opacity and a rectangle's rounded corners are printed only
+/// when there are some, and the children of a clip are indented below it.
+/// This is the golden files' format.
 String primitivesToText(List<ChartPrimitive> primitives) {
   final StringBuffer out = StringBuffer();
   _write(primitives, out, '');
   return out.toString();
+}
+
+/// A rectangle's rounded corners as ` radius=R corners=tl,tr,br,bl`, or
+/// nothing when it has none.
+String _corners(RectPrimitive p) {
+  final ChartCorners c = p.corners;
+  final List<String> set = <String>[
+    if (c.topLeft) 'tl',
+    if (c.topRight) 'tr',
+    if (c.bottomRight) 'br',
+    if (c.bottomLeft) 'bl',
+  ];
+  if (p.cornerRadius == 0 && set.isEmpty) {
+    return '';
+  }
+  return ' radius=${_n(p.cornerRadius)} corners=${set.join(',')}';
 }
 
 void _write(List<ChartPrimitive> primitives, StringBuffer out, String indent) {
@@ -438,7 +481,8 @@ void _write(List<ChartPrimitive> primitives, StringBuffer out, String indent) {
       case RectPrimitive():
         out.writeln(
           '${indent}rect ${p.id} ${_rect(p.rect)} fill=${_color(p.fill)} '
-          'stroke=${_color(p.stroke)} width=${_n(p.strokeWidth)}',
+          'stroke=${_color(p.stroke)} width=${_n(p.strokeWidth)}'
+          '${_corners(p)}',
         );
       case PathPrimitive():
         out.writeln(

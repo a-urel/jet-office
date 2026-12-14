@@ -9,7 +9,7 @@ import 'package:jet_charts_core/jet_charts_core.dart';
 /// Only marks move: bars, lines, markers, areas and pie or donut slices
 /// (`ChartElementId.kind` `bar`, `line`, `marker`, `area` and `slice`). A mark whose id is in both lists, as
 /// the same type of primitive, is interpolated: a rectangle by its left, top,
-/// width and height; a path point by point when both have as many points,
+/// width, height and corner radius (its rounded corners are `to`'s); a path point by point when both have as many points,
 /// else it is `to`'s path; an arc (a line's marker) by its centre, radii and
 /// angles (a slice is an arc: its start and sweep angles and its radii move
 /// linearly; one only in [to] grows from a sweep of 0 at its final start
@@ -152,6 +152,8 @@ ChartPrimitive _lerpMark(
       fill: target.fill,
       stroke: target.stroke,
       strokeWidth: target.strokeWidth,
+      cornerRadius: _lerp(source.cornerRadius, target.cornerRadius, t),
+      corners: target.corners,
     );
   }
   if (source is PathPrimitive &&

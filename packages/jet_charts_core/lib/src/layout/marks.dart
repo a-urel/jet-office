@@ -198,6 +198,8 @@ List<ChartPrimitive> _bars(
         ids.seriesBarId(a.series, a.category),
         a.bar!,
         fill: resolved.colorAt(a.series, a.category),
+        cornerRadius: a.cornerRadius,
+        corners: a.corners,
       ),
   ];
 }
@@ -206,6 +208,11 @@ List<ChartPrimitive> _bars(
 /// category order. The group's series share each category's slot as a chart
 /// of them alone would, but with a combination chart's own gap and overlap
 /// (`ChartTheme.gapWidthPercentOf`), as Excel's combination has.
+///
+/// With the theme's `barCornerRadius` above 0 a bar's far end, the one away
+/// from where it starts on the value axis, is rounded (`_roundEnds`): every
+/// bar of a cluster, and in a stack only the last segment of positive
+/// length on each side of zero.
 List<MarkAnchor> _barAnchors(
   MarkGroup group,
   Chart chart,
@@ -237,6 +244,8 @@ List<MarkAnchor> _barAnchors(
   final double band = axes.categoryLength / math.max(1, resolved.categoryCount);
   final double w = band / (g + n - (n - 1) * o);
   final List<MarkAnchor> out = <MarkAnchor>[];
+  final List<ChartCorners> ends = <ChartCorners>[];
+  final List<bool> sides = <bool>[];
   final List<double> up = List<double>.filled(resolved.categoryCount, 0);
   final List<double> down = List<double>.filled(resolved.categoryCount, 0);
   for (int k = 0; k < n; k++) {
@@ -260,9 +269,72 @@ List<MarkAnchor> _barAnchors(
         }
       }
       out.add(MarkAnchor(s, c, bar: axes.rect(along, w, from, to)));
+      ends.add(_far(axes, from, to));
+      sides.add(v >= 0);
     }
   }
-  return out;
+  return _roundEnds(out, ends, sides, theme.barCornerRadius, axes, stacked);
+}
+
+/// The corners of the end of a bar from value [from] to value [to] that
+/// lies at [to]: the top or bottom of a column, the right or left of a bar;
+/// none when the two lie at one position.
+ChartCorners _far(MarkAxes axes, double from, double to) {
+  final double a = axes.position(from);
+  final double b = axes.position(to);
+  if (a == b) {
+    return const ChartCorners();
+  }
+  if (axes.horizontal) {
+    return b > a
+        ? const ChartCorners(topRight: true, bottomRight: true)
+        : const ChartCorners(topLeft: true, bottomLeft: true);
+  }
+  return b < a
+      ? const ChartCorners(topLeft: true, topRight: true)
+      : const ChartCorners(bottomLeft: true, bottomRight: true);
+}
+
+/// [bars] with their far ends ([ends], one per bar) rounded by [radius],
+/// clamped per bar to half its thickness and to its length. Unstacked,
+/// every bar is rounded; [stacked], only the last bar of positive length of
+/// each category on each side of zero ([up], one per bar). A radius of 0
+/// gives [bars] back.
+List<MarkAnchor> _roundEnds(
+  List<MarkAnchor> bars,
+  List<ChartCorners> ends,
+  List<bool> up,
+  double radius,
+  MarkAxes axes,
+  bool stacked,
+) {
+  if (!(radius > 0)) {
+    return bars;
+  }
+  double thickness(ChartRect r) => axes.horizontal ? r.height : r.width;
+  double length(ChartRect r) => axes.horizontal ? r.width : r.height;
+  // In a stack, the last bar of positive length per category and side.
+  final Map<(int, bool), int> last = <(int, bool), int>{};
+  if (stacked) {
+    for (int i = 0; i < bars.length; i++) {
+      if (length(bars[i].bar!) > 0) {
+        last[(bars[i].category, up[i])] = i;
+      }
+    }
+  }
+  return <MarkAnchor>[
+    for (int i = 0; i < bars.length; i++)
+      if (stacked && last[(bars[i].category, up[i])] != i)
+        bars[i]
+      else
+        bars[i].rounded(
+          math.min(
+            radius,
+            math.min(thickness(bars[i].bar!) / 2, length(bars[i].bar!)),
+          ),
+          ends[i],
+        ),
+  ];
 }
 
 /// The values of [group]'s lines or areas, one list per member, stacked when
@@ -565,7 +637,24 @@ final class MarkAnchor {
     this.bar,
     this.point,
     this.base,
+    this.cornerRadius = 0,
+    this.corners = const ChartCorners(),
   });
+
+  /// This bar's anchor with its [corners] rounded by [radius]; unchanged
+  /// when [radius] is not above 0 or no corner is set.
+  MarkAnchor rounded(double radius, ChartCorners corners) =>
+      radius > 0 && corners != const ChartCorners()
+      ? MarkAnchor(
+          series,
+          category,
+          bar: bar,
+          point: point,
+          base: base,
+          cornerRadius: radius,
+          corners: corners,
+        )
+      : this;
 
   /// The series' index.
   final int series;
@@ -581,6 +670,12 @@ final class MarkAnchor {
 
   /// The point on the area's base below [point], for an area.
   final ChartPoint? base;
+
+  /// The radius of the bar's rounded [corners]; 0 for none.
+  final double cornerRadius;
+
+  /// The bar's rounded corners, at its far end.
+  final ChartCorners corners;
 }
 
 /// The anchors of every value that has a mark, by group (`markGroups`),

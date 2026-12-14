@@ -13,6 +13,9 @@
 ///   of the rectangle's height, without a `textLength` (the layout measured
 ///   the longest line, not each).
 ///
+/// A rectangle with rounded corners is a path: its sides, each rounded
+/// corner an arc of the radius (at most half the width and the height).
+///
 /// An arc is a path: the outer arc, then the inner arc back (or the centre for
 /// a pie slice), in degrees clockwise from three o'clock on a y-down canvas. A
 /// clip is a `<clipPath>` with an id made from the primitive's id and then a
@@ -70,6 +73,36 @@ void _paint(List<ChartPrimitive> primitives, StringBuffer out, String prefix) {
 }
 
 String _rect(RectPrimitive p) {
+  final ChartRect r = p.rect;
+  final double k = math.min(
+    p.cornerRadius,
+    math.min(r.width / 2, r.height / 2),
+  );
+  final ChartCorners c = p.corners;
+  if (k > 0 &&
+      k.isFinite &&
+      (c.topLeft || c.topRight || c.bottomRight || c.bottomLeft)) {
+    final double tl = c.topLeft ? k : 0;
+    final double tr = c.topRight ? k : 0;
+    final double br = c.bottomRight ? k : 0;
+    final double bl = c.bottomLeft ? k : 0;
+    String to(double x, double y) => '${_n(x)} ${_n(y)}';
+    String arc(double radius, double x, double y) =>
+        radius > 0 ? 'A${_n(radius)} ${_n(radius)} 0 0 1 ${to(x, y)}' : '';
+    final double x = r.left;
+    final double y = r.top;
+    final double w = r.width;
+    final double h = r.height;
+    final String d =
+        'M${to(x + tl, y)}L${to(x + w - tr, y)}${arc(tr, x + w, y + tr)}'
+        'L${to(x + w, y + h - br)}${arc(br, x + w - br, y + h)}'
+        'L${to(x + bl, y + h)}${arc(bl, x, y + h - bl)}'
+        'L${to(x, y + tl)}${arc(tl, x + tl, y)}Z';
+    final StringBuffer b = StringBuffer()..write('<path d="$d"');
+    _paintAttributes(b, p.fill, p.stroke, p.strokeWidth, null);
+    b.write('/>');
+    return b.toString();
+  }
   final StringBuffer b = StringBuffer()
     ..write(
       '<rect x="${_n(p.rect.left)}" y="${_n(p.rect.top)}" '

@@ -62,6 +62,11 @@
 ///   `combinationLineMarkers`, `combinationGapWidthPercent`,
 ///   `scatterAxisLine` and `sliceLabelContrast`, and
 ///   `ChartTheme.lineMarkersOf`.
+///
+/// Milestone J5 adds rounded bar ends, on screen only:
+/// `ChartTheme.barCornerRadius` (0 in the Office theme) and a rectangle's
+/// `RectPrimitive.cornerRadius` and `RectPrimitive.corners`, a
+/// `ChartCorners`.
 library;
 
 export 'src/interaction/element_id.dart'
@@ -78,6 +83,7 @@ export 'src/layout/overlap.dart'
 export 'src/layout/primitives.dart'
     show
         ArcPrimitive,
+        ChartCorners,
         ChartPrimitive,
         ClipPrimitive,
         PathPrimitive,

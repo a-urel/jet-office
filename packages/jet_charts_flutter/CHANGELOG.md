@@ -15,6 +15,11 @@
   `FormatLocale.enUS` and `JetChartStrings.en` without one. Code that passes
   them is unchanged; code that reads them from a `JetChart` gets `null` where
   it got the default.
+- J5: `paintChartPrimitives` draws a `RectPrimitive`'s rounded corners as an
+  `RRect` (radius at most half the rectangle; none when not above 0 or not
+  finite), its fill and its stroke; `lerpChartPrimitives` moves the corner
+  radius and takes the target's corners. A golden `column_rounded.png`; the
+  measurer fuzz generator copied again with the core's J5 change.
 - J4: painting of pies, donuts, sparklines, scatter and combination charts,
   smooth lines and translucent areas; the loading and animation of arcs and
   opacity; the keyboard (arrows, Home, End) and a screen reader node per

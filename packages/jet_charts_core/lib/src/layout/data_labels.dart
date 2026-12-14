@@ -195,7 +195,7 @@ DataLabelPlacement placeDataLabels({
         final ChartRect candidate = place.rect;
         final ChartRect bounds = switch (place.where) {
           _Where.outside => area,
-          _Where.inside => _visible(anchor.bar!, plot),
+          _Where.inside => _visible(_square(anchor), plot),
           _Where.plot => plot,
         };
         if (!bounds.contains(candidate)) {
@@ -253,6 +253,37 @@ DataLabelPlacement placeDataLabels({
     }
   }
   return DataLabelPlacement(placed, hidden);
+}
+
+/// The part of [a]'s bar a label inside it may take: the bar less its
+/// rounded end, so the label never reaches into a rounded corner.
+ChartRect _square(MarkAnchor a) {
+  final ChartRect r = a.bar!;
+  final double k = a.cornerRadius;
+  final ChartCorners c = a.corners;
+  if (!(k > 0)) {
+    return r;
+  }
+  final double top = c.topLeft || c.topRight ? k : 0;
+  final double bottom = c.bottomLeft || c.bottomRight ? k : 0;
+  final double left = c.topLeft && c.bottomLeft ? k : 0;
+  final double right = c.topRight && c.bottomRight ? k : 0;
+  // A bar rounded at its top or bottom end is cut there; one rounded at its
+  // left or right end there.
+  final bool vertical = left == 0 && right == 0;
+  return vertical
+      ? ChartRect(
+          r.left,
+          r.top + top,
+          r.width,
+          math.max(0, r.height - top - bottom),
+        )
+      : ChartRect(
+          r.left + left,
+          r.top,
+          math.max(0, r.width - left - right),
+          r.height,
+        );
 }
 
 double _valueOf(ResolvedChart resolved, MarkAnchor a) =>

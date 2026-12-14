@@ -100,6 +100,7 @@ final class LayoutFuzzCase {
         'areaLine ${theme.areaLine}, '
         'sliceBorderWidth ${theme.sliceBorderWidth}, '
         'sparklineWidth ${theme.sparklineWidth}, '
+        'barCornerRadius ${theme.barCornerRadius}, '
         'palette ${theme.palette.length}',
       );
     for (int s = 0; s < chart.series.length; s++) {
@@ -383,9 +384,11 @@ LayoutFuzzCase layoutFuzzCase(int seed, int index) {
     baseTheme,
     custom ? 'custom' : 'office',
   );
+  // The J5 fields come from a third generator, so no J2 or J4 case moves.
+  final math.Random y = math.Random(seed * 6151 + index * 92821 + 29);
   return LayoutFuzzCase(
     chart: chart,
-    theme: theme,
+    theme: _j5Theme(y, theme),
     themeName: themeName,
     size: size,
     measurer: measurer,
@@ -557,6 +560,16 @@ Chart _withJ4(math.Random x, Chart base, int categoryCount) {
   return (theme, themeName);
 }
 
+/// [base] with the J5 theme value drawn from [y]: `barCornerRadius` from 0
+/// to 1e4, 0 in about a third of the cases.
+ChartTheme _j5Theme(math.Random y, ChartTheme base) {
+  const List<double> radii = <double>[0, 0, 0.5, 4, 12, 40, 1e4];
+  final int pick = y.nextInt(radii.length + 1);
+  return base.copyWith(
+    barCornerRadius: pick < radii.length ? radii[pick] : y.nextDouble() * 1e4,
+  );
+}
+
 /// An integer fingerprint of [c] that does not depend on the platform's
 /// number formatting: equal on the VM and in a browser when the generator
 /// drew the same case.
@@ -668,6 +681,7 @@ int layoutFuzzFingerprint(LayoutFuzzCase c) {
   add(c.theme.areaLine ? 1 : 0);
   addDouble(c.theme.sliceBorderWidth);
   addDouble(c.theme.sparklineWidth);
+  addDouble(c.theme.barCornerRadius);
   addText(c.themeName);
   addDouble(c.size.width);
   addDouble(c.size.height);
@@ -735,7 +749,18 @@ List<String> layoutProblems(ChartLayout layout) {
     for (final ChartPrimitive p in list) {
       switch (p) {
         case RectPrimitive():
-          finite(p.id, 'rect', <double>[...rect(p.rect), p.strokeWidth]);
+          finite(p.id, 'rect', <double>[
+            ...rect(p.rect),
+            p.strokeWidth,
+            p.cornerRadius,
+          ]);
+          // A rounded end is at most half the thickness and the length.
+          final double most = math.min(p.rect.width, p.rect.height);
+          if (p.cornerRadius < 0 || p.cornerRadius > most + _tolerance) {
+            problems.add(
+              '${p.id}: corner radius ${p.cornerRadius} exceeds $most',
+            );
+          }
           if (!clipped) {
             inside(p.id, 'rect', p.rect);
           }

@@ -75,6 +75,37 @@ void main() {
     );
   });
 
+  test('the text form prints rounded corners only when there are some', () {
+    expect(
+      primitivesToText(<ChartPrimitive>[
+        const RectPrimitive(
+          'series/0/bar/0',
+          ChartRect(0, 0, 10, 20),
+          cornerRadius: 4,
+          corners: ChartCorners(topLeft: true, topRight: true),
+        ),
+      ]),
+      contains(' radius=4.00 corners=tl,tr'),
+    );
+    expect(
+      primitivesToText(<ChartPrimitive>[
+        const RectPrimitive('series/0/bar/0', ChartRect(0, 0, 10, 20)),
+      ]),
+      isNot(contains('radius')),
+    );
+  });
+
+  test('the rounded gallery charts are rounded', () {
+    for (final (String name, ChartLayout layout) in goldenLayouts()) {
+      if (!name.contains('rounded')) continue;
+      expect(primitivesToText(layout.primitives), contains(' radius='));
+    }
+    expect(
+      goldenLayouts().map(((String, ChartLayout) g) => g.$1),
+      containsAll(<String>['column_rounded', 'bar_rounded_stacked']),
+    );
+  });
+
   test('there is a golden for each gallery chart and none without one', () {
     if (update) return;
     final Set<String> expected = <String>{

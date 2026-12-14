@@ -248,6 +248,25 @@ void main() {
       expect(m.width, closeTo((a.width + b.width) / 2, 1e-9));
     });
 
+    test('lerps a bar\'s corner radius and takes its corners', () {
+      const ChartRect r = ChartRect(0, 0, 10, 20);
+      final List<ChartPrimitive> half = lerpChartPrimitives(
+        const <ChartPrimitive>[RectPrimitive('series/0/bar/0', r)],
+        const <ChartPrimitive>[
+          RectPrimitive(
+            'series/0/bar/0',
+            r,
+            cornerRadius: 4,
+            corners: ChartCorners(topLeft: true, topRight: true),
+          ),
+        ],
+        0.5,
+      );
+      final RectPrimitive m = _find(half, 'series/0/bar/0')! as RectPrimitive;
+      expect(m.cornerRadius, closeTo(2, 1e-9));
+      expect(m.corners, const ChartCorners(topLeft: true, topRight: true));
+    });
+
     test('a line whose point count changed takes the new line', () {
       final ChartLayout from = _layout(
         _chart(<double>[1, 2, 3, 4], kind: ChartKind.line),
