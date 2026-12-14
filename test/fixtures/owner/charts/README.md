@@ -70,3 +70,18 @@ wrote; `packages/jet_charts_core/docs/excel-checks.md`, "J4 values", says what
 each value confirmed or changed. A secondary axis and a scatter of numeric x
 values need a new file from the owner: the steps are `TALIMATLAR_E3.md`
 (`chart_reference_e3.xlsx`, later).
+
+## J5: `chart_reference_j5.xlsx`
+
+The owner's reference workbook for milestone J5's label threshold in files
+(decision 0029, Q12), saved on 2026-12-15 in Microsoft Excel for Mac 16.115.2
+(26112215), Microsoft 365, Turkish interface, from the steps in
+`TALIMATLAR_J5_REF.md`. The sheet `Veri` holds A1 empty, B1 `Satış`, A2:A6
+`Kuzey`, `Güney`, `Doğu`, `Batı`, `Merkez` and B2:B6 `50`, `30`, `12`, `5`,
+`3`. One chart, a 2-D pie of A1:B6 titled `Pasta eşik`, with best fit data
+labels; the owner deleted by hand the labels of `Batı` (5) and `Merkez` (3),
+the two smallest slices, so the chart shows the labels 50, 30 and 12. Excel
+writes each deleted label as a `c:dLbl` with `c:idx` and `c:delete val="1"`
+first in the series' `c:dLbls`, and gives those points' `c:dPt` a
+`c16:uniqueId` the label repeats. Package P2 of J5 writes what this file
+shows.
