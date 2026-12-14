@@ -1317,6 +1317,7 @@ expect until the owner has looked; none is recorded before then.
 - `c3_floating.docx`: `Kayan grafik:`, then a chart Word floats with Square
   wrapping (Layout Options: "Square") beside `Metin grafiğin yanından
   akar.`, then `Son.`. The chart is a line chart titled `Kayan çizgi`, name `Grafik 3`, alt text `Kayan grafik`, 10.58 by 7.06 cm
+  (300 by 200 points; Word for Mac shows the width as 10.59 cm)
   (replaced from a column chart and resized; its one series reads 2,4, 4,4
   and 1,8 in Edit Data).
 - `c3_template.docx`: `Kalemler:`, `{{#kalemler}}`, `{{aciklama}}`, a column
@@ -1336,7 +1337,7 @@ expect until the owner has looked; none is recorded before then.
   the four charts as the owner made them.
 - `chart_reference_edited.docx`: chart 1 (`Grafik 1`) now a pie titled
   `Pasta` of three slices `A`, `B`, `C`, its alt text still `Sütun
-  grafiği`; chart 2 (`Grafik 2`, the pie) 10.58 by 7.06 cm; chart 3
+  grafiği`; chart 2 (`Grafik 2`, the pie) 10.58 by 7.06 cm (Word shows 10.59); chart 3
   (`Grafik 3`, the line) gone, its paragraph's text kept; a column chart
   titled `Model chart`, name `Model chart`, after `Son.`; the header chart
   as made. Edit Data on the new pie shows its three values.
@@ -1357,6 +1358,16 @@ each one's workbook.
 
 | Date | Word | File | Result | Notes |
 |---|---|---|---|---|
+| 2026-12-14 | Word for Mac 16.114.4 | `build/c3/c3_charts.docx` | ok | No repair prompt, no warning; the six charts by kind, title, name, alt text and size as listed (Format ribbon height and width, Selection Pane, View Alt Text; not by colour), the header chart included. Edit Data in Excel opened each chart's workbook, series names in the first row, categories in the first column; a changed number showed in the chart. |
+| 2026-12-14 | Word for Mac 16.114.4 | `build/c3/c3_options.docx` | ok | Eight series, the legend at the right, dates `01.01.2026` to `01.04.2026` as categories; name, alt text and 15.24 by 8.89 cm as listed. |
+| 2026-12-14 | Word for Mac 16.114.4 | `build/c3/c3_floating.docx` | ok | Square wrapping, the text flowing beside the chart, also after a drag; line chart `Kayan çizgi`, `Grafik 3`, `Kayan grafik`; Word shows 10.59 by 7.06 cm for the file's 300 by 200 points (3,810,000 by 2,540,000 EMU, 10.583 cm: Word's rounding); Edit Data 2,4, 4,4 and 1,8. |
+| 2026-12-14 | Word for Mac 16.114.4 | `build/c3/c3_template.docx` | ok | Tags and the chart as listed. |
+| 2026-12-14 | Word for Mac 16.114.4 | `build/c3/c3_template_filled.docx` | ok | Three copies under `Danışmanlık`, `Yazılım lisansı` and `Kurulum`, no tag left; Edit Data on the second copy changed only that copy. |
+| 2026-12-14 | Word for Mac 16.114.4 | `build/c3/c3_edit_data.docx` | ok | First chart `Satışlar (düzeltildi)`, `Kuzey` 200, 210,5, 220 and `Güney` 180, 190, 170,25 in the same cells; the other five charts as in `c3_charts`. |
+| 2026-12-14 | Word for Mac 16.114.4 | `build/c3/reference/chart_reference.docx` | ok | As the owner made it. |
+| 2026-12-14 | Word for Mac 16.114.4 | `build/c3/reference/chart_reference_edited.docx` | ok | Chart 1 a pie `Pasta` of `A`, `B`, `C` with its alt text kept and its three values in Edit Data; chart 2 resized; chart 3 gone, its text kept; `Model chart` after `Son.`; the header chart as made. |
+| 2026-12-14 | Word for Mac 16.114.4 | `build/c3/owner/*.docx` (seven) | ok | Each as before, with `Model chart` at its end (`North` and `South` over `a`, `b`, `c`, 15.24 by 8.89 cm); no repair prompt. |
+| 2026-12-14 | Word for Mac 16.114.4 | Save in Word | ok | `c3_charts`, `c3_floating`, `c3_template_filled`, `c3_edit_data`, `chart_reference_edited` and one owner file: a word changed, saved to a copy, closed, reopened; no repair prompt, the charts as before, Edit Data opening the workbook, the header chart's too. |
 
 ## Results
 

@@ -90,9 +90,10 @@ is recorded (2026-12-10), and their German reader is not named yet.
 Milestone C3 (the DOCX chart host: `DocxChartDrawing`, `DocxChart`,
 `addChart`, `replaceChartAt`, `resizeChartAt`, `removeChartAt`, the embedded
 workbook built in `lib/src/office_charts/`, decision 0028;
-`docs/docx-model.md`, "What C3 does") is built, its Word values settled
-against the owner's `chart_reference.docx`; its Word check
-(`tool/write_c3_check.dart`, `docs/word-checks.md`, "C3") is open.
+`docs/docx-model.md`, "What C3 does") is done, its Word values settled
+against the owner's `chart_reference.docx`: its Word check
+(`tool/write_c3_check.dart`, `docs/word-checks.md`, "C3") is recorded
+completely (2026-12-14).
 `packages/jet_charts_flutter` is its Flutter backend (decision 0016), with its
 own `AGENTS.md`; milestones J3 and J4 are done. This
 package never depends on it. `packages/jet_charts_flutter/docs/app-themes.md`
