@@ -132,3 +132,132 @@ pie 60 slices             1280x720       247    12.50     12.90      9.80     10
   about 2 to 4 ms on the VM and 6 to 12 ms in Chrome and records in under 1.2
   ms. The scatter and pie rows were run once and the VM's worst figures are
   one-off spikes, not a trend.
+
+## Dashboard (J5)
+
+`benchmark/dashboard_benchmark_test.dart` is a dashboard page: 12 tiles of 320
+by 200 in a grid of 4 by 3, in an app's theme (`ChartTheme.fromColors`,
+fictional colours, `areaOpacity` 0.3 with `areaLine`; default test font): two
+donuts with a total in the centre and a 10 % label threshold, a sparkline,
+a smooth area and two smooth areas, a clustered column, a stacked bar, a
+column with a secondary axis, a scatter chart, a column and line
+combination, a pie with percent labels and a line of 365 days with date
+categories. It answers decision 0029, point 7: whether the charts under
+`JetChartDefaults` should share one text measurer.
+
+### Run it
+
+```bash
+flutter test benchmark/dashboard_benchmark_test.dart
+bash benchmark/dashboard_memory.sh
+```
+
+The first times the tiles; the second measures memory, on the VM only. For
+Chrome (time only) copy the file and its probe, run it and delete the copies:
+
+```bash
+cp benchmark/dashboard_benchmark_test.dart test/zz_dashboard_benchmark_test.dart
+cp -r benchmark/src test/src
+flutter test --platform chrome test/zz_dashboard_benchmark_test.dart
+rm -r test/zz_dashboard_benchmark_test.dart test/src
+```
+
+### Method
+
+- **Time.** Per tile, alone on the page: the first frame (`pumpWidget` of a
+  `JetChart` where there was none) and a data change (every value times
+  1.25, pumped until its animation has settled, every frame counted); then
+  the same for the whole page of 12. 3 warm-up runs, then 10 timed; the
+  median, in milliseconds.
+- **Memory.** `dashboard_memory.sh` runs the file's memory probe in a
+  `flutter test` process of its own per sample, as a process's resident set
+  size does not shrink back once it has grown, so samples in one process
+  would measure each other. The probe pumps the empty page (the same grid
+  of empty tiles, after one text laid out in the theme's font, so the text
+  engine's one-time cost is in the baseline), reads the RSS
+  (`ProcessInfo.currentRss`, `benchmark/src/rss_probe.dart`, a copy of the
+  root benchmark's probe with a web stub), pumps the page, then the data
+  change until settled, and reads the RSS again: the growth is the
+  difference. It also reads how many painters every `FlutterTextMeasurer`
+  holds (`debugLivePainterCount`, a test hook). Three variants take turns,
+  five samples each, and the script prints each one's median:
+  - `jetchart`: 12 `JetChart`s, each with its own measurer, as today;
+  - `own`: a test-only tile that lays out and paints with
+    `ChartLayoutPainter` and no states, interaction or animation, each tile
+    with its own measurer;
+  - `shared`: the same tile, every tile sharing one measurer.
+
+  `own` against `shared` isolates the measurer: they differ in nothing else.
+
+### Figures
+
+Machine: Apple M3 Pro, macOS 27.2.1, Flutter 3.50.1 (stable), Dart as
+bundled. Date: 2026-12-14, the machine under moderate load (load average 5 to
+8).
+
+Memory (VM, median of 5 processes each):
+
+```
+variant    RSS growth  live painters  samples (bytes)
+jetchart     56.6 MiB           1008  59326464 58982400 59195392 59932672 59785216
+own          28.0 MiB           1008  30916608 28803072 29343744 29622272 29343744
+shared       28.8 MiB            896  31047680 30556160 28819456 30244864 28770304
+```
+
+Time, VM (ms, median of 10):
+
+```
+tile                first    change
+donut, total         6.43    7.32
+donut, total         4.29    5.22
+sparkline            6.24    8.66
+smooth area          5.63    6.50
+smooth areas         4.04    4.97
+clustered column     2.50    2.94
+stacked bar          2.28    2.73
+column, 2nd axis     2.31    3.08
+scatter              6.00    6.71
+combination          2.79    2.86
+pie, labels          1.98    2.14
+line, 365 days      24.64   10.58
+page of 12 tiles: first 40.11, change 26.23
+```
+
+Time, Chrome (ms, median of 10; timers resolve 0.1 ms):
+
+```
+tile                first    change
+donut, total         7.10   10.10
+donut, total         5.40    7.10
+sparkline            6.70    8.90
+smooth area          6.70    8.20
+smooth areas         6.40    9.10
+clustered column     4.20    6.70
+stacked bar          3.80    5.80
+column, 2nd axis     5.20    7.00
+scatter             12.60   17.20
+combination          5.50    7.20
+pie, labels          4.10    5.60
+line, 365 days      94.70   65.30
+page of 12 tiles: first 133.70, change 110.10
+```
+
+### Reading the figures
+
+- **The shared measurer is not built.** Decision 0029, point 7, builds it
+  only if it cuts both the RSS growth and the live painters by at least
+  20 %. Sharing cut the painters by 11 % (1008 to 896: only the texts that
+  two tiles have in common, such as axis numbers and month names, are
+  shared) and did not cut the RSS growth (28.8 MiB against 28.0, within the
+  samples' spread). So each chart keeps its own measurer, and
+  `JetChartDefaults` carries values only.
+- A `JetChart` page grows about twice as much as the bare tiles with the
+  same painters (56.6 against 28.0 MiB): the cost is in the widget's own
+  layers (the data change's animation, the screen reader nodes, the tooltip
+  overlay), not in the text cache. That is where a later saving lies, if a
+  dashboard needs one.
+- Every tile but one lays out and draws its first frame within a 16 ms frame
+  on the VM, and all but the scatter chart and the long line in Chrome. The
+  line of 365 days costs most (about 25 ms on the VM and 95 ms in Chrome):
+  its category labels are measured to choose which to show. The whole page
+  takes about 40 ms on the VM and 134 ms in Chrome for its first frame, once.

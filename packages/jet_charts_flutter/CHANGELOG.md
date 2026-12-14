@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- J5: `JetChart.fontFamilyFallback`, the fonts a chart's text falls back to;
+  a font that loads after a chart's first frame lays the chart out again with
+  a new text measurer, at once (decision 0029, point 6).
+- J5: `JetChartDefaults`, a widget whose theme, locale, strings and font
+  fallback the charts under it take unless they set their own (decision
+  0029, point 7). It carries values only: each chart keeps its own text
+  measurer, as a shared one saved no memory on a page of 12 charts
+  (`docs/benchmark.md`, "Dashboard").
+- **Breaking:** `JetChart.locale` and `JetChart.strings` are nullable and
+  default to `null`, which takes the nearest `JetChartDefaults`' value, and
+  `FormatLocale.enUS` and `JetChartStrings.en` without one. Code that passes
+  them is unchanged; code that reads them from a `JetChart` gets `null` where
+  it got the default.
 - J4: painting of pies, donuts, sparklines, scatter and combination charts,
   smooth lines and translucent areas; the loading and animation of arcs and
   opacity; the keyboard (arrows, Home, End) and a screen reader node per

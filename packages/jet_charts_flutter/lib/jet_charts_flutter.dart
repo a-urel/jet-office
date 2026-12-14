@@ -8,10 +8,12 @@
 /// chart out at its size and paints it, with its loading, empty and error
 /// looks, its texts in `JetChartStrings`, a description for screen
 /// readers, and hover, touch and a tooltip box, whose hits it reports as a
-/// `JetChartHit`.
+/// `JetChartHit`, and `JetChartDefaults`, the theme, locale, strings and font
+/// fallback of the charts under it.
 library;
 
 export 'src/chart_layout_painter.dart' show ChartLayoutPainter;
+export 'src/defaults.dart' show JetChartDefaults;
 export 'src/interaction.dart' show JetChartHit, JetChartTooltipLines;
 export 'src/jet_chart.dart'
     show JetChart, JetChartErrorBuilder, JetChartStateBuilder;

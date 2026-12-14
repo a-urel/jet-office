@@ -52,6 +52,16 @@ void main() {
     );
   });
 
+  test('the defaults scope is public', () {
+    final String source = File(
+      'lib/jet_charts_flutter.dart',
+    ).readAsStringSync();
+    expect(
+      source,
+      contains("export 'src/defaults.dart' show JetChartDefaults;"),
+    );
+  });
+
   test('the primitive painter is public', () {
     final String source = File(
       'lib/jet_charts_flutter.dart',

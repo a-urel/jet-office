@@ -2,6 +2,7 @@
 /// on a canvas, with its loading, empty and error states.
 library;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'package:jet_core/jet_core.dart';
 import 'animation.dart';
 import 'chart_layout_painter.dart';
 import 'chart_semantics.dart';
+import 'defaults.dart';
 import 'interaction.dart';
 import 'states.dart';
 import 'strings.dart';
@@ -78,7 +80,18 @@ typedef JetChartErrorBuilder =
 ///
 /// **Text.** Text is measured and drawn with a `FlutterTextMeasurer` that
 /// scales by `MediaQuery.textScalerOf`, so a user's larger text size gives
-/// larger text, laid out again without overlap.
+/// larger text, laid out again without overlap, and falls back to the fonts
+/// of [fontFamilyFallback] in order for a glyph the theme's font lacks.
+///
+/// **Fonts.** A font an app loads after the chart's first frame (a
+/// `FontLoader`, or a font package fetching it) reaches the chart: when the
+/// engine reports a change of the system's fonts
+/// (`PaintingBinding.instance.systemFonts`), the chart replaces its
+/// measurer with a new one, whose painters are laid out in the fonts now
+/// available, disposes the old one, and lays out again at once, without
+/// animation. Until the theme's font has loaded, Flutter draws with its
+/// fallback, and the layout reserves that fallback's widths, so nothing
+/// overlaps meanwhile.
 ///
 /// **Screen readers.** The chart is one node whose label is
 /// [JetChartStrings.describe] of the chart's summary (its kind and title, its
@@ -160,8 +173,8 @@ final class JetChart extends StatefulWidget {
     super.key,
     this.chart,
     this.theme,
-    this.locale = FormatLocale.enUS,
-    this.strings = JetChartStrings.en,
+    this.locale,
+    this.strings,
     this.loading = false,
     this.error,
     this.tooltips = true,
@@ -175,20 +188,25 @@ final class JetChart extends StatefulWidget {
     this.focusable = true,
     this.focusNode,
     this.tooltipLines,
+    this.fontFamilyFallback,
   });
 
   /// The chart to draw, or `null` for the empty look.
   final Chart? chart;
 
-  /// The look; `null` is `ChartTheme.office`.
+  /// The look, or `null` for the nearest `JetChartDefaults`' theme, and
+  /// `ChartTheme.office` without one.
   final ChartTheme? theme;
 
   /// The locale numbers and dates are formatted for, in the chart and in its
-  /// description.
-  final FormatLocale locale;
+  /// description, or `null` for the nearest `JetChartDefaults`' locale, and
+  /// `FormatLocale.enUS` without one.
+  final FormatLocale? locale;
 
-  /// The texts of the state looks and of the description.
-  final JetChartStrings strings;
+  /// The texts of the state looks and of the description, or `null` for the
+  /// nearest `JetChartDefaults`' strings, and `JetChartStrings.en` without
+  /// one.
+  final JetChartStrings? strings;
 
   /// Whether the data is still loading; shows the loading look unless
   /// [error] is set.
@@ -257,6 +275,11 @@ final class JetChart extends StatefulWidget {
   /// lines are never written to a file.
   final JetChartTooltipLines? tooltipLines;
 
+  /// The fonts to fall back to, in order, for a glyph the theme's font
+  /// lacks, or `null` for the nearest `JetChartDefaults`' list, and
+  /// Flutter's own fallback without one. See "Text" on [JetChart].
+  final List<String>? fontFamilyFallback;
+
   @override
   State<JetChart> createState() => JetChartState();
 }
@@ -301,6 +324,25 @@ final class JetChartState extends State<JetChart>
     with SingleTickerProviderStateMixin {
   FlutterTextMeasurer? _measurer;
 
+  /// The theme, locale and strings in force: the chart's own, else the
+  /// nearest `JetChartDefaults`' values, else the defaults; set by each
+  /// build.
+  ChartTheme _theme = ChartTheme.office;
+  FormatLocale _locale = FormatLocale.enUS;
+  JetChartStrings _strings = JetChartStrings.en;
+
+  /// The theme the chart is drawn in: see [JetChart.theme].
+  @visibleForTesting
+  ChartTheme get theme => _theme;
+
+  /// The locale the chart is formatted for: see [JetChart.locale].
+  @visibleForTesting
+  FormatLocale get locale => _locale;
+
+  /// The texts the chart shows and reads: see [JetChart.strings].
+  @visibleForTesting
+  JetChartStrings get strings => _strings;
+
   ChartSummary? _summary;
   Chart? _summaryChart;
   FormatLocale? _summaryLocale;
@@ -318,6 +360,7 @@ final class JetChartState extends State<JetChart>
   Size? _layoutSize;
   FormatLocale? _layoutLocale;
   TextScaler? _layoutScaler;
+  FlutterTextMeasurer? _layoutMeasurer;
   int _layoutCount = 0;
 
   /// Runs the animation of the marks after a change of the chart. Created in
@@ -381,6 +424,11 @@ final class JetChartState extends State<JetChart>
   @visibleForTesting
   ChartLayout? get currentLayout => _layout;
 
+  /// The measurer the chart measures and draws its text with, or `null`
+  /// before the first build.
+  @visibleForTesting
+  FlutterTextMeasurer? get measurer => _measurer;
+
   /// How many times this state has laid the chart out.
   @visibleForTesting
   int get layoutCount => _layoutCount;
@@ -394,6 +442,16 @@ final class JetChartState extends State<JetChart>
     );
     _curve = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
     _portal.show();
+    PaintingBinding.instance.systemFonts.addListener(_onFontsChanged);
+  }
+
+  /// Drops the measurer when the system's fonts change, so the next build
+  /// makes a new one and lays out again: see "Fonts" on [JetChart].
+  void _onFontsChanged() {
+    setState(() {
+      _measurer?.dispose();
+      _measurer = null;
+    });
   }
 
   @override
@@ -433,6 +491,7 @@ final class JetChartState extends State<JetChart>
 
   @override
   void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_onFontsChanged);
     _curve.dispose();
     _controller.dispose();
     _measurer?.dispose();
@@ -440,16 +499,25 @@ final class JetChartState extends State<JetChart>
     super.dispose();
   }
 
-  /// The measurer for [scaler], a new one (and the old one disposed) when the
-  /// scaler changed, as the measurer's cache does not key on it.
-  FlutterTextMeasurer _measurerFor(TextScaler scaler) {
+  /// The measurer for [scaler] and [fallback], a new one (and the old one
+  /// disposed) when either changed, as the measurer's cache keys on neither.
+  FlutterTextMeasurer _measurerFor(TextScaler scaler, List<String>? fallback) {
     final FlutterTextMeasurer? current = _measurer;
-    if (current != null && current.textScaler == scaler) {
+    if (current != null &&
+        current.textScaler == scaler &&
+        listEquals(_measurerFallback, fallback)) {
       return current;
     }
     current?.dispose();
-    return _measurer = FlutterTextMeasurer(textScaler: scaler);
+    _measurerFallback = fallback;
+    return _measurer = FlutterTextMeasurer(
+      textScaler: scaler,
+      fontFamilyFallback: fallback,
+    );
   }
+
+  /// The fallback list [_measurer] was made with.
+  List<String>? _measurerFallback;
 
   ChartSummary _summaryOf(Chart chart, FormatLocale locale) {
     final ChartSummary? cached = _summary;
@@ -466,7 +534,7 @@ final class JetChartState extends State<JetChart>
   /// locale), the strings or [JetChart.semanticsLabel] changed.
   String _labelOf(ChartSummary summary) {
     final String? cached = _label;
-    final JetChartStrings strings = widget.strings;
+    final JetChartStrings strings = _strings;
     final String? custom = widget.semanticsLabel;
     if (cached != null &&
         identical(_labelSummary, summary) &&
@@ -496,22 +564,26 @@ final class JetChartState extends State<JetChart>
         _layoutChart == chart &&
         _layoutTheme == theme &&
         _layoutSize == size &&
-        _layoutLocale == widget.locale &&
-        _layoutScaler == scaler) {
+        _layoutLocale == _locale &&
+        _layoutScaler == scaler &&
+        identical(_layoutMeasurer, measurer)) {
       return cached;
     }
-    // Only a change of the chart animates: a new size, theme, locale or text
-    // scale shows the new layout at once, even during an animation.
+    // Only a change of the chart animates: a new size, theme, locale, text
+    // scale or measurer (fonts) shows the new layout at once, even during an
+    // animation.
     if (_layoutSize != size ||
         _layoutTheme != theme ||
-        _layoutLocale != widget.locale ||
-        _layoutScaler != scaler) {
+        _layoutLocale != _locale ||
+        _layoutScaler != scaler ||
+        !identical(_layoutMeasurer, measurer)) {
       _stopAnimation();
     }
+    _layoutMeasurer = measurer;
     _layoutChart = chart;
     _layoutTheme = theme;
     _layoutSize = size;
-    _layoutLocale = widget.locale;
+    _layoutLocale = _locale;
     _layoutScaler = scaler;
     _layoutCount++;
     return _layout = layoutChart(
@@ -519,7 +591,7 @@ final class JetChartState extends State<JetChart>
       theme: theme,
       size: ChartSize(size.width, size.height),
       measurer: measurer,
-      locale: widget.locale,
+      locale: _locale,
     );
   }
 
@@ -535,8 +607,8 @@ final class JetChartState extends State<JetChart>
       chart,
       layout,
       position,
-      theme: widget.theme ?? ChartTheme.office,
-      locale: widget.locale,
+      theme: _theme,
+      locale: _locale,
       tolerance: tolerance,
     );
   }
@@ -589,7 +661,7 @@ final class JetChartState extends State<JetChart>
       chart,
       layout,
       theme: theme,
-      locale: widget.locale,
+      locale: _locale,
       lines: widget.tooltipLines,
     );
   }
@@ -603,8 +675,8 @@ final class JetChartState extends State<JetChart>
       chart,
       layout,
       point,
-      theme: widget.theme ?? ChartTheme.office,
-      locale: widget.locale,
+      theme: _theme,
+      locale: _locale,
     );
     _setTip(tooltip, point.bounds.center, mouseTolerance);
   }
@@ -746,7 +818,7 @@ final class JetChartState extends State<JetChart>
       layout,
       ChartPoint(_tipPointer.dx, _tipPointer.dy),
       theme: theme,
-      locale: widget.locale,
+      locale: _locale,
       tolerance: _tipTolerance,
     );
     _setTip(tooltip, _tipPointer, _tipTolerance);
@@ -838,13 +910,20 @@ final class JetChartState extends State<JetChart>
 
   @override
   Widget build(BuildContext context) {
-    final ChartTheme theme = widget.theme ?? ChartTheme.office;
+    final ChartDefaultValues? defaults = chartDefaultsOf(context);
+    final ChartTheme theme = _theme =
+        widget.theme ?? defaults?.theme ?? ChartTheme.office;
+    _locale = widget.locale ?? defaults?.locale ?? FormatLocale.enUS;
+    _strings = widget.strings ?? defaults?.strings ?? JetChartStrings.en;
     final TextScaler scaler = MediaQuery.textScalerOf(context);
     _reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (_reduceMotion) {
       _stopAnimation();
     }
-    final FlutterTextMeasurer measurer = _measurerFor(scaler);
+    final FlutterTextMeasurer measurer = _measurerFor(
+      scaler,
+      widget.fontFamilyFallback ?? defaults?.fontFamilyFallback,
+    );
     return Focus(
       focusNode: _focusNode,
       canRequestFocus: widget.focusable,
@@ -882,7 +961,7 @@ final class JetChartState extends State<JetChart>
     FlutterTextMeasurer measurer,
     Size size,
   ) {
-    final JetChartStrings strings = widget.strings;
+    final JetChartStrings strings = _strings;
     final Object? error = widget.error;
     final Chart? chart = widget.chart;
     if (error != null) {
@@ -903,7 +982,7 @@ final class JetChartState extends State<JetChart>
     }
     final ChartSummary? summary = chart == null
         ? null
-        : _summaryOf(chart, widget.locale);
+        : _summaryOf(chart, _locale);
     if (chart == null || summary == null || summary.isEmpty) {
       _layout = null;
       _stopAnimation();

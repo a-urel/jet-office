@@ -4,8 +4,19 @@ library;
 
 import 'dart:collection';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/painting.dart';
 import 'package:jet_charts_core/jet_charts_core.dart';
+
+/// How many painters every [FlutterTextMeasurer] of this isolate holds now:
+/// those laid out and not yet evicted or disposed.
+///
+/// A test and benchmark hook (the live painter count of decision 0029,
+/// point 7); not exported.
+@visibleForTesting
+int get debugLivePainterCount => _livePainters;
+
+int _livePainters = 0;
 
 /// Measures chart text with a [TextPainter] and keeps the painter for drawing.
 ///
@@ -88,8 +99,10 @@ final class FlutterTextMeasurer implements TextMeasurer {
     if (_cache.length >= _cacheSize) {
       final _Key oldest = _cache.keys.first;
       _cache.remove(oldest)!.dispose();
+      _livePainters--;
     }
     _cache[key] = painter;
+    _livePainters++;
     return painter;
   }
 
@@ -101,6 +114,7 @@ final class FlutterTextMeasurer implements TextMeasurer {
     for (final TextPainter painter in _cache.values) {
       painter.dispose();
     }
+    _livePainters -= _cache.length;
     _cache.clear();
   }
 }
