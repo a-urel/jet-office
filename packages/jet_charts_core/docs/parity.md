@@ -43,7 +43,7 @@ theme's in `excel-checks.md`.
 | Axis titles | Shown when set | Use the axis label style |
 | Chart area | White background, 0.75 pt `D9D9D9` border | Same in the Office theme; other themes have no border unless `border` is set |
 | Areas, J4 | Fill and no line (`areaOpacity` 1, `areaLine` off) | `areaOpacity` below 1 and `areaLine` are this library's own look for an app (Monépro's trend tiles); the file writes them as `a:alpha` and the series `a:ln` (estimate, not checked in Excel) |
-| Data labels of a pie or donut | Value, percent or both (`showValue`, `showPercent`) | `minShare` is screen only; placement is this package's own rule (below); the leader line is Excel's `A6A6A6` (`ChartTheme.leaderLine`) at 0.75 pt (E1, chart 7); in the Office theme the labels are `404040` on every slice, as Excel's (below) |
+| Data labels of a pie or donut | Value, percent or both (`showValue`, `showPercent`) | `minShare` is written to a file as deleted labels (J5); placement is this package's own rule (below); the leader line is Excel's `A6A6A6` (`ChartTheme.leaderLine`) at 0.75 pt (E1, chart 7); in the Office theme the labels are `404040` on every slice, as Excel's (below) |
 
 ## Deliberate differences
 
@@ -230,10 +230,16 @@ owner has not given.
   leader line and own slice, as it does a bar label's own bar.
 - **A donut has no outside labels.** A label that does not fit its ring is
   hidden; Excel's doughnut has none outside either (not checked in Excel).
-- **`ChartDataLabels.minShare` is screen only.** A pie or donut slice whose
-  share is under it has no label, for Monépro's "labels above 10 %"; a file has
-  no such option, so the file shows every label. The value is validated by
-  `copyWith` and the `Chart` constructor, not by the const constructor.
+- **`ChartDataLabels.minShare` is a file's deleted labels (J5).** A pie or
+  donut slice whose share (`sliceShares`) is under it has no label, for
+  Monépro's "labels above 10 %". Excel has no such option, so `jet_office`
+  writes each such slice's label deleted, as Excel writes a label the user
+  deleted (the owner's `chart_reference_j5.xlsx`), and reads the smallest
+  labelled share back as `minShare`: a file keeps which labels show, not the
+  number (0.1 reads back as the smallest share at or above it). A label hidden
+  on screen only because it collides is not deleted, so the file may show a
+  label the screen hides. The value is validated by `copyWith` and the
+  `Chart` constructor, not by the const constructor.
 - **Data label format order.** A pie or donut label's text takes the labels'
   format code, else the series', else `General`, as a cartesian label does.
 - **Scatter lines are not drawn.** Only markers: a scatter series has no

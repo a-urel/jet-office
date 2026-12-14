@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- J5: `sliceShares` is public (decision 0029, point 4): the share of the
+  whole each slice of a pie or donut takes, the value `minShare` compares, so
+  that `jet_office` writes a file whose deleted labels are the slices the
+  screen leaves without a label. `ChartDataLabels.minShare` is no longer
+  screen only; `docs/parity.md` says so.
 - J5: rounded bar ends, on screen only (decision 0029, point 5):
   `ChartTheme.barCornerRadius` (0 by default and in the Office theme; taken
   by `copyWith` and `fromColors`; finite and not negative), `ChartCorners`

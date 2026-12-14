@@ -104,7 +104,8 @@ final class ChartDataLabels {
   ///
   /// A slice below it gets no label at all (it is not listed as hidden; its
   /// tooltip still shows the value). Other kinds ignore it. It is not an
-  /// Excel option but a choice for the screen, so a file does not carry it.
+  /// Excel option: a file carries it as the deleted labels of those slices,
+  /// and reading one gives back the smallest labelled share (decision 0029).
   final double minShare;
 
   /// A copy with the given fields replaced.

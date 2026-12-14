@@ -66,7 +66,9 @@
 /// Milestone J5 adds rounded bar ends, on screen only:
 /// `ChartTheme.barCornerRadius` (0 in the Office theme) and a rectangle's
 /// `RectPrimitive.cornerRadius` and `RectPrimitive.corners`, a
-/// `ChartCorners`.
+/// `ChartCorners`. It also makes `sliceShares` public: the shares a pie's
+/// or donut's slices and its labels' `minShare` take, so that a file leaves
+/// out the labels the screen leaves out.
 library;
 
 export 'src/interaction/element_id.dart'
@@ -80,6 +82,7 @@ export 'src/layout/chart_layout.dart'
 export 'src/layout/geometry.dart' show ChartPoint, ChartRect, ChartSize;
 export 'src/layout/overlap.dart'
     show ChartOverlap, ChartOverlapKind, findOverlaps;
+export 'src/layout/pie_layout.dart' show sliceShares;
 export 'src/layout/primitives.dart'
     show
         ArcPrimitive,

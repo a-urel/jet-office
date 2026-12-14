@@ -13,11 +13,15 @@ import 'package:xml/xml.dart';
 import '../../fixtures/c1_fixtures.dart';
 import '../../fixtures/c2_fixtures.dart';
 import '../../fixtures/fixtures.dart';
+import '../../fixtures/j5_fixtures.dart';
 import '../../support/read_xlsx.dart';
 
 /// The charts of every chart fixture, in part order.
-List<C1Chart> _charts(String name) =>
-    name.startsWith('c1_') ? c1Charts(name) : c2Charts(name);
+List<C1Chart> _charts(String name) => name.startsWith('c1_')
+    ? c1Charts(name)
+    : name.startsWith('j5_')
+    ? j5Charts(name)
+    : c2Charts(name);
 
 /// Every chart the sheets of [book] list, in sheet order.
 List<XlsxSheetChart> _listed(XlsxWorkbook book) => <XlsxSheetChart>[
@@ -98,10 +102,40 @@ void main() {
     }
   });
 
-  test('each saved C2 part holds the ids its part number gives', () {
-    for (final Fixture fixture in c2Fixtures()) {
+  test('the J5 fixture is j5_charts: a pie, a donut, a column chart', () {
+    expect(
+      <String>[for (final Fixture f in j5Fixtures()) f.name],
+      <String>['j5_charts'],
+    );
+    expect(
+      <ChartKind>[
+        for (final C1Chart c in j5Charts('j5_charts')) c.space.chart.kind,
+      ],
+      <ChartKind>[ChartKind.pie, ChartKind.donut, ChartKind.column],
+    );
+    expect(() => j5Charts('c2_kinds'), throwsArgumentError);
+  });
+
+  test("j5_charts' column chart is square in the file: its theme's rounded "
+      'ends are on screen only', () {
+    final C1Chart column = j5Charts('j5_charts')[2];
+    expect(column.theme.barCornerRadius, 6);
+    final Map<String, Uint8List> parts = readXlsxBytes(
+      j5Fixtures().single.build(),
+    );
+    expect(
+      parts['xl/charts/chart3.xml'],
+      writeDrawingChartSpace(
+        column.space,
+        column.theme.copyWith(barCornerRadius: 0),
+      ).bytes,
+    );
+  });
+
+  test('each saved C2 and J5 part holds the ids its part number gives', () {
+    for (final Fixture fixture in <Fixture>[...c2Fixtures(), ...j5Fixtures()]) {
       final Map<String, Uint8List> parts = readXlsxBytes(fixture.build());
-      final List<C1Chart> charts = c2Charts(fixture.name);
+      final List<C1Chart> charts = _charts(fixture.name);
       for (int n = 1; n <= charts.length; n++) {
         final String reason = '${fixture.name} chart$n.xml';
         final Chart chart = charts[n - 1].space.chart;
@@ -131,7 +165,11 @@ void main() {
     }
   });
 
-  for (final Fixture fixture in <Fixture>[...c1Fixtures(), ...c2Fixtures()]) {
+  for (final Fixture fixture in <Fixture>[
+    ...c1Fixtures(),
+    ...c2Fixtures(),
+    ...j5Fixtures(),
+  ]) {
     group(fixture.name, () {
       final List<C1Chart> charts = _charts(fixture.name);
 

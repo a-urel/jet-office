@@ -10,6 +10,7 @@ import '../support/xlsx_checker.dart';
 import 'c1_fixtures.dart';
 import 'c2_fixtures.dart';
 import 'fixtures.dart';
+import 'j5_fixtures.dart';
 import 'm1_fixtures.dart';
 import 'm2_fixtures.dart';
 import 'm3_fixtures.dart';
@@ -123,6 +124,7 @@ void main() {
     expect(names(m5Fixtures()), <String>['m5_list_plain', 'm5_list_table']);
     expect(names(c1Fixtures()), <String>['c1_kinds', 'c1_options']);
     expect(names(c2Fixtures()), <String>['c2_kinds', 'c2_data']);
+    expect(names(j5Fixtures()), <String>['j5_charts']);
     expect(names(allFixtures()), <String>[
       ...names(m1Fixtures()),
       ...names(m2Fixtures()),
@@ -131,6 +133,7 @@ void main() {
       ...names(m5Fixtures()),
       ...names(c1Fixtures()),
       ...names(c2Fixtures()),
+      ...names(j5Fixtures()),
     ]);
   });
 

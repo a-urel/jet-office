@@ -101,6 +101,30 @@ Each rule has the test that holds it.
   `chart_reference_j4.xlsx` read typed and write their parts again.
   `excel_reference_j4_test.dart`, `chart_writer_test.dart` and
   `chart_reader_test.dart` ("pies and doughnuts").
+- **A pie's label threshold is its deleted labels (J5, decision 0029, point
+  4).** With labels shown (value or percent) and `minShare` above 0, the
+  writer deletes the label of each slice the layout leaves unlabelled: a
+  share (`sliceShares`) that is missing, not above 0 or under `minShare`, in
+  every series (a pie draws only its first). Each is a `c:dLbl` first in the
+  series' `c:dLbls`, as Excel writes a deleted label in the owner's
+  `chart_reference_j5.xlsx`: `c:idx`, `c:delete 1` and a `c:extLst` of an
+  empty `c15` extension and, when the series has an id, a `c16:uniqueId`
+  that the slice's `c:dPt` repeats in its own `c:extLst` after `c:spPr`. The
+  k-th deleted label of the chart (from 0, series by series) takes the
+  series' id with its first group replaced by the series count plus k in
+  eight hex digits, as Excel numbers a one-series pie's (`{00000001-…}` and
+  `{00000002-…}` after the series' `{00000000-…}`); a series without an id
+  writes the `c15` extension only. A label hidden only because it collides
+  is not deleted. The reader takes the smallest labelled positive share as
+  `minShare` when every deleted label's share is below it, 1 when every label
+  is deleted and 0 when none is; otherwise (a deleted label above a shown
+  one) it reads 0 and the part is a view only, as it is whenever writing
+  the read form gives other bytes. So `minShare` round-trips as its deletes:
+  0.1 over shares .50, .30, .12, .05, .03 reads back as 0.12. The owner's
+  part reads as a view only, as its title is two runs; with the writer's
+  title it reads typed and writes the part again.
+  `label_threshold_test.dart` (the deletes equal the slices the layout draws
+  without a label, collisions aside), `excel_reference_j5_test.dart`.
 - **Scatter charts of markers only are written and read as Excel writes them
   (C2).** A plot area of one `c:scatterChart` on two `c:valAx` reads as
   `scatter`, the axis of the group's first `c:axId` (else the first axis) as
@@ -286,7 +310,9 @@ Each rule has the test that holds it.
   report `badNumber`. A long run of digits is read in linear time.
   `chart_reader_test.dart`.
 - **The fuzz.** `chart_fuzz_test.dart` mutates the corpus (the Excel charts,
-  the seven of `chart_reference_j4.xlsx` and every C1 and `c2_kinds` chart;
+  the seven of `chart_reference_j4.xlsx`, the pie of
+  `chart_reference_j5.xlsx`, Word's four, and every C1, `c2_kinds` and
+  `j5_charts` chart;
   seeds 1 to 4, 100 cases each, the same cases on the VM and in Chrome, proved
   by a digest) and requires: the reader throws nothing, a typed form writes a
   part that reads typed again, an opened part encodes its bytes. Longer runs:

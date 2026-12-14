@@ -340,6 +340,22 @@
   DOCX, chart and template fuzz runs, and `tool/write_c3_check.dart` for the
   owner's Word check (`docs/word-checks.md`, "C3", open).
 
+#### J5, a pie's label threshold in files
+
+- A pie's or doughnut's `ChartDataLabels.minShare` is written to XLSX and
+  DOCX chart parts (decision 0029, point 4): each slice the screen leaves
+  without a label (a share under `minShare`, a missing value or a zero) gets
+  a deleted `c:dLbl` in Excel's own form (`chart_reference_j5.xlsx`), with a
+  `c16:uniqueId` shared with its `c:dPt` when the series has an id. Reading
+  takes the smallest labelled share as `minShare` when every deleted label is
+  below it (1 when every label is deleted); any other pattern of deleted
+  labels reads as a view only. A label hidden on screen only because it
+  collides is not deleted.
+- Verification: the `j5_charts` fixture (a pie and a donut with a threshold
+  and a column chart in an app theme with rounded ends, square in the file),
+  the owner's J5 part in the chart fuzz corpus, and a test that the deletes
+  equal the slices the layout draws without a label.
+
 ### Changed
 
 - DOCX (C3): `DocxRunContent` has a new subtype, `DocxChartDrawing`; a chart

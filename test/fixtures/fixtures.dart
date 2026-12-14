@@ -8,6 +8,7 @@ library;
 import 'c1_fixtures.dart';
 import 'c2_fixtures.dart';
 import 'fixture.dart';
+import 'j5_fixtures.dart';
 import 'm1_fixtures.dart';
 import 'm2_fixtures.dart';
 import 'm3_fixtures.dart';
@@ -17,7 +18,7 @@ import 'm5_fixtures.dart';
 export 'fixture.dart';
 
 /// The fixtures of all milestones, in milestone order: the workbook
-/// milestones M1 to M5, then the chart milestone C1.
+/// milestones M1 to M5, then the chart milestones C1, C2 and J5.
 List<Fixture> allFixtures() => <Fixture>[
   ...m1Fixtures(),
   ...m2Fixtures(),
@@ -26,4 +27,5 @@ List<Fixture> allFixtures() => <Fixture>[
   ...m5Fixtures(),
   ...c1Fixtures(),
   ...c2Fixtures(),
+  ...j5Fixtures(),
 ];

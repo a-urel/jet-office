@@ -9,6 +9,13 @@
 /// A pie has no axes, so its typed form carries `DrawingChartIds`' default
 /// axis ids, which the writer checks but does not write: a pie written with
 /// other axis ids reads back with the defaults.
+///
+/// The data labels' `minShare` is read from the deleted point labels
+/// (decision 0029, point 4): no delete gives 0; otherwise the smallest
+/// labelled share over all series, when every deleted share is below it,
+/// or 1 when every label is deleted. The typed check then proves that
+/// writing it gives the same deletes; a part where it does not is a view.
+/// `minShare` thus round-trips as its deletes, not always as its value.
 part of 'chart_reader.dart';
 
 /// The hole size a doughnut reads with when its `c:holeSize` is missing, not
@@ -26,12 +33,15 @@ extension _PieReading on _ChartReader {
     _Node? titleNode,
     String? titleText,
   ) {
+    final ChartDataLabels labels = _pieDataLabels(group, seriesNodes);
     final Chart chart = Chart(
       kind: kind,
       series: series,
       title: titleText == null ? null : ChartTitle(text: titleText),
       legend: _ChartReader._legend(chartNode.child('legend')),
-      dataLabels: _pieDataLabels(group, seriesNodes),
+      dataLabels: labels.visible
+          ? labels.copyWith(minShare: _minShare(series, seriesNodes))
+          : labels,
       holeSizePercent: kind == ChartKind.donut
           ? _holeSize(group.child('holeSize'))
           : _defaultHoleSize,
@@ -99,6 +109,55 @@ extension _PieReading on _ChartReader {
       return _defaultHoleSize;
     }
     return size;
+  }
+
+  /// The labels' threshold the deleted point labels of [seriesNodes] give,
+  /// over the shares (`sliceShares`) of [series]: 0 when no label is
+  /// deleted; else the smallest share that is above 0 and labelled, when
+  /// every deleted share is below it (a deleted slice without a share above
+  /// 0 counts as below); 1 when no such share is labelled; 0 for any other
+  /// set, which the typed check then refuses.
+  static double _minShare(List<ChartSeries> series, List<_Node> seriesNodes) {
+    bool anyDeleted = false;
+    double? smallestLabelled;
+    double? largestDeleted;
+    for (int s = 0; s < series.length && s < seriesNodes.length; s++) {
+      final Set<int> deleted = <int>{};
+      final _Node? labels = seriesNodes[s].child('dLbls');
+      if (labels != null) {
+        for (final _Node label in labels.all('dLbl')) {
+          final int? index = int.tryParse(label.child('idx')?.val ?? '');
+          if (index != null && _flag(label.child('delete'), absent: false)) {
+            deleted.add(index);
+          }
+        }
+      }
+      anyDeleted = anyDeleted || deleted.isNotEmpty;
+      final List<double?> shares = sliceShares(series[s].values.values);
+      for (int i = 0; i < shares.length; i++) {
+        final double? share = shares[i];
+        if (share == null || !(share > 0)) {
+          continue;
+        }
+        if (deleted.contains(i)) {
+          if (largestDeleted == null || share > largestDeleted) {
+            largestDeleted = share;
+          }
+        } else if (smallestLabelled == null || share < smallestLabelled) {
+          smallestLabelled = share;
+        }
+      }
+    }
+    if (!anyDeleted) {
+      return 0;
+    }
+    if (smallestLabelled == null) {
+      return 1;
+    }
+    if (largestDeleted != null && !(largestDeleted < smallestLabelled)) {
+      return 0;
+    }
+    return smallestLabelled;
   }
 
   /// The first series' data labels that has its own, else the group's: shown

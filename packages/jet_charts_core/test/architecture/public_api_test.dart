@@ -87,6 +87,16 @@ void main() {
     expect(source, isNot(contains('shapedValues')));
   });
 
+  test("a slice's share is public, for a file's label threshold (J5)", () {
+    // Decision 0029, point 4: the DrawingML writer and reader of jet_office
+    // take the shares the layout takes, through this barrel.
+    final String source = File('lib/jet_charts_core.dart').readAsStringSync();
+    expect(
+      source,
+      contains("export 'src/layout/pie_layout.dart' show sliceShares;"),
+    );
+  });
+
   test('the interval rule is not public', () {
     // excelMaxIntervals is the layout's own; only the package's code and
     // tests use it, through src/. The provisional rule it replaced is gone.

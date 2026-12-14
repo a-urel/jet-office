@@ -29,8 +29,9 @@ List<C1Chart> c2Charts(String name) => switch (name) {
 
 /// One chart of a fixture as it is made: `chart` unbound, its data written
 /// at (`row`, `column`) of `dataSheet` (none when `row` is `null`), and the
-/// chart added at `anchor` in `theme` and `language`.
-typedef _Made = ({
+/// chart added at `anchor` in `theme` and `language`. Later chart
+/// milestones (`j5_fixtures.dart`) make theirs the same way.
+typedef MadeChart = ({
   Chart chart,
   String dataSheet,
   int? row,
@@ -39,6 +40,34 @@ typedef _Made = ({
   ChartTheme theme,
   String language,
 });
+
+typedef _Made = MadeChart;
+
+/// The charts of [made], bound, with the ids of their part numbers, as
+/// [c2Charts] gives a C2 fixture's.
+List<C1Chart> madeCharts(List<MadeChart> made) => _expected(made);
+
+/// The fixture [name] whose charts [made] adds to [chartSheet] of a
+/// workbook of [sheets], each after writing its data, with the values the
+/// data gives its sheets, as the C2 fixtures are made.
+Fixture madeChartsFixture(
+  String name,
+  List<String> sheets,
+  String chartSheet,
+  List<MadeChart> made,
+) {
+  final _Values values = _values(made, sheets);
+  return Fixture(
+    name,
+    values.stored,
+    values.expected,
+    () => _buildOn(sheets, chartSheet, made),
+  );
+}
+
+/// A two-cell anchor of 8 columns by 15 rows from ([row], [column]),
+/// moving and sizing with its cells, as the C2 fixtures place their charts.
+XlsxAnchor madeChartAnchor(int row, int column) => _anchor(row, column);
 
 /// The charts of [made], bound, with the ids of their part numbers.
 List<C1Chart> _expected(List<_Made> made) => <C1Chart>[

@@ -216,7 +216,10 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   secondary axis, a column, area and line combination and a smooth line, each
   beside its data, Office theme; `c2_data`, the data on `O'Brien` written by
   `writeChartData` with dates and format codes and on `Pano` three charts
-  bound to it, one in an app theme with fixed colours, one of literal data),
+  bound to it, one in an app theme with fixed colours, one of literal data)
+  and the J5 one (`j5_charts`, the sheet `Veri` in Turkish with a pie and a
+  donut whose small slices' labels are deleted by `minShare`, and a column
+  chart in an app theme with rounded ends, square in the file),
   every chart added by `XlsxWorkbook`'s `addChart` (the C1 parts as C1 wrote
   them), and each
   DOCX fixture of `docxFixtures()` (`test/fixtures/docx_fixtures.dart`) as
@@ -788,10 +791,13 @@ The chart layout's fuzz test and `tool/fuzz_layout.dart` are in
 chart part handle (C1, `test/drawingml/chart/support/chart_fuzz.dart`; seeds 1
 to 4, 100 cases each). Its corpus is text, never a ZIP: the two Excel parts of
 `excel_charts.dart`, the seven of the owner's `chart_reference_j4.xlsx`
-(`excel_charts_j4.dart`, its fifth read as a view only), the four of the
+(`excel_charts_j4.dart`, its fifth read as a view only), the pie of the
+owner's `chart_reference_j5.xlsx` (`excel_charts_j5.dart`, read as a view
+only: its title is two runs), the four of the
 owner's `chart_reference.docx` (`word_charts.dart`, Word's, each read as a
 view only: Word spells two sample numbers with 17 digits) and every chart of
-`c1_kinds`, `c1_options` and `c2_kinds` as the writer writes it, each read in
+`c1_kinds`, `c1_options`, `c2_kinds` and `j5_charts` as the writer writes it,
+each read in
 its own theme. The mutations are the reader
 fuzz's on the part's bytes, and an attribute's value or an element's text
 replaced by `abc`, twenty digits, `-`, `NaN` or `1e999`.

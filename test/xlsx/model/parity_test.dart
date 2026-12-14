@@ -132,6 +132,7 @@ const Map<String, String> _notRebuilt = <String, String>{
   'c1_options': _modelOnly,
   'c2_kinds': _modelOnly,
   'c2_data': _modelOnly,
+  'j5_charts': _modelOnly,
 };
 
 /// Where the model's file may differ from the writer's, applied to the

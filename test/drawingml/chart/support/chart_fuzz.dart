@@ -26,9 +26,11 @@ import 'package:jet_office/src/drawingml/chart/chart_writer.dart';
 
 import '../../../fixtures/c1_fixtures.dart';
 import '../../../fixtures/c2_fixtures.dart';
+import '../../../fixtures/j5_fixtures.dart';
 import '../../../support/fuzz_mutations.dart';
 import 'excel_charts.dart';
 import 'excel_charts_j4.dart';
+import 'excel_charts_j5.dart';
 import 'word_charts.dart';
 
 export '../../../support/fuzz_mutations.dart' show FuzzCase, Xorshift32;
@@ -41,6 +43,8 @@ const List<String> _fixtures = <String>['c1_kinds', 'c1_options'];
 
 /// The C2 fixtures whose charts join the corpus.
 const List<String> _c2Fixtures = <String>['c2_kinds'];
+
+const List<String> _j5Fixtures = <String>['j5_charts'];
 
 /// The corpus with the themes, built once: the corpus is the same every
 /// time, and the C1 and C2 charts take a moment to write.
@@ -61,6 +65,11 @@ final List<_Entry> _corpus = <_Entry>[
       bytes: utf8.encode(part),
       theme: ChartTheme.office,
     ),
+  (
+    name: 'excel_j5_chart1',
+    bytes: utf8.encode(excelJ5Chart),
+    theme: ChartTheme.office,
+  ),
   for (final (int i, String part) in wordCharts.indexed)
     (
       name: 'word_chart${i + 1}',
@@ -71,6 +80,7 @@ final List<_Entry> _corpus = <_Entry>[
       in <(String, List<C1Chart>)>[
         for (final String fixture in _fixtures) (fixture, c1Charts(fixture)),
         for (final String fixture in _c2Fixtures) (fixture, c2Charts(fixture)),
+        for (final String fixture in _j5Fixtures) (fixture, j5Charts(fixture)),
       ])
     for (final (int i, C1Chart chart) in charts.indexed)
       (
@@ -85,22 +95,24 @@ final List<_Entry> _corpus = <_Entry>[
 /// The two parts of the owner's `chart_defaults.xlsx` as `excel_column` and
 /// `excel_line` (`excel_charts.dart`), the seven of the owner's
 /// `chart_reference_j4.xlsx` as `excel_j4_chart<n>` (`excel_charts_j4.dart`),
-/// the four of the owner's `chart_reference.docx` (Word, C3) as
-/// `word_chart<n>` (`word_charts.dart`), then every chart of `c1_kinds`, of
-/// `c1_options` and of `c2_kinds`, written by `writeDrawingChartSpace` in its
+/// the one of the owner's `chart_reference_j5.xlsx` as `excel_j5_chart1`
+/// (`excel_charts_j5.dart`, a pie with deleted labels), the four of the
+/// owner's `chart_reference.docx` (Word, C3) as `word_chart<n>`
+/// (`word_charts.dart`), then every chart of `c1_kinds`, of `c1_options`, of
+/// `c2_kinds` and of `j5_charts`, written by `writeDrawingChartSpace` in its
 /// own theme, as `<fixture>_chart<n>` (`n` from 1, in part order). Each reads
 /// typed in the theme [chartFuzzTheme] gives it, but `excel_j4_chart5`, a
 /// combination whose category labels Excel writes `nextTo` where the writer
-/// writes `low`, and Word's four, whose caches spell Word's sample numbers
-/// with 17 digits (`docs/drawingml-charts.md`, "Word's parts"), which read as
-/// views only.
+/// writes `low`, `excel_j5_chart1`, whose title the owner typed in two runs,
+/// and Word's four, whose caches spell Word's sample numbers with 17 digits
+/// (`docs/drawingml-charts.md`, "Word's parts"), which read as views only.
 List<({String name, Uint8List bytes})> chartFuzzCorpus() =>
     <({String name, Uint8List bytes})>[
       for (final _Entry e in _corpus) (name: e.name, bytes: e.bytes),
     ];
 
 /// The theme the corpus entry [name] is written and read in: the Office
-/// theme for the Excel parts, the fixture's theme for a C1 or C2 chart.
+/// theme for the Excel parts, the fixture's theme for a C1, C2 or J5 chart.
 ///
 /// Throws an [ArgumentError] when [name] is not a corpus entry.
 ChartTheme chartFuzzTheme(String name) {

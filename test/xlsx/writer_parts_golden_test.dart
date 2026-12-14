@@ -5,7 +5,7 @@
 // The constants pin the contents of every part the writer produces for every
 // fixture of `allFixtures()`. They were computed on the writer before the
 // cell encoder gained the workbook model's entry points, so a change to the
-// writer's output fails here. The chart fixtures (`c1_*`, `c2_*`) are built
+// writer's output fails here. The chart fixtures (`c1_*`, `c2_*`, `j5_*`) are built
 // with the workbook model (C2), so theirs pin the model's output; the C1
 // chart parts kept their sums when C2 rebuilt them. A deliberate change to
 // the output updates them, with the reason in the commit.
@@ -512,5 +512,22 @@ const Map<String, Map<String, int>> _pinned = <String, Map<String, int>>{
     'xl/charts/chart1.xml': 934532793,
     'xl/charts/chart2.xml': 3345078563,
     'xl/charts/chart3.xml': 1855631441,
+  },
+  'j5_charts': <String, int>{
+    '[Content_Types].xml': 3923217230,
+    '_rels/.rels': 4244982426,
+    'docProps/app.xml': 2802199266,
+    'docProps/core.xml': 3644369703,
+    'xl/_rels/workbook.xml.rels': 1993758175,
+    'xl/charts/chart1.xml': 3965210757,
+    'xl/charts/chart2.xml': 1077695678,
+    'xl/charts/chart3.xml': 1944268730,
+    'xl/drawings/_rels/drawing1.xml.rels': 2017046626,
+    'xl/drawings/drawing1.xml': 2606570313,
+    'xl/sharedStrings.xml': 3282242810,
+    'xl/styles.xml': 115054457,
+    'xl/workbook.xml': 4158073524,
+    'xl/worksheets/_rels/sheet1.xml.rels': 68180302,
+    'xl/worksheets/sheet1.xml': 2958188279,
   },
 };
