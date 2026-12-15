@@ -94,6 +94,17 @@ exits 1 on any. A failure is a formatter defect: pin it as a unit test in the
 owning `test/format/*_test.dart` with the input minimized by hand, then fix it.
 The rules are in `docs/number-format.md`.
 
+## The version promise
+
+Within a minor below 1.0.0 a value keeps its formatted text, parts, color and
+warning (the repository root's decision 0031, point 4). Before a release,
+`tool/release_compare.sh <last release>` at the root runs that release's own
+fuzz cases and number format ids (`tool/dump_output.dart`) with its `lib/` and with HEAD's, and fails
+when the output or the public API changed and the minor did not. Such a change
+raises the minor of `jet_charts_core` too, whose labels are this package's
+text. The script's header lists what it cannot see, and it prints a note to
+read for public names that only tests with a `src/` import use.
+
 ## Hard rules
 
 - **Pure Dart, web-safe.** Nothing under `lib/` imports `dart:io`, `dart:ui`,

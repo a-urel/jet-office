@@ -193,6 +193,19 @@ exits 1 on any, 2 on unusable arguments. A failure is a layout defect: pin it
 as a unit test in the owning `test/layout/*_test.dart` with the input minimized
 by hand, then fix it.
 
+## The version promise
+
+Within a minor below 1.0.0 no published layout moves (the repository root's
+decision 0031, point 4). `test/layout/release_pin_test.dart` (VM) ties the
+goldens to the minor: `test/goldens_release.txt` holds `<major>.<minor>
+<digest>` of `test/goldens/*.txt`, and after any golden changes it fails, gives
+the new digest and says when the minor must go up. Before a release,
+`tool/release_compare.sh <last release>` at the root runs that release's own
+charts (`tool/dump_output.dart`: fuzz cases, goldens and crowded category
+labels) with its `lib/` and with HEAD's, and fails when a layout or the public
+API changed and the minor did not; its header lists what it cannot see, and it
+prints a note to read for public names that only tests with a `src/` import use.
+
 ## Hard rules
 
 - **Pure Dart, web-safe.** Nothing under `lib/` imports `dart:io`, `dart:ui`,
