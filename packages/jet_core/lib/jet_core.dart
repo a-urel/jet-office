@@ -13,8 +13,8 @@
 /// `DateTime`, a `Duration`, a `String`, a `bool`, a `FormatErrorValue` or
 /// `null`. For file libraries, `classifyFormatCode` returns the `FormatKind` a
 /// code shows (a number, a date or a time), and `builtinNumberFormatCode`
-/// the code of a built-in number format id. The rules are in `docs/number-format.md`, and why the package
-/// exists in `docs/decisions/0001`.
+/// the code of a built-in number format id. The rules are in
+/// [number-format.md](https://github.com/a-urel/jet-office/blob/main/packages/jet_core/docs/number-format.md).
 ///
 /// The public API is exactly what this library exports; everything under
 /// `lib/src/` is private.

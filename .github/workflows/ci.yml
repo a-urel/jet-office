@@ -4,8 +4,10 @@ name: CI
 # job then checks the XLSX and DOCX fixtures with the Open XML SDK and
 # LibreOffice (decision 0003), compares LibreOffice's re-save with the reader
 # and the models, and proves that each check rejects a corrupt file (the model
-# round trips excepted: the validator rejects the models' output of it). A
-# clean checkout must pass both jobs. Every job sets up Flutter, not only Dart:
+# round trips excepted: the validator rejects the models' output of it). The
+# `sdk-floor` job runs the tests of the two published packages on the oldest
+# SDK they promise (decision 0031). A clean checkout must pass these three
+# jobs. Every job sets up Flutter, not only Dart:
 # the workspace holds a Flutter package (decision 0016).
 on:
   push:
@@ -492,6 +494,49 @@ jobs:
             exit 1
           fi
           echo "All checks rejected the corrupt document."
+
+  # jet_core and jet_charts_core promise Dart 3.9 (Flutter 3.35) on pub.dev.
+  # The chart gallery app needs a newer Dart and pub resolves every member of a
+  # workspace, so the job first leaves only the two cores in its checkout's
+  # workspace.
+  sdk-floor:
+    name: SDK floor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.0
+          channel: stable
+
+      - name: Leave only the two cores in the workspace
+        run: |
+          sed -i.bak '/^  - packages\/jet_charts_flutter/d' pubspec.yaml
+          rm pubspec.yaml.bak
+          diff <(sed -n '/^workspace:/,/^$/p' pubspec.yaml) - <<'EOF'
+          workspace:
+            - packages/jet_core
+            - packages/jet_charts_core
+
+          EOF
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Analyze the cores' libraries
+        run: dart analyze packages/jet_core/lib packages/jet_charts_core/lib
+
+      - name: Run jet_core's tests
+        working-directory: packages/jet_core
+        run: dart test
+
+      - name: Run jet_charts_core's tests
+        working-directory: packages/jet_charts_core
+        run: dart test
 
   # A second opinion on the number formatter, not Excel: LibreOffice's text
   # "as shown" for each oracle case. The tool lists differences and exits 0

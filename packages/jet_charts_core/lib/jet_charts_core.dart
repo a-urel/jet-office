@@ -5,7 +5,7 @@
 /// the primitives the layout produces, and `jet_office` writes the model as a
 /// chart in an XLSX or DOCX file. The package depends on `jet_core` only.
 ///
-/// Milestone J1 holds:
+/// It holds:
 ///
 /// * the chart model: `Chart`, `ChartSeries`, `ChartData`, `ChartAxis`, the
 ///   title, legend and data label parts, and the kind and grouping enums;
@@ -14,10 +14,7 @@
 /// * the drawing primitives (`ChartPrimitive` and its rectangle, path, arc,
 ///   text and clip kinds) and the geometry they use;
 /// * the `TextMeasurer` a backend supplies, and a `FixedWidthTextMeasurer`
-///   for tests.
-///
-/// Milestone J2 adds:
-///
+///   for tests;
 /// * the value scale: `autoValueScale` chooses an axis' minimum, maximum and
 ///   major unit as Excel for Mac does, from a `dataExtent` and the axis'
 ///   length, and returns a `ValueScale`;
@@ -28,8 +25,7 @@
 /// * the overlap check: `findOverlaps` reports each `ChartOverlap`, of a
 ///   `ChartOverlapKind`, between texts and marks of a layout.
 ///
-/// Milestone J3 adds the Flutter renderer, in `jet_charts_flutter`; this
-/// package stays free of Flutter. For it, this package adds:
+/// For a backend on screen, such as `jet_charts_flutter`:
 ///
 /// * the ids read back: `ChartElementId.parse` reads a primitive's id into
 ///   its `ChartElementKind`, `ChartAxisRole`, series, category and index;
@@ -44,8 +40,9 @@
 /// * a data summary: `summarizeChart` gives a `ChartSummary`, the chart's
 ///   data as text for a screen reader or a data table.
 ///
-/// Milestone J4 adds (`docs/parity.md` says which of their values Excel has
-/// confirmed and which are estimates):
+/// Beyond column, bar, line and area charts
+/// ([parity.md](https://github.com/a-urel/jet-office/blob/main/packages/jet_charts_core/docs/parity.md)
+/// says which of the values Excel has confirmed and which are estimates):
 ///
 /// * pie, donut, sparkline, scatter and combination charts laid out by
 ///   `layoutChart`, a series' own `kind` and `axis`, and `Chart`'s
@@ -58,17 +55,16 @@
 /// * theme values `areaOpacity`, `areaLine`, `sliceBorderWidth`, `centerText`
 ///   and `sparklineWidth`, and `ChartTheme.fromColors`, an app's theme from
 ///   its palette, font and colours;
-/// * after the owner's E1 file, theme values `leaderLine`,
+/// * theme values that follow Excel's own charts: `leaderLine`,
 ///   `combinationLineMarkers`, `combinationGapWidthPercent`,
 ///   `scatterAxisLine` and `sliceLabelContrast`, and
 ///   `ChartTheme.lineMarkersOf`.
 ///
-/// Milestone J5 adds rounded bar ends, on screen only:
-/// `ChartTheme.barCornerRadius` (0 in the Office theme) and a rectangle's
-/// `RectPrimitive.cornerRadius` and `RectPrimitive.corners`, a
-/// `ChartCorners`. It also makes `sliceShares` public: the shares a pie's
-/// or donut's slices and its labels' `minShare` take, so that a file leaves
-/// out the labels the screen leaves out.
+/// Bars can have rounded ends, on screen only: `ChartTheme.barCornerRadius` (0
+/// in the Office theme) and a rectangle's `RectPrimitive.cornerRadius` and
+/// `RectPrimitive.corners`, a `ChartCorners`. `sliceShares` gives the shares a
+/// pie's or donut's slices and its labels' `minShare` take, so that a file
+/// leaves out the labels the screen leaves out.
 library;
 
 export 'src/interaction/element_id.dart'

@@ -1,13 +1,16 @@
 name: jet_core
 description: >-
-  Pure-Dart building blocks shared by the jet_ packages: the number format
-  engine today. It knows no file format, has no dependencies and runs on the
-  web, desktop, mobile and server alike.
-version: 0.1.0-dev.1
+  The number format engine of the jet packages: shows a value as Excel does, by
+  format code and locale. Pure Dart, no dependencies, for web, desktop, mobile
+  and server.
+version: 0.1.0
 repository: https://github.com/a-urel/jet-office
 issue_tracker: https://github.com/a-urel/jet-office/issues
-# Not published until the extraction ships.
-publish_to: none
+topics:
+  - excel
+  - formatting
+  - number-format
+  - localization
 
 environment:
   sdk: ^3.9.0

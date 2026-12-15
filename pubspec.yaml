@@ -6,7 +6,7 @@ description: >-
 version: 0.1.0-dev.1
 repository: https://github.com/a-urel/jet-office
 issue_tracker: https://github.com/a-urel/jet-office/issues
-# Not published until phase 1 ships (docs/decisions/0001).
+# Not published; an app takes it by git (decision 0031).
 publish_to: none
 
 workspace:
@@ -25,13 +25,12 @@ environment:
 # lib/src/zip/archive_adapter.dart may import archive. jet_core, the number
 # format engine, is a package of this repository's workspace (decision 0013),
 # and so is jet_charts_core, the chart model, which the DrawingML layer uses
-# from C1 (decision 0014).
+# from C1 (decision 0014). Both are published and named by version; inside the
+# workspace that resolves to the members (decision 0031).
 dependencies:
   archive: ^4.0.9
-  jet_core:
-    path: packages/jet_core
-  jet_charts_core:
-    path: packages/jet_charts_core
+  jet_core: ^0.1.0
+  jet_charts_core: ^0.1.0
 
 dev_dependencies:
   lints: ^6.0.0

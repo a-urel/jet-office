@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Breaking for an app's pubspec:** this package names `jet_core` and
+  `jet_charts_core` by version, so an app no longer lists them by git alone:
+  by version from pub.dev, or, while a commit needs an unreleased core, by git
+  with both overridden (decision 0031; `docs/migrating.md`, "Depending on it").
 - A scatter chart's data labels are drawn right of their markers, as Excel
   draws them (the core's layout change). A golden `scatter_labels.png`.
 - J5: `JetChart.fontFamilyFallback`, the fonts a chart's text falls back to;
@@ -18,7 +22,7 @@
   them is unchanged; code that reads them from a `JetChart` gets `null` where
   it got the default.
 - J5: `docs/migrating.md`, how an app moves its charts here from another
-  Flutter chart library (depending on the packages by git at one full sha,
+  Flutter chart library (depending on the packages,
   themes and fonts, a table of ideas, states, accessibility and export, and
   what is not there yet); its code is `test/migrating_doc_test.dart`.
 - J5: the gallery's `column_rounded`, `bar_rounded_stacked`,

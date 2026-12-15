@@ -10,7 +10,7 @@ import '../model/equality.dart';
 /// (`chart_defaults.xlsx`) verify the line widths, the overlap and the tick
 /// length. The owner's `chart_reference.xlsx` verifies the bar overlap. The
 /// other gaps and the legend's sizes are unconfirmed, as Excel lays a chart
-/// out itself and writes none of them (`docs/excel-checks.md`);
+/// out itself and writes none of them;
 /// [scatterLabelGap] was measured on a screenshot.
 final class ChartSpacing {
   /// Creates a spacing; every field has the Office theme's default.

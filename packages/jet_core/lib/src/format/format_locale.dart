@@ -102,8 +102,9 @@ final class FormatLocale {
 
   /// Whether the owner checked this locale's output against Excel for Mac.
   ///
-  /// The three shipped locales are checked (`docs/number-format.md`,
-  /// "Excel as the oracle"); each one's dartdoc lists what the check could
+  /// The three shipped locales are checked ("Excel as the oracle" in
+  /// [number-format.md](https://github.com/a-urel/jet-office/blob/main/packages/jet_core/docs/number-format.md));
+  /// each one's dartdoc lists what the check could
   /// not show. A language tag no shipped locale serves (`[$-40C]`, French)
   /// shows the renderer locale's names, where Excel shows that language's.
   /// An unchecked locale is built from CLDR's region data and

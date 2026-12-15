@@ -5,7 +5,7 @@ description: >-
 version: 0.1.0-dev.1
 repository: https://github.com/a-urel/jet-office
 issue_tracker: https://github.com/a-urel/jet-office/issues
-# Not published; publishing needs its own record.
+# Not published; an app takes it by git (decision 0031).
 publish_to: none
 
 environment:
@@ -16,14 +16,13 @@ resolution: workspace
 
 # flutter, jet_charts_core and jet_core are the only runtime dependencies
 # (AGENTS.md, "Hard rules"). test/architecture/dependencies_test.dart enforces
-# it.
+# it. The two cores are named by version, as they are on pub.dev (decision
+# 0031).
 dependencies:
   flutter:
     sdk: flutter
-  jet_charts_core:
-    path: ../jet_charts_core
-  jet_core:
-    path: ../jet_core
+  jet_charts_core: ^0.1.0
+  jet_core: ^0.1.0
 
 dev_dependencies:
   flutter_test:

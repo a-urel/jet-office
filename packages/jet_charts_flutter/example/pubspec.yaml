@@ -22,12 +22,10 @@ dependencies:
   archive: ^4.0.9
   flutter:
     sdk: flutter
-  jet_charts_core:
-    path: ../../jet_charts_core
+  jet_charts_core: ^0.1.0
   jet_charts_flutter:
     path: ..
-  jet_core:
-    path: ../../jet_core
+  jet_core: ^0.1.0
   # Material widgets, which Flutter 3.50 ships as a package of their own.
   material_ui: ^1.11.0
 

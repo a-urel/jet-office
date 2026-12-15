@@ -23,6 +23,24 @@ const String _a = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const String _xdr =
     'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing';
 
+const String _r =
+    'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+/// Lookups by namespace in the words `xml` 6 and 7 share: 7 renamed the
+/// parameter for it, and the lowest Dart SDK of this package resolves 6.
+extension on XmlNode {
+  Iterable<XmlElement> allNamed(String local, String uri) => descendants
+      .whereType<XmlElement>()
+      .where((XmlElement e) => e.name.local == local)
+      .where((XmlElement e) => e.name.namespaceUri == uri);
+
+  String get relationshipId => attributes
+      .singleWhere(
+        (XmlAttribute a) => a.name.local == 'id' && a.name.namespaceUri == _r,
+      )
+      .value;
+}
+
 final AxisOracleCases _cases = parseAxisCases(jsonEncode(axisCasesDocument()));
 
 /// A well-formed CSV of hand-made rows, not Excel's.
@@ -90,13 +108,13 @@ void main() {
         final XmlDocument drawing = part('xl/drawings/drawing$i.xml');
         final XmlDocument rels = part('xl/drawings/_rels/drawing$i.xml.rels');
         final List<XmlElement> anchors = drawing
-            .findAllElements('absoluteAnchor', namespaceUri: _xdr)
+            .allNamed('absoluteAnchor', _xdr)
             .toList();
         expect(anchors, hasLength(5));
         int bottom = 0;
         for (final XmlElement anchor in anchors) {
           final String name = anchor
-              .findAllElements('cNvPr', namespaceUri: _xdr)
+              .allNamed('cNvPr', _xdr)
               .single
               .getAttribute('name')!;
           final AxisCase kase = byId[name]!;
@@ -111,14 +129,7 @@ void main() {
           expect(top, greaterThanOrEqualTo(bottom), reason: 'no overlap');
           bottom = top + kase.height * 12700;
 
-          final String id = anchor
-              .findAllElements('chart', namespaceUri: _c)
-              .single
-              .getAttribute(
-                'id',
-                namespaceUri:
-                    'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
-              )!;
+          final String id = anchor.allNamed('chart', _c).single.relationshipId;
           final String target = rels
               .findAllElements('Relationship')
               .singleWhere((XmlElement r) => r.getAttribute('Id') == id)
@@ -376,7 +387,7 @@ void _checkChart(XmlDocument chart, AxisCase kase) {
   final XmlElement space = chart.rootElement;
   final XmlElement defRPr = space
       .getElement('c:txPr')!
-      .findAllElements('defRPr', namespaceUri: _a)
+      .allNamed('defRPr', _a)
       .single;
   expect(defRPr.getAttribute('sz'), '${kase.font * 100}');
   expect(
@@ -384,27 +395,18 @@ void _checkChart(XmlDocument chart, AxisCase kase) {
     'Aptos Narrow',
   );
 
+  expect(chart.allNamed('barDir', _c).single.getAttribute('val'), 'col');
+  expect(chart.allNamed('barChart', _c), hasLength(1));
+  expect(chart.allNamed('ser', _c), hasLength(1));
   expect(
-    chart
-        .findAllElements('barDir', namespaceUri: _c)
-        .single
-        .getAttribute('val'),
-    'col',
-  );
-  expect(chart.findAllElements('barChart', namespaceUri: _c), hasLength(1));
-  expect(chart.findAllElements('ser', namespaceUri: _c), hasLength(1));
-  expect(
-    chart
-        .findAllElements('autoTitleDeleted', namespaceUri: _c)
-        .single
-        .getAttribute('val'),
+    chart.allNamed('autoTitleDeleted', _c).single.getAttribute('val'),
     '1',
   );
   for (final String absent in <String>['min', 'max', 'majorUnit', 'legend']) {
-    expect(chart.findAllElements(absent, namespaceUri: _c), isEmpty);
+    expect(chart.allNamed(absent, _c), isEmpty);
   }
 
-  final XmlElement ser = chart.findAllElements('ser', namespaceUri: _c).single;
+  final XmlElement ser = chart.allNamed('ser', _c).single;
   expect(ser.childElements.map((XmlElement e) => e.localName).take(4), <String>[
     'idx',
     'order',
@@ -414,25 +416,25 @@ void _checkChart(XmlDocument chart, AxisCase kase) {
   expect(
     ser
         .getElement('c:spPr')!
-        .findAllElements('srgbClr', namespaceUri: _a)
+        .allNamed('srgbClr', _a)
         .single
         .getAttribute('val'),
     '156082',
   );
 
-  final XmlElement val = chart.findAllElements('val', namespaceUri: _c).single;
+  final XmlElement val = chart.allNamed('val', _c).single;
   final int n = kase.set.values.length;
   expect(
-    val.findAllElements('f', namespaceUri: _c).single.innerText,
+    val.allNamed('f', _c).single.innerText,
     "'${kase.set.id}'!\$B\$1:\$B\$$n",
   );
   expect(
     val
-        .findAllElements('pt', namespaceUri: _c)
+        .allNamed('pt', _c)
         .map((XmlElement p) => p.getElement('c:v')!.innerText),
     kase.set.values,
   );
-  final XmlElement cat = chart.findAllElements('cat', namespaceUri: _c).single;
+  final XmlElement cat = chart.allNamed('cat', _c).single;
   expect(
     cat.getElement('c:strRef')!.getElement('c:f')!.innerText,
     "'${kase.set.id}'!\$A\$1:\$A\$$n",
@@ -596,12 +598,12 @@ void _fullTests() {
           final XmlDocument drawing = part('xl/drawings/drawing$i.xml');
           final XmlDocument rels = part('xl/drawings/_rels/drawing$i.xml.rels');
           int bottom = 0;
-          for (final XmlElement anchor in drawing.findAllElements(
+          for (final XmlElement anchor in drawing.allNamed(
             'absoluteAnchor',
-            namespaceUri: _xdr,
+            _xdr,
           )) {
             final String name = anchor
-                .findAllElements('cNvPr', namespaceUri: _xdr)
+                .allNamed('cNvPr', _xdr)
                 .single
                 .getAttribute('name')!;
             final AxisFullCase kase = byId[name]!;
@@ -614,13 +616,9 @@ void _fullTests() {
             expect(top, greaterThanOrEqualTo(bottom), reason: 'no overlap');
             bottom = top + kase.height * 12700;
             final String id = anchor
-                .findAllElements('chart', namespaceUri: _c)
+                .allNamed('chart', _c)
                 .single
-                .getAttribute(
-                  'id',
-                  namespaceUri:
-                      'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
-                )!;
+                .relationshipId;
             final String target = rels
                 .findAllElements('Relationship')
                 .singleWhere((XmlElement r) => r.getAttribute('Id') == id)
@@ -939,14 +937,12 @@ void _checkFullChart(XmlDocument chart, AxisFullCase kase, String sheet) {
   expect(
     space
         .getElement('c:txPr')!
-        .findAllElements('defRPr', namespaceUri: _a)
+        .allNamed('defRPr', _a)
         .single
         .getAttribute('sz'),
     '${kase.font * 100}',
   );
-  final XmlElement plot = chart
-      .findAllElements('plotArea', namespaceUri: _c)
-      .single;
+  final XmlElement plot = chart.allNamed('plotArea', _c).single;
   final String kindElement = switch (kase.kind) {
     'column' || 'bar' => 'barChart',
     'line' => 'lineChart',
@@ -990,19 +986,16 @@ void _checkFullChart(XmlDocument chart, AxisFullCase kase, String sheet) {
     final XmlElement val = sers[s].getElement('c:val')!;
     final String column = String.fromCharCode('B'.codeUnitAt(0) + s);
     expect(
-      val.findAllElements('f', namespaceUri: _c).single.innerText,
+      val.allNamed('f', _c).single.innerText,
       matches(RegExp("^'$sheet'!\\\$$column\\\$\\d+:\\\$$column\\\$\\d+\$")),
     );
     expect(
-      val
-          .findAllElements('ptCount', namespaceUri: _c)
-          .single
-          .getAttribute('val'),
+      val.allNamed('ptCount', _c).single.getAttribute('val'),
       '${values.length}',
     );
     expect(
       <String, String>{
-        for (final XmlElement p in val.findAllElements('pt', namespaceUri: _c))
+        for (final XmlElement p in val.allNamed('pt', _c))
           p.getAttribute('idx')!: p.getElement('c:v')!.innerText,
       },
       <String, String>{
@@ -1014,9 +1007,9 @@ void _checkFullChart(XmlDocument chart, AxisFullCase kase, String sheet) {
     if (kase.categories == null) {
       expect(cat, isNull);
     } else {
-      final RegExpMatch rows = RegExp(r'\$(\d+):\$[A-Z]\$(\d+)$').firstMatch(
-        val.findAllElements('f', namespaceUri: _c).single.innerText,
-      )!;
+      final RegExpMatch rows = RegExp(
+        r'\$(\d+):\$[A-Z]\$(\d+)$',
+      ).firstMatch(val.allNamed('f', _c).single.innerText)!;
       final int first = int.parse(rows.group(1)!);
       final int last = int.parse(rows.group(2)!);
       expect(last - first + 1, values.length);
@@ -1027,7 +1020,7 @@ void _checkFullChart(XmlDocument chart, AxisFullCase kase, String sheet) {
       expect(
         cat
             .getElement('c:strRef')!
-            .findAllElements('v', namespaceUri: _c)
+            .allNamed('v', _c)
             .map((XmlElement v) => v.innerText),
         kase.categories,
       );

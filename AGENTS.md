@@ -61,7 +61,7 @@ containers, six kinds created, a bound one unbound when written, filled by a
 template inside and by a `w:tag` in braces, those around rows and cells
 opaque; supersedes parts of `0010` and `0024` to `0027`) and `0031`
 (`jet_core` and `jet_charts_core` go to pub.dev as `0.1.0` after E4, and every
-pubspec here will name them by version; an app takes them from pub.dev and the
+pubspec here names them by version; an app takes them from pub.dev and the
 other two by git at one sha; a version number promises the layout and the
 formatted text; only the owner publishes; supersedes parts of `0013` and
 `0029`) before any design change.
@@ -117,11 +117,22 @@ sha, a migration guide) is built; its Excel check E4
 (`tool/write_j5_check.dart`, the steps in
 `packages/jet_charts_flutter/example/TALIMATLAR_J5.md`, the results in
 `docs/excel-checks.md`, "J5", and the core's `docs/excel-checks.md`, "J5
-values") is recorded (2026-12-15). An app depends on the packages by git,
-every listed jet package at the same full 40-character sha with its own `path:` (decision
-0029, point 8); `tool/consume_check.sh <sha>` resolves them together in a
-throwaway app and proves a tag is refused (`--pubspec <ref>` prints the
-pubspec it would use; `test/tool/consume_check_script_test.dart` tests it).
+values") is recorded (2026-12-15). An app takes `jet_core` and
+`jet_charts_core` from pub.dev by version and `jet_charts_flutter` and
+`jet_office` by git at one full 40-character sha, each with its own `path:`;
+at a commit that needs an unreleased core, all four by git with both cores
+overridden to that sha (decision 0031, point 3). `tool/consume_check.sh <sha>`
+proves the overridden form in a throwaway app, before a push too, and
+`tool/consume_check.sh --published <sha>` the released one, once the cores are
+on pub.dev (`--pubspec <overrides|hosted|git> <sha>` prints a pubspec;
+`test/tool/consume_check_script_test.dart` tests it).
+Publishing the cores is the owner's alone: `docs/publishing.md` is the release
+checklist. `tool/released_packages.txt` holds the digest of each core's
+`lib/` at its version, and `test/architecture/published_packages_test.dart`
+fails when `lib/` changes without a new version (decision 0031, point 6): after
+a release the first change gives the core its next `-dev.1` version and every
+dependent that constraint, in the same commit. Each core's
+`published_files_test.dart` guards what its archive holds.
 `packages/jet_charts_flutter` is its Flutter backend (decision 0016), with its
 own `AGENTS.md`; milestones J3 and J4 are done, J5 is built. This
 package never depends on it. `packages/jet_charts_flutter/docs/app-themes.md`
@@ -166,6 +177,11 @@ Flutter's `dart pub get` at the root) needs Flutter's SDK, 3.50.0 in CI, and
 Flutter's engine and run with `flutter test`. Its golden image tests (tag
 `golden`) run on macOS only: the local `flutter test` runs them, and CI and the
 Chrome leg skip them.
+
+CI's `sdk-floor` job runs the tests of `jet_core` and `jet_charts_core` on
+Flutter 3.35.0 (Dart 3.9, the bound their pubspecs promise on pub.dev), with a
+workspace of only those two: the chart gallery app needs a newer Dart, so the
+gate itself cannot run there.
 
 The Chrome leg runs every test that is not marked `@TestOn('vm')` in a
 browser, which proves the library is web-safe at run time and not only by its

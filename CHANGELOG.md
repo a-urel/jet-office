@@ -393,6 +393,11 @@
 
 ### Changed
 
+- **Breaking for an app's pubspec:** this package names `jet_core` and
+  `jet_charts_core` by version, so an app no longer lists them by git alone:
+  by version from pub.dev, or, while a commit needs an unreleased core, by git
+  with both overridden (decision 0031;
+  `packages/jet_charts_flutter/docs/migrating.md`, "Depending on it").
 - DOCX (D7): a template tag inside a typed content control is filled; before,
   it stayed and warned `templateTagInContentControl`.
 - DOCX (D7): a section that is removed with every ordinary row of a table keeps

@@ -28,8 +28,9 @@ The package is a member of the repository's pub workspace (decisions 0013 and
 ## Usage
 
 An app depends on `jet_charts_flutter`, `jet_charts_core` (the chart model
-and themes) and `jet_core` (`FormatLocale`); they are not published, so
-depend on them by path or git. A Turkish app sets both `locale` and
+and themes) and `jet_core` (`FormatLocale`). The two cores come from pub.dev
+by version and this package by git at a full commit sha; `docs/migrating.md`,
+"Depending on it", has the pubspec. A Turkish app sets both `locale` and
 `strings`:
 
 ```dart
@@ -67,7 +68,6 @@ chart with animations disabled.
 ## Moving an app's charts here
 
 `docs/migrating.md` is for an app that draws its charts with another Flutter
-chart library: how to depend on these packages by git at one commit, its
-themes and fonts, a table from the other library's ideas to this one's,
-states, accessibility and export, and what is not there yet, with a way
-round each.
+chart library: how to depend on these packages, its themes and fonts, a table
+from the other library's ideas to this one's, states, accessibility and
+export, and what is not there yet, with a way round each.

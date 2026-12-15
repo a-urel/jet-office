@@ -20,7 +20,8 @@
 /// be coarsened, so its tick labels are thinned instead: every k-th is drawn,
 /// from the first, for the smallest k that fits, with every grid line kept.
 /// Excel lets such labels collide; taking the coarser step or thinning is a
-/// deliberate difference (Task 11 lists it in `docs/parity.md`).
+/// deliberate difference
+/// ([parity.md](https://github.com/a-urel/jet-office/blob/main/packages/jet_charts_core/docs/parity.md)).
 library;
 
 import 'dart:math' as math;

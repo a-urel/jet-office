@@ -4,11 +4,12 @@
 /// The rule follows Jon Peltier's published reading of Excel's automatic axis
 /// ("How Excel Calculates Automatic Chart Axis Limits", peltiertech.com) and
 /// was checked against all 60 rows of the owner's run of Excel for Mac on
-/// 2026-11-08 (`test/fixtures/owner/axis/`). Excel for Mac is the oracle; the
+/// 2026-11-08. Excel for Mac is the oracle; the
 /// run found the minimum and maximum to depend on the data only, and the
 /// major unit also on the axis length, which is why [autoValueScale] takes
 /// the most intervals the axis can hold ([excelMaxIntervals], fitted on the
-/// owner's full run of 2026-11-08, `test/fixtures/owner/axis_full/`).
+/// owner's full run of 2026-11-08;
+/// [axis-scaling.md](https://github.com/a-urel/jet-office/blob/main/packages/jet_charts_core/docs/axis-scaling.md)).
 ///
 /// The steps, in order:
 ///
@@ -106,11 +107,11 @@ final class ValueScale {
 /// The most major intervals Excel gives a value axis of [axisLength] whose
 /// tick labels are [fontSize] points.
 ///
-/// Fitted on the owner's full run of Excel for Mac (2026-11-08, `tr-TR`,
-/// `test/fixtures/owner/axis_full/`): every L, B, W, M, G and F row, with
+/// Fitted on the owner's full run of Excel for Mac (2026-11-08, `tr-TR`):
+/// every L, B, W, M, G and F row, with
 /// Excel's own plot height (vertical) or plot width (horizontal) as
 /// [axisLength] and the case's font size, gives Excel's unit through
-/// [autoValueScale] (`test/scale/axis_parity_test.dart`).
+/// [autoValueScale].
 ///
 /// - A vertical axis (column, line, area) holds
 ///   `(axisLength - fontSize) / (fontSize + 2)` intervals: its labels, one

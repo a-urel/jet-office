@@ -145,8 +145,9 @@ final class ChartTheme {
   /// `E8E8E8`). Its [exportColors] is [ChartExportColors.fileTheme].
   ///
   /// Verified on Excel's default column and line charts
-  /// (`chart_defaults.xlsx`, 2026-11-08; `docs/excel-checks.md` gives each
-  /// value's source): the font family `Aptos Narrow` (the theme's minor
+  /// (`chart_defaults.xlsx`, 2026-11-08;
+  /// [excel-checks.md](https://github.com/a-urel/jet-office/blob/main/packages/jet_charts_core/docs/excel-checks.md)
+  /// gives each value's source): the font family `Aptos Narrow` (the theme's minor
   /// font), 9 pt axis labels and a 14 pt title, the text colour `595959`
   /// (`tx1` with `lumMod` 0.65 and `lumOff` 0.35), the grid and axis line
   /// colour `D9D9D9` (`tx1`, 0.15 and 0.85), a 0.75 pt [border] of the same
@@ -210,7 +211,7 @@ final class ChartTheme {
   /// The colour of the chart area's border, or null for none.
   ///
   /// The border is drawn inside the chart's size. The Office theme has the
-  /// colour of Excel's default, `D9D9D9`; see `docs/excel-checks.md`.
+  /// colour of Excel's default, `D9D9D9`.
   ///
   /// To drop the Office border, use `ChartTheme.office.copyWith(borderWidth:
   /// 0)`, as [copyWith] cannot set this field to `null`, or build a theme
@@ -227,7 +228,7 @@ final class ChartTheme {
 
   /// The gap between the columns of two categories in a clustered column
   /// chart, as a percentage of a bar's width. Excel's default, 219, is
-  /// verified; see `docs/excel-checks.md`. [gapWidthPercentOf] gives the gap
+  /// verified. [gapWidthPercentOf] gives the gap
   /// of each kind and grouping.
   final double gapWidthPercent;
 
@@ -242,11 +243,10 @@ final class ChartTheme {
   final double barGapWidthPercent;
 
   /// The width of a line series, in points. Excel's default, 2.25, is
-  /// verified; see `docs/excel-checks.md`.
+  /// verified.
   final double lineWidth;
 
-  /// The size of a marker, in points. Excel's default, 5, is verified; see
-  /// `docs/excel-checks.md`.
+  /// The size of a marker, in points. Excel's default, 5, is verified.
   final double markerSize;
 
   /// Whether every point of a line series has a marker, a filled circle of
@@ -259,7 +259,7 @@ final class ChartTheme {
   /// `true`, the layout still leaves out the markers of a line whose category
   /// step is under [markerSize] plus 2 pt, where they would touch, but those
   /// of a point with no neighbour (this library's choice; Excel's behaviour
-  /// on dense lines was not checked, `docs/parity.md`).
+  /// on dense lines was not checked).
   final bool lineMarkers;
 
   /// The gaps, symbol sizes and line widths of the layout.
@@ -346,8 +346,7 @@ final class ChartTheme {
   /// from where the value axis crosses, on screen only.
   ///
   /// 0, the default and the Office theme's, draws square ends, as Excel
-  /// does; a file never carries corners (`docs/parity.md`, "Rounded corners,
-  /// screen only"). Each bar of a cluster is rounded, and in a stack only the
+  /// does; a file never carries corners. Each bar of a cluster is rounded, and in a stack only the
   /// last segment of positive length on each side of zero. A bar's radius
   /// is at most half its thickness and at most its length. Must be finite
   /// and not negative.

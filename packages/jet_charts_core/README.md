@@ -1,70 +1,123 @@
 # jet_charts_core
 
-The chart core of the jet_ packages, in pure Dart. It has no Flutter and no
-`dart:io`, and runs on the web, desktop, mobile and server alike. It depends on
-`jet_core` only.
+A chart core in pure Dart. It turns a chart (its series, axes, title and
+legend), a theme and a size into drawing primitives: rectangles, paths, arcs,
+texts and clips, each with its place, colour and id. It draws nothing itself; a
+backend draws the primitives on a Flutter canvas, a PDF page or as SVG. There is
+no Flutter and no `dart:io` in it, so it runs on the web, desktop, mobile and
+server alike, and it depends on `jet_core` only.
+
+```
+dart pub add jet_charts_core
+```
+
+```dart
+import 'package:jet_charts_core/jet_charts_core.dart';
+
+void main() {
+  final Chart chart = Chart(
+    kind: ChartKind.column,
+    title: const ChartTitle(text: 'Sales by quarter'),
+    series: <ChartSeries>[
+      ChartSeries(
+        name: ChartData<String>(values: <String?>['Sales']),
+        categories: ChartData<Object>(
+          values: <Object?>['Q1', 'Q2', 'Q3', 'Q4'],
+        ),
+        values: ChartData<double>(values: <double?>[120, 150, 90, 180]),
+      ),
+    ],
+  );
+
+  // A real backend measures with the fonts it draws with. This measurer gives
+  // every character the same width.
+  final ChartLayout layout = layoutChart(
+    chart,
+    theme: ChartTheme.office,
+    size: const ChartSize(360, 216),
+    measurer: const FixedWidthTextMeasurer(),
+  );
+
+  int rectangles = 0, paths = 0, arcs = 0, texts = 0, clips = 0;
+
+  // A backend draws here, in this order, where the example counts.
+  void draw(List<ChartPrimitive> primitives) {
+    for (final ChartPrimitive primitive in primitives) {
+      switch (primitive) {
+        case RectPrimitive():
+          rectangles++;
+        case PathPrimitive():
+          paths++;
+        case ArcPrimitive():
+          arcs++;
+        case TextPrimitive():
+          texts++;
+        case ClipPrimitive():
+          clips++;
+          draw(primitive.children); // drawn inside primitive.rect only
+      }
+    }
+  }
+
+  draw(layout.primitives);
+  print('rectangles: $rectangles');
+  print('paths: $paths');
+  print('arcs: $arcs');
+  print('texts: $texts');
+  print('clips: $clips');
+}
+```
+
+It prints 8 rectangles (the background, the plot, the legend and its key, four
+columns), 12 paths (the grid and the axis line), no arcs, 17 texts and 1 clip.
+
+## What it does
+
+- **Kinds:** column, bar, line and area charts, clustered, stacked and percent
+  stacked; pie, donut, sparkline and scatter charts; and combinations of
+  columns, lines and areas, with a secondary value axis.
+- **Axes as Excel for Mac chooses them:** `autoValueScale` gives the minimum,
+  the maximum and the major unit, fitted on Excel's own output.
+- **No overlaps:** a label that does not fit is wrapped, turned, skipped, cut or
+  hidden. `ChartLayout.hidden` lists what was left out, and `findOverlaps` checks
+  a layout.
+- **Themes:** `ChartTheme.office` follows Excel's default look;
+  `ChartTheme.fromColors` makes an app's light or dark theme from its palette,
+  font and colours.
+- **Number formats and locales** of the labels, by `jet_core`.
+- **For a backend on screen:** stable ids, hit testing (`hitTestLayout`),
+  tooltips (`chartTooltipAt`) and the chart's data as text for a screen reader
+  (`summarizeChart`).
+
+A backend gives its own `TextMeasurer`, so that a text is measured with the font
+it is drawn in.
+
+[parity.md](https://github.com/a-urel/jet-office/blob/main/packages/jet_charts_core/docs/parity.md)
+compares the layout with Excel: what Excel has confirmed, what is an estimate,
+and every deliberate difference.
+
+## Versions
+
+Below 1.0.0 the second number is the one that may break: it goes up when the
+same chart, theme, size, measurer and locale give another layout, tooltip or
+summary (a fix of a wrong one too), when the public API breaks and when the
+lowest Dart SDK goes up. A patch does none of that, so with `^0.1.0` no label
+on a printed page moves.
 
 ## The family
 
-`jet_charts_core` is the first part of a chart family. It describes a chart and
-what to draw for it; a backend draws that, and `jet_office` writes and reads it
-as a chart in XLSX and DOCX. Decision 0014
-(`docs/decisions/0014-chart-phase-and-drawingml-layer.md` in the repository
-root) records why. The packages share one repository, a pub workspace (decision
-0013):
-
 | Package | Holds | Depends on |
 |---|---|---|
-| `jet_core` | number format engine, locale, what else two families share | pure Dart only |
+| `jet_core` | the number format engine | pure Dart only |
 | `jet_charts_core` | model, theme, scales, layout, primitives | `jet_core` |
-| `jet_charts_flutter` | `CustomPainter` renderer, widget, text measurer, interaction | core, Flutter |
-| `jet_office` (repository root) | `c:chartSpace` read and write, host adapters for XLSX, DOCX | `jet_core`, `jet_charts_core` (from C1, decision 0014) |
-| `jet_print` | converts the primitives into its report frame, with the report's own text measurer | core |
+| `jet_charts_flutter` | the Flutter widget, renderer and text measurer | both, and Flutter |
+| `jet_office` | writes and reads the model as a chart in XLSX and DOCX | both, and `archive` |
 
-`jet_charts_flutter` is the Flutter backend and `jet_office` reads and writes
-the model as a chart part (milestone C1). `jet_print`, the report engine,
-will convert the primitives into its own report frame once this package is on
-pub.dev.
+`jet_charts_flutter` and `jet_office` are in
+[the same repository](https://github.com/a-urel/jet-office) and are taken from
+it by git;
+[migrating.md](https://github.com/a-urel/jet-office/blob/main/packages/jet_charts_flutter/docs/migrating.md)
+shows how. `jet_print`, a report engine, will convert the primitives into its
+own report pages.
 
-## Status
-
-Milestone J4 is done (`docs/parity.md` says which of its values Excel for Mac
-has confirmed and which are estimates): pie, donut, sparkline, scatter
-and combination charts, a series' own kind, the secondary value axis, smooth
-lines, point colours, translucent areas with an edge line, percent data
-labels with `minShare`, a donut's `holeSizePercent` and `centerText`, and
-`ChartTheme.fromColors` for an app's own light and dark themes
-(`packages/jet_charts_flutter/docs/app-themes.md`). Milestone J5 adds rounded
-bar ends on screen (`ChartTheme.barCornerRadius`) and a pie's `minShare` in
-files; an app that moves its charts here from another library starts with
-`packages/jet_charts_flutter/docs/migrating.md`. The J2 notes below stay
-true.
-
-Milestone J2 is done. The package exports the chart model, the theme (with the
-Office theme built in), the drawing primitives with their geometry, and the
-text measurer interface with a fixed-width one for tests (J1), and now:
-
-- `autoValueScale`, the value axis' minimum, maximum and major unit as Excel
-  for Mac chooses them, fitted on the owner's Excel runs
-  (`docs/axis-scaling.md`);
-- `layoutChart`, which turns a chart, a theme, a size and a text measurer into
-  drawing primitives for column, bar, line and area charts of every grouping,
-  with axes, grid, titles, legend, data labels and category labels that turn,
-  skip or cut to fit;
-- `findOverlaps`, which checks a layout for texts that collide.
-
-`docs/parity.md` compares the layout with Excel and lists every difference.
-
-Not published to pub.dev. Use it as a git dependency:
-
-```yaml
-dependencies:
-  jet_charts_core:
-    git:
-      url: https://github.com/a-urel/jet-office.git
-      path: packages/jet_charts_core
-```
-
-See `AGENTS.md` for the rules of the package.
-
-Apache License 2.0, see [`LICENSE`](LICENSE), as the rest of this repository.
+Apache License 2.0, see [LICENSE](LICENSE).

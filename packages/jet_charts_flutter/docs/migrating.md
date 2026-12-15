@@ -32,13 +32,9 @@ into its test:
 
 ## Depending on it
 
-The packages are not on pub.dev. An app depends on them by git, and every jet
-package it lists names the same repository and the same full 40-character
-commit sha as `ref:` (decision 0029, point 8). A tag such as
-`jet-2026-12-15` names that commit for people, in the release notes; it is
-not the `ref:`. Pub refuses a tag, a branch or a short sha here, because the
-packages depend on each other by path inside the repository, and pub resolves
-such a path only at a full sha ("... is forbidden", "... is required").
+`jet_core` and `jet_charts_core` come from pub.dev by version.
+`jet_charts_flutter` and `jet_office` are not published, so they come by git,
+both at the same full 40-character commit sha (decision 0031, point 3):
 
 ```yaml
 dependencies:
@@ -46,7 +42,37 @@ dependencies:
     git:
       url: https://github.com/a-urel/jet-office.git
       path: packages/jet_charts_flutter
-      ref: <the full 40-character sha the tag names>
+      ref: <the full 40-character sha of a release>
+  jet_office: # only if the app exports files
+    git:
+      url: https://github.com/a-urel/jet-office.git
+      path: .
+      ref: <the same sha>
+  jet_charts_core: ^0.1.0
+  jet_core: ^0.1.0
+```
+
+List `jet_charts_core` and `jet_core` even when the app only imports
+`jet_charts_flutter`: the app builds `Chart`s and `FormatLocale`s, so it
+imports them. The commit of each release is in the repository's
+`docs/publishing.md`. A tag `jet-YYYY-MM-DD` names it for people; it
+is not the `ref:`, because a tag can move and a sha cannot. To move to a newer
+release, change every `ref:` and both versions at once.
+
+### Between two releases
+
+A commit may need a core that is not on pub.dev yet. This is so until `0.1.0`
+of both is there, and again whenever a core has changed since its last release.
+Then all four come by git at one sha, and the two cores are overridden to the
+same sha:
+
+```yaml
+dependencies:
+  jet_charts_flutter:
+    git:
+      url: https://github.com/a-urel/jet-office.git
+      path: packages/jet_charts_flutter
+      ref: <the full 40-character sha>
   jet_charts_core:
     git:
       url: https://github.com/a-urel/jet-office.git
@@ -62,13 +88,31 @@ dependencies:
       url: https://github.com/a-urel/jet-office.git
       path: .
       ref: <the same sha>
+
+dependency_overrides:
+  jet_charts_core:
+    git:
+      url: https://github.com/a-urel/jet-office.git
+      path: packages/jet_charts_core
+      ref: <the same sha>
+  jet_core:
+    git:
+      url: https://github.com/a-urel/jet-office.git
+      path: packages/jet_core
+      ref: <the same sha>
 ```
 
-List `jet_charts_core` and `jet_core` even when the app only imports
-`jet_charts_flutter`: the app builds `Chart`s and `FormatLocale`s, so it
-imports them. To move to a newer state, change every `ref:` at once.
-`tool/consume_check.sh <sha>` at the repository root proves that the four
-packages resolve together at a sha in a throwaway app.
+Take the overrides out when the app moves to a release. Two messages of
+`pub get` say that the app has the wrong form for its sha:
+
+- "... is forbidden" or "... is required": a core is still listed by git,
+  without an override. List it by version.
+- "... doesn't match any versions" or "could not find package": the commit
+  needs a core that is not released. Add the overrides.
+
+At the repository root `tool/consume_check.sh <sha>` proves in a throwaway app
+that the second form works at a sha, and `tool/consume_check.sh --published
+<sha>` the first, for the newest release.
 
 ## Themes
 
