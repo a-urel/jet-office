@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Category labels are cut only when they are tried: a column chart of 1,000
+  long category labels takes about 2,200 measure calls, not 37,000, and a bar
+  chart about 8,900, not 31,000. No layout changes.
+- `ClipPrimitive`'s documentation says that `layoutChart` never nests clips.
+- The documentation no longer calls an estimate what the owner's Excel files
+  have confirmed: a negative slice, a pie's colours, start and direction, a
+  donut's hole and ring order, pie leader lines, a scatter chart's text x
+  values and the secondary axis.
+
 - J5: `AGENTS.md`'s open list is "Open after J5": a bar chart's secondary
   axis and Excel's other scatter styles move to J6 (decision 0029); the
   negative slice and a two-series donut's ring order are confirmed.
@@ -25,8 +34,9 @@
 - J4: pie, donut, sparkline, scatter and combination charts are laid out
   (`layoutChart`), with `ChartSeries.kind` and `axis`,
   `Chart.secondaryValueAxis` (column, line, area and combination charts), smooth
-  lines (`ChartSeries.smooth`) and `ChartSeries.pointColors`. Their Excel values
-  are estimates, not checked in Excel, until the owner's E1 and E2.
+  lines (`ChartSeries.smooth`) and `ChartSeries.pointColors`.
+  `docs/parity.md` says which of their values Excel has confirmed and which
+  are estimates.
 - J4: `ChartDataLabels.showValue`, `showPercent` and `minShare` (screen only),
   `Chart.holeSizePercent` and `centerText`, `PathPrimitive.fillOpacity`.
 - J4: `ChartTheme.areaOpacity`, `areaLine`, `sliceBorderWidth`, `centerText`

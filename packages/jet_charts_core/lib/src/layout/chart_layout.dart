@@ -194,7 +194,8 @@ final class ChartLayout {
 /// then lines. Series bound to the secondary axis (in a column, line, area
 /// or combination chart, when some series is bound to the primary one) are
 /// measured on a second value axis on the plot's right, `secondaryValueAxis`
-/// (no gridlines unless set; an estimate, not checked in Excel).
+/// (no gridlines unless set), as in Excel (the owner's E3 file, a column and
+/// line combination).
 /// Pie and donut charts are laid out around a centre, with their data labels
 /// inside the slices or, in a pie, outside with leader lines, and a donut's
 /// centre text (`pie_layout.dart`). A sparkline draws only its lines, on the

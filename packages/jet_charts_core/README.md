@@ -19,18 +19,19 @@ root) records why. The packages share one repository, a pub workspace (decision
 | `jet_charts_core` | model, theme, scales, layout, primitives | `jet_core` |
 | `jet_charts_flutter` | `CustomPainter` renderer, widget, text measurer, interaction | core, Flutter |
 | `jet_office` (repository root) | `c:chartSpace` read and write, host adapters for XLSX, DOCX | `jet_core`, `jet_charts_core` (from C1, decision 0014) |
-| `jet_print` (later) | PDF painter, its own measurer | core |
+| `jet_print` | converts the primitives into its report frame, with the report's own text measurer | core |
 
 `jet_charts_flutter` is the Flutter backend and `jet_office` reads and writes
-the model as a chart part (milestone C1); `jet_print`'s painter does not exist
-yet.
+the model as a chart part (milestone C1). `jet_print`, the report engine,
+will convert the primitives into its own report frame once this package is on
+pub.dev.
 
 ## Status
 
-Milestone J4 is done, its values checked against Excel for Mac (E1 and E2,
-`docs/excel-checks.md`; the secondary axis and a numeric scatter by E3): pie, donut, sparkline,
-scatter and combination charts, a series' own kind, the secondary value axis,
-smooth lines, point colours, translucent areas with an edge line, percent data
+Milestone J4 is done (`docs/parity.md` says which of its values Excel for Mac
+has confirmed and which are estimates): pie, donut, sparkline, scatter
+and combination charts, a series' own kind, the secondary value axis, smooth
+lines, point colours, translucent areas with an edge line, percent data
 labels with `minShare`, a donut's `holeSizePercent` and `centerText`, and
 `ChartTheme.fromColors` for an app's own light and dark themes
 (`packages/jet_charts_flutter/docs/app-themes.md`). Milestone J5 adds rounded
@@ -53,7 +54,6 @@ text measurer interface with a fixed-width one for tests (J1), and now:
 - `findOverlaps`, which checks a layout for texts that collide.
 
 `docs/parity.md` compares the layout with Excel and lists every difference.
-Nothing draws yet: the Flutter renderer is J3, in `jet_charts_flutter`.
 
 Not published to pub.dev. Use it as a git dependency:
 

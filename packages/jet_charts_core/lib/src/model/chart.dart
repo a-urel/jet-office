@@ -76,8 +76,8 @@ final class Chart {
   /// The donut hole's diameter as a percent of the outer diameter (Excel's
   /// `c:holeSize`), within 10 to 90.
   ///
-  /// Only a donut uses it. The default of 75 is an estimate, not checked in
-  /// Excel; the owner's check settles it.
+  /// Only a donut uses it. The default of 75 is Excel's own (the owner's E1
+  /// file, `c:holeSize 75`).
   final double holeSizePercent;
 
   /// Text drawn in a donut's hole, such as a total, or `null` for none.

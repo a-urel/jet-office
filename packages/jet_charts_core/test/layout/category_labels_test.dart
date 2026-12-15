@@ -29,6 +29,7 @@ ChartLayout lay(
   String? title,
   ChartLegend legend = const ChartLegend(visible: false),
   ChartAxis valueAxis = const ChartAxis(),
+  TextMeasurer textMeasurer = measurer,
 }) {
   return layoutChart(
     Chart(
@@ -50,7 +51,7 @@ ChartLayout lay(
     ),
     theme: ChartTheme.office,
     size: size,
-    measurer: measurer,
+    measurer: textMeasurer,
   );
 }
 
@@ -652,20 +653,55 @@ void main() {
       expect(findOverlaps(layout.primitives, layout.size), isEmpty);
     });
   });
+
+  group('1000 long labels are not all cut at every angle', () {
+    // Counts, not times, so the machine's speed does not matter.
+    for (final (ChartKind kind, int most) in <(ChartKind, int)>[
+      (ChartKind.column, 5000),
+      (ChartKind.bar, 12000),
+    ]) {
+      test('${kind.name}: at most $most measure calls', () {
+        final _CountingMeasurer counting = _CountingMeasurer();
+        final ChartLayout layout = lay(
+          <String>[
+            for (int i = 0; i < 1000; i++) 'Category number $i of the list',
+          ],
+          const ChartSize(400, 250),
+          kind: kind,
+          legend: const ChartLegend(),
+          textMeasurer: counting,
+        );
+        expect(categoryLabels(layout), isNotEmpty);
+        expect(counting.calls, lessThanOrEqualTo(most));
+      });
+    }
+  });
 }
 
-Chart _single(List<String> categories) => Chart(
-  kind: ChartKind.column,
-  legend: const ChartLegend(visible: false),
-  series: <ChartSeries>[
-    ChartSeries(
-      name: ChartData<String>(values: <String?>['Sales']),
-      categories: ChartData<Object>(values: categories),
-      values: ChartData<double>(
-        values: <double?>[
-          for (int c = 0; c < categories.length; c++) 3 + c * 2.5,
-        ],
-      ),
-    ),
-  ],
-);
+/// The fixed measurer, counting its calls.
+final class _CountingMeasurer implements TextMeasurer {
+  int calls = 0;
+
+  @override
+  ChartSize measure(String text, ChartTextStyle style) {
+    calls++;
+    return measurer.measure(text, style);
+  }
+}
+
+Chart _single(List<String> categories, {ChartKind kind = ChartKind.column}) =>
+    Chart(
+      kind: kind,
+      legend: const ChartLegend(visible: false),
+      series: <ChartSeries>[
+        ChartSeries(
+          name: ChartData<String>(values: <String?>['Sales']),
+          categories: ChartData<Object>(values: categories),
+          values: ChartData<double>(
+            values: <double?>[
+              for (int c = 0; c < categories.length; c++) 3 + c * 2.5,
+            ],
+          ),
+        ),
+      ],
+    );

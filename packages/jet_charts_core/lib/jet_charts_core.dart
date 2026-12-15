@@ -44,8 +44,8 @@
 /// * a data summary: `summarizeChart` gives a `ChartSummary`, the chart's
 ///   data as text for a screen reader or a data table.
 ///
-/// Milestone J4 adds, with their Excel values estimates until the owner's
-/// check:
+/// Milestone J4 adds (`docs/parity.md` says which of their values Excel has
+/// confirmed and which are estimates):
 ///
 /// * pie, donut, sparkline, scatter and combination charts laid out by
 ///   `layoutChart`, a series' own `kind` and `axis`, and `Chart`'s

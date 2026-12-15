@@ -366,6 +366,10 @@ final class TextPrimitive extends ChartPrimitive {
 }
 
 /// Children drawn only inside [rect].
+///
+/// `layoutChart` never nests clips: no child of a clip it makes is a
+/// [ClipPrimitive]. A backend that meets one inside another, made by hand,
+/// draws inside both rectangles.
 final class ClipPrimitive extends ChartPrimitive {
   /// Creates a clip of [rect] over [children]; the list is copied.
   ClipPrimitive(super.id, this.rect, List<ChartPrimitive> children)

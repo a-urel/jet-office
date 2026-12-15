@@ -21,10 +21,10 @@ import 'resolve.dart';
 import 'text_measurer.dart';
 
 /// Each value's share of the whole: `|v| / Σ|v|` over the finite values
-/// (a negative value counts as its absolute value, an estimate, not checked
-/// in Excel), `null` for a missing or non-finite value, and every share
-/// `null` when the sum is zero. The sum is taken of the values divided by
-/// the largest, so that huge values do not overflow it.
+/// (a negative value counts as its absolute value, as Excel draws it: the
+/// owner's E1 file, charts 1 and 3), `null` for a missing or non-finite
+/// value, and every share `null` when the sum is zero. The sum is taken of
+/// the values divided by the largest, so that huge values do not overflow it.
 List<double?> sliceShares(List<double?> values) {
   double largest = 0;
   for (final double? v in values) {
@@ -48,9 +48,9 @@ List<double?> sliceShares(List<double?> values) {
 }
 
 /// The colour of the slice of [series] at [category]: its point colour
-/// (`ChartTheme.pointColorOf`), else [theme]'s colour of [category] (a pie of one series varies its
-/// colours by category, in palette order: an estimate, not checked in
-/// Excel).
+/// (`ChartTheme.pointColorOf`), else [theme]'s colour of [category] (a pie
+/// varies its colours by category, in palette order, and so does each ring of
+/// a donut, as Excel does: the owner's E1 file, `c:varyColors 1`).
 ChartColor sliceColor(ChartSeries series, int category, ChartTheme theme) {
   return theme.pointColorOf(series, category) ?? theme.seriesColor(category);
 }
@@ -101,10 +101,10 @@ typedef PieLayout = ({
 /// outline stays inside it.
 ///
 /// A pie draws its first series; a donut every series as a ring, the first
-/// innermost (an estimate, not checked in Excel), the rings of equal width
-/// between the hole (`holeSizePercent` of the outer diameter) and the outer
-/// radius. Each value with a share above 0 (`sliceShares`) is a slice, from
-/// twelve o'clock clockwise (an estimate, not checked in Excel), filled in
+/// innermost (as in Excel: the owner's E1 file, chart 3), the rings of equal
+/// width between the hole (`holeSizePercent` of the outer diameter) and the
+/// outer radius. Each value with a share above 0 (`sliceShares`) is a slice, from
+/// twelve o'clock clockwise (as in Excel: E1, `c:firstSliceAng 0`), filled in
 /// its `sliceColor` and outlined in the theme's background colour,
 /// `sliceBorderWidth` wide (none at 0). Paint order: background, title,
 /// legend, the plot's rectangle, the slices, leader lines, the centre text,

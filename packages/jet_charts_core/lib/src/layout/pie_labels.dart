@@ -106,8 +106,9 @@ final class PieLabelPlacement {
 ///    the nearest point of the label's box. While that second segment would
 ///    come closer to the centre than the radius and half the outline, the
 ///    label moves away from the pie, a point at a time, so no part of the
-///    line enters the pie. It is drawn in the theme's axis line colour and
-///    width (an estimate, not checked in Excel). The labels are then taken
+///    line enters the pie. It is drawn in `ChartTheme.leaderLine` at the
+///    theme's axis line width, in the Office theme Excel's `A6A6A6` at
+///    0.75 pt (the owner's E1 file, chart 7). The labels are then taken
 ///    in category order: one that leaves [bounds], meets another slice or
 ///    leader line, keeps less than `minTextGap` from a text, or whose leader
 ///    line meets a text, is hidden with its leader line.

@@ -9,6 +9,7 @@
 /// them down.
 library;
 
+import 'dart:collection';
 import 'dart:math' as math;
 
 import '../model/equality.dart';
@@ -542,14 +543,17 @@ final class _Planner {
 
   /// [labels], each cut with `…` until [whole] holds at [angle]; `null` for a
   /// label that a lone `…` still does not fit.
+  ///
+  /// A label is cut when it is first read: cutting measures a text several
+  /// times, and a chart of many categories shows few of its labels.
   List<MeasuredLabel?> cut(
     int angle,
     TextMeasurer measurer,
     ChartTextStyle style,
-  ) => <MeasuredLabel?>[
-    for (int index = 0; index < labels.length; index++)
-      cutOne(index, angle, measurer, style),
-  ];
+  ) => _LazyLabels(
+    labels.length,
+    (int index) => cutOne(index, angle, measurer, style),
+  );
 
   /// [labels], each wrapped at spaces onto at most [maxWrappedLines] lines
   /// no wider than the slot ([step] less [minTextGap]); `null` when some
@@ -741,20 +745,41 @@ final class _Planner {
     return best;
   }
 
+  /// Whether labels of sizes [a] and [b], drawn at [angle] with their ticks
+  /// [distance] apart, keep [minTextGap] between them.
+  bool keepApart(ChartSize a, ChartSize b, int angle, double distance) {
+    if (vertical) {
+      return distance >= (a.height + b.height) / 2 + minTextGap;
+    }
+    return switch (angle) {
+      0 => distance >= (a.width + b.width) / 2 + minTextGap,
+      90 => distance >= math.max(a.height, b.height) + minTextGap,
+      _ => distance * math.sqrt1_2 >= math.max(a.height, b.height) + minTextGap,
+    };
+  }
+
   /// The plan that shows every [every]th of [drawn] at [angle], or `null`
   /// when it does not fit.
+  ///
+  /// It stops at the first two neighbours too close together, so that a try
+  /// with far too many labels reads, and so cuts, only a few of them.
   CategoryLabelPlan? attempt(List<MeasuredLabel?> drawn, int angle, int every) {
     final List<int> shown = <int>[
       for (int i = 0; i < drawn.length; i += every) i,
     ];
+    final double distance = every * step;
     double thickness = 0;
     double before = 0;
     double after = 0;
+    MeasuredLabel? previous;
     for (final int i in shown) {
       final MeasuredLabel? label = drawn[i];
-      if (label == null) {
+      if (label == null ||
+          (previous != null &&
+              !keepApart(previous.size, label.size, angle, distance))) {
         return null;
       }
+      previous = label;
       thickness = math.max(thickness, depth(label.size, angle));
       final (double lo, double hi) = extent(label.size, angle, i);
       before = math.max(before, -lo);
@@ -769,37 +794,22 @@ final class _Planner {
     );
     final double shortAfter = math.max(0, after - roomAfter);
     final bool roomy = shortBefore <= _tolerance && shortAfter <= _tolerance;
-    bool apart(double distance) {
-      for (int k = 1; k < shown.length; k++) {
-        final ChartSize a = drawn[shown[k - 1]]!.size;
-        final ChartSize b = drawn[shown[k]]!.size;
-        final bool fits = vertical
-            ? distance >= (a.height + b.height) / 2 + minTextGap
-            : switch (angle) {
-                0 => distance >= (a.width + b.width) / 2 + minTextGap,
-                90 => distance >= math.max(a.height, b.height) + minTextGap,
-                _ =>
-                  distance * math.sqrt1_2 >=
-                      math.max(a.height, b.height) + minTextGap,
-              };
-        if (!fits) {
-          return false;
-        }
-      }
-      return true;
-    }
-
-    final double distance = every * step;
-    if (!apart(distance)) {
-      return null;
-    }
     if (!roomy) {
       // Whether the labels would still keep apart on the axis shortened by
       // the room they lack, which the frame takes from the plot.
       final double shorter = axisLength > 0
           ? distance * (axisLength - shortBefore - shortAfter) / axisLength
           : 0;
-      cramped.add((angle, drawn, apart(shorter)));
+      bool apart = true;
+      for (int k = 1; k < shown.length && apart; k++) {
+        apart = keepApart(
+          drawn[shown[k - 1]]!.size,
+          drawn[shown[k]]!.size,
+          angle,
+          shorter,
+        );
+      }
+      cramped.add((angle, drawn, apart));
       return null;
     }
     return CategoryLabelPlan(
@@ -812,6 +822,39 @@ final class _Planner {
       after: after,
     );
   }
+}
+
+/// A list of [length] labels, each made by the function given when it is
+/// first read, and kept.
+final class _LazyLabels extends ListBase<MeasuredLabel?> {
+  _LazyLabels(this.length, this._make)
+    : _made = List<bool>.filled(length, false),
+      _labels = List<MeasuredLabel?>.filled(length, null);
+
+  final MeasuredLabel? Function(int index) _make;
+
+  /// Whether each label is made: `null` is a label that does not fit.
+  final List<bool> _made;
+  final List<MeasuredLabel?> _labels;
+
+  @override
+  final int length;
+
+  @override
+  set length(int _) => throw UnsupportedError('The labels are read only.');
+
+  @override
+  MeasuredLabel? operator [](int index) {
+    if (!_made[index]) {
+      _labels[index] = _make(index);
+      _made[index] = true;
+    }
+    return _labels[index];
+  }
+
+  @override
+  void operator []=(int index, MeasuredLabel? _) =>
+      throw UnsupportedError('The labels are read only.');
 }
 
 /// The category labels of [plan] outside [plot], [offset] from it.

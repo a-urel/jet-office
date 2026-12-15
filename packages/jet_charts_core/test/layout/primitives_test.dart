@@ -1,6 +1,9 @@
 import 'package:jet_charts_core/jet_charts_core.dart';
 import 'package:test/test.dart';
 
+import '../support/gallery.dart';
+import 'support/chart_fuzz.dart';
+
 ChartTextStyle style() =>
     ChartTextStyle(fontFamily: 'Test', size: 10, color: ChartColor.rgb(0));
 
@@ -299,5 +302,42 @@ void main() {
         ),
       );
     });
+  });
+
+  group('layoutChart never nests a clip in a clip', () {
+    /// How many clips [layout] has, none of which may hold another.
+    int clipsOf(String name, ChartLayout layout) {
+      final Iterable<ClipPrimitive> clips = layout.primitives
+          .whereType<ClipPrimitive>();
+      for (final ClipPrimitive clip in clips) {
+        expect(
+          clip.children.whereType<ClipPrimitive>(),
+          isEmpty,
+          reason: '$name: ${clip.id}',
+        );
+      }
+      return clips.length;
+    }
+
+    test('in the gallery', () {
+      int clips = 0;
+      for (final (String name, ChartLayout layout) in goldenLayouts()) {
+        clips += clipsOf(name, layout);
+      }
+      expect(clips, greaterThan(0));
+    });
+
+    for (int seed = 1; seed <= 4; seed++) {
+      test('in the fuzz cases of seed $seed', () {
+        int clips = 0;
+        for (int i = 0; i < 100; i++) {
+          clips += clipsOf(
+            'seed $seed case $i',
+            layoutFuzzCase(seed, i).layout(),
+          );
+        }
+        expect(clips, greaterThan(0));
+      });
+    }
   });
 }

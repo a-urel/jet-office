@@ -43,11 +43,11 @@ This repository is a pub workspace (decision 0013). The chart family:
 | `jet_charts_core` | model, theme, scales, layout, primitives | `jet_core` |
 | `jet_charts_flutter` | `CustomPainter` renderer, widget, text measurer, interaction | core, Flutter |
 | `jet_office` (repository root) | `c:chartSpace` read and write, host adapters for XLSX, DOCX | `jet_core`, `jet_charts_core` (from C1, decision 0014) |
-| `jet_print` (later) | PDF painter, its own measurer | core |
+| `jet_print` | converts the primitives into its report frame, with the report's own text measurer | core |
 
 `jet_office` depends on this package from C1: its DrawingML layer writes and
 reads `c:chartSpace` for a `Chart` (`docs/drawingml-charts.md` at the root).
-C1 is done; C2, the XLSX host, is built (its owner's Excel check is open,
+C1 is done; C2, the XLSX host, is done (its owner's Excel check is recorded,
 the root's `docs/excel-checks.md`, "C2"); C3 adds the DOCX host. `lumMod` and
 `lumOff` on scheme colours are in `ChartColor` (done in C1).
 
@@ -290,6 +290,12 @@ prints a note to read for public names that only tests with a `src/` import use.
   every segment makes about 16,500, and about 3 per label on a large scatter
   chart of 10,000 placed labels, where scanning every marker or every placed
   label makes 5,000 to 10,000; it fails above 2,000 and 20 per label.
+  Category labels are cut only when a try reads them, and a try stops at the
+  first two neighbours too close together (`_Planner.cut` and `attempt` in
+  `axis_layout.dart`): 1,000 labels "Category number i of the list" at 400 by
+  250 points take 2,214 measure calls in a column, line or area chart (37,003
+  when every label was cut at every angle) and 8,913 in a bar chart (31,017).
+  `category_labels_test.dart` counts them.
 - Known deferred defects: the value-position functions disagree beyond 2x the
   span (`valuePosition` clamps to [0, 1], marks to [-1, 2]); the stacked line
   or area extent with mixed signs is wider than needed; a side legend is

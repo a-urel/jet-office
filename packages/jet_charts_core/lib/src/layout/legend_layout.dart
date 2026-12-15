@@ -77,8 +77,7 @@ typedef LegendLineLook = ({double lineWidth, double markerSize, bool markers});
 /// `legend/<s>/symbol`): a circle of `lineLook`'s marker size in its colour,
 /// centred in a slot as wide as the larger of the square and the marker,
 /// whatever `lineLook.markers` says. That this is how Excel's legend shows a
-/// marker-only scatter series is an estimate, not checked in Excel (pending
-/// E1).
+/// marker-only scatter series is an estimate, not checked in Excel.
 ///
 /// Returns `null` when it does not fit. The `legend` rectangle holds the
 /// entries exactly and has no fill.

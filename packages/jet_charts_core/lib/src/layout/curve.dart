@@ -2,7 +2,7 @@
 ///
 /// Excel's own smoothing is not documented. This is a Catmull-Rom spline
 /// through the points (each span a cubic Bezier), an estimate, not checked in
-/// Excel; the owner's comparison is E2.
+/// Excel; the owner's comparison is E5 (`docs/excel-checks.md`).
 library;
 
 import 'geometry.dart';
