@@ -10,7 +10,12 @@
   have confirmed: a negative slice, a pie's colours, start and direction, a
   donut's hole and ring order, pie leader lines, a scatter chart's text x
   values and the secondary axis.
-
+- A scatter chart's data label sits right of its marker, centred on it up and
+  down, as Excel draws it (the owner's J5 check E4), not above it, at the new
+  `ChartSpacing.scatterLabelGap` (5.5 pt) from the marker's edge. Where the
+  right side has no room it goes above, then left, then below, and is hidden
+  and listed when none is free. Labels of every other kind are unchanged. The
+  gallery and goldens gain `scatter_labels`.
 - J5: `AGENTS.md`'s open list is "Open after J5": a bar chart's secondary
   axis and Excel's other scatter styles move to J6 (decision 0029); the
   negative slice and a two-series donut's ring order are confirmed.

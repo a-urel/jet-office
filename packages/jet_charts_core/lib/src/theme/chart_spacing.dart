@@ -9,8 +9,9 @@ import '../model/equality.dart';
 /// Every default is the Office theme's value. Excel's default charts
 /// (`chart_defaults.xlsx`) verify the line widths, the overlap and the tick
 /// length. The owner's `chart_reference.xlsx` verifies the bar overlap. The
-/// gaps and the legend's sizes are unconfirmed, as Excel lays a chart out
-/// itself and writes none of them (`docs/excel-checks.md`).
+/// other gaps and the legend's sizes are unconfirmed, as Excel lays a chart
+/// out itself and writes none of them (`docs/excel-checks.md`);
+/// [scatterLabelGap] was measured on a screenshot.
 final class ChartSpacing {
   /// Creates a spacing; every field has the Office theme's default.
   ///
@@ -32,6 +33,7 @@ final class ChartSpacing {
     this.overlapPercent = -27,
     this.legendLineSymbol = 16,
     this.barOverlapPercent = 0,
+    this.scatterLabelGap = 5.5,
   }) {
     for (final (String name, double value) in <(String, double)>[
       ('padding', padding),
@@ -45,6 +47,7 @@ final class ChartSpacing {
       ('gridLineWidth', gridLineWidth),
       ('axisLineWidth', axisLineWidth),
       ('legendLineSymbol', legendLineSymbol),
+      ('scatterLabelGap', scatterLabelGap),
     ]) {
       if (!value.isFinite || value < 0) {
         throw ArgumentError.value(
@@ -87,6 +90,13 @@ final class ChartSpacing {
 
   /// The gap between an axis and its tick labels. Unconfirmed.
   final double labelGap;
+
+  /// The gap between a scatter chart's marker, at its edge, and the box of a
+  /// data label beside it; a label above or below the marker keeps
+  /// [labelGap]. Measured on the owner's screenshot of Excel for Mac
+  /// (2026-12-15): the digits' ink starts about 6.2 pt from the marker, and
+  /// their own left bearing is about 0.6 pt of that at 9 pt.
+  final double scatterLabelGap;
 
   /// The smallest gap left between two texts that share a line. Unconfirmed.
   final double minTextGap;
@@ -132,6 +142,7 @@ final class ChartSpacing {
     double? overlapPercent,
     double? legendLineSymbol,
     double? barOverlapPercent,
+    double? scatterLabelGap,
   }) {
     return ChartSpacing(
       padding: padding ?? this.padding,
@@ -147,6 +158,7 @@ final class ChartSpacing {
       overlapPercent: overlapPercent ?? this.overlapPercent,
       legendLineSymbol: legendLineSymbol ?? this.legendLineSymbol,
       barOverlapPercent: barOverlapPercent ?? this.barOverlapPercent,
+      scatterLabelGap: scatterLabelGap ?? this.scatterLabelGap,
     );
   }
 
@@ -165,7 +177,8 @@ final class ChartSpacing {
         valueEquals(axisLineWidth, other.axisLineWidth) &&
         valueEquals(overlapPercent, other.overlapPercent) &&
         valueEquals(legendLineSymbol, other.legendLineSymbol) &&
-        valueEquals(barOverlapPercent, other.barOverlapPercent);
+        valueEquals(barOverlapPercent, other.barOverlapPercent) &&
+        valueEquals(scatterLabelGap, other.scatterLabelGap);
   }
 
   @override
@@ -183,6 +196,7 @@ final class ChartSpacing {
     valueHash(overlapPercent),
     valueHash(legendLineSymbol),
     valueHash(barOverlapPercent),
+    valueHash(scatterLabelGap),
   );
 
   @override

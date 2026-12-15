@@ -443,6 +443,10 @@ void main() {
     expect(s.legendSymbol, 7);
     expect(s.legendItemGap, 12);
     expect(s.labelGap, 4);
+    expect(s.scatterLabelGap, 5.5);
+    expect(s.copyWith(scatterLabelGap: 7).scatterLabelGap, 7);
+    expect(s.copyWith(scatterLabelGap: 7), isNot(s));
+    expect(s.copyWith(scatterLabelGap: 7).hashCode, isNot(s.hashCode));
     expect(s.minTextGap, 2);
     expect(s.tickLength, 0);
     expect(s.gridLineWidth, 0.75);
@@ -471,6 +475,7 @@ void main() {
           (double v) => s.copyWith(legendSymbol: v),
           (double v) => s.copyWith(legendItemGap: v),
           (double v) => s.copyWith(labelGap: v),
+          (double v) => s.copyWith(scatterLabelGap: v),
           (double v) => s.copyWith(minTextGap: v),
           (double v) => s.copyWith(tickLength: v),
           (double v) => s.copyWith(gridLineWidth: v),

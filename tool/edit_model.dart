@@ -24,8 +24,9 @@
 /// is taken); `XlsxReader` must find the probe two rows lower, the string in
 /// D and the formula pointing at its new cell. Between the probe and the
 /// structural edits it writes, with `writeChartData`, the data of a column
-/// chart of two series over three categories two rows below the probe from
-/// column N, and adds the chart over it (`Model column chart`, a two-cell
+/// and line combination with data labels, two series over three categories,
+/// two rows below the probe from column N, and adds the chart over it
+/// (`Model combination chart`, a two-cell
 /// anchor of 8 columns by 15 rows from column R), left out when a row from
 /// the one below the probe is taken. The model must list it typed after the
 /// save, moved by the structural edits with its cells and its series bound
@@ -262,17 +263,22 @@ _Structure _editStructure(XlsxWorkbook book, XlsxSheet sheet) {
   return (row: probe + 2, name: name, chartData: chartData);
 }
 
-/// The column chart the tool adds: two series over three categories, its
-/// data written to the sheet.
+/// The chart the tool adds: a column and a line over three categories, its
+/// data written to the sheet and its data labels shown, so that the Open XML
+/// SDK sees the labels of a combination's line, which name their position
+/// (no fixture has them).
 final Chart _chart = Chart(
-  kind: ChartKind.column,
+  kind: ChartKind.combination,
   title: const ChartTitle(text: 'Edited by the model'),
+  dataLabels: const ChartDataLabels(visible: true),
   series: <ChartSeries>[
-    for (final (String name, List<double> values) in <(String, List<double>)>[
-      ('Plan', <double>[12, 18, 9.5]),
-      ('Actual', <double>[14, 16.25, 11]),
-    ])
+    for (final (String name, ChartKind kind, List<double> values)
+        in <(String, ChartKind, List<double>)>[
+          ('Plan', ChartKind.column, <double>[12, 18, 9.5]),
+          ('Actual', ChartKind.line, <double>[14, 16.25, 11]),
+        ])
       ChartSeries(
+        kind: kind,
         name: ChartData<String>(values: <String?>[name]),
         categories: ChartData<Object>(values: <Object?>['A', 'B', 'C']),
         values: ChartData<double>(values: values),
@@ -282,7 +288,7 @@ final Chart _chart = Chart(
 
 /// The added chart frame's name, the first column of its data, and the
 /// title the tool gives a typed chart of the file.
-const String _chartName = 'Model column chart';
+const String _chartName = 'Model combination chart';
 const int _chartColumn = 13;
 const String _chartTitle = 'Model chart';
 

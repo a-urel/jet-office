@@ -82,13 +82,14 @@ List<(String, String)> dataLabelTexts(
 /// a bar that reaches the axis' maximum sits above the plot; a label inside a
 /// bar must lie wholly inside the bar's visible part, and its colour reads
 /// against the bar's (`insideLabelStyle`): white on a dark bar in the Office
-/// theme, else the theme's data label colour. Line and
-/// scatter labels (a scatter chart's anchors need its [scatterAxis]) try
-/// above, below, right, then left of the point; an area label is centred
+/// theme, else the theme's data label colour. A line label tries above, below,
+/// right, then left of its point; a scatter label (its anchor needs the
+/// [scatterAxis]) right of its marker, where Excel draws it, then above, left
+/// and below; an area label is centred
 /// on the column under its point, halfway between the point and the area's
 /// base, and moved inward, no further than needed, where that leaves the plot
-/// (the first and last points of an area sit on the plot's edges); both must
-/// lie inside the plot. An area label is drawn by the rule of a label inside
+/// (the first and last points of an area sit on the plot's edges); all three
+/// must lie inside the plot. An area label is drawn by the rule of a label inside
 /// a bar, on the colour of the fill under it: its own series' when the chart
 /// is stacked, else the topmost area painted under the label's centre (the
 /// last series whose area holds it), its own when none does. Nothing is
@@ -190,7 +191,9 @@ DataLabelPlacement placeDataLabels({
                 : crossing),
         gap: gap,
         markerGap: gap + theme.markerSize / 2,
-        sideGap: gap + theme.markerSize / 2 + apart,
+        sideGap: kind == ChartKind.scatter
+            ? theme.spacing.scatterLabelGap + theme.markerSize / 2
+            : gap + theme.markerSize / 2 + apart,
       )) {
         final ChartRect candidate = place.rect;
         final ChartRect bounds = switch (place.where) {
@@ -395,7 +398,7 @@ enum _Where {
   /// Inside the visible part of its bar.
   inside,
 
-  /// Inside the plot: a line or area label.
+  /// Inside the plot: a line, scatter or area label.
   plot,
 }
 
@@ -404,9 +407,10 @@ typedef _Candidate = ({ChartRect rect, _Where where});
 
 /// The places to try for a label of [size], in order.
 ///
-/// A line label is [markerGap] from its point above or below it, and
-/// [sideGap] (a minimum text gap more) beside it, so that a label beside a
-/// point is not a hair's breadth from one above or below it.
+/// A line or scatter label is [markerGap] from its point above or below it
+/// and [sideGap] beside it. A line's [sideGap] is a minimum text gap more, so
+/// that a label beside a point is not a hair's breadth from one above or
+/// below it; a scatter chart's is Excel's (`ChartSpacing.scatterLabelGap`).
 List<_Candidate> _candidates(
   ChartKind kind,
   MarkAnchor anchor,
@@ -455,8 +459,15 @@ List<_Candidate> _candidates(
               outside(ChartRect(cx - w / 2, r.top - gap - h, w, h)),
               inside(ChartRect(cx - w / 2, r.top + gap, w, h)),
             ];
-    case ChartKind.line:
     case ChartKind.scatter:
+      final ChartPoint p = anchor.point!;
+      return <_Candidate>[
+        inPlot(ChartRect(p.x + sideGap, p.y - h / 2, w, h)),
+        inPlot(ChartRect(p.x - w / 2, p.y - markerGap - h, w, h)),
+        inPlot(ChartRect(p.x - sideGap - w, p.y - h / 2, w, h)),
+        inPlot(ChartRect(p.x - w / 2, p.y + markerGap, w, h)),
+      ];
+    case ChartKind.line:
       final ChartPoint p = anchor.point!;
       return <_Candidate>[
         inPlot(ChartRect(p.x - w / 2, p.y - markerGap - h, w, h)),

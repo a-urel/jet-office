@@ -778,6 +778,55 @@ void main() {
       );
     });
 
+    test("a replace keeps a line's labels without a position where the part "
+        'names none, and else names it above', () {
+      const String above = '<c:dLblPos val="t"/>';
+      final Chart line = _columns().copyWith(
+        kind: ChartKind.line,
+        dataLabels: const ChartDataLabels(visible: true),
+      );
+      final Uint8List base = _withChart(line);
+      final String part = _text(base, 'word/charts/chart1.xml');
+      expect(part, contains(above));
+      for (final (Chart? between, String position, bool named)
+          in <(Chart?, String, bool)>[
+            (null, '', false),
+            (null, above, true),
+            (null, '<c:dLblPos val="r"/>', true),
+            // Two replaces before one save: the second starts from the first.
+            (line.copyWith(title: const ChartTitle(text: 'Yeni')), '', false),
+            (line.copyWith(dataLabels: const ChartDataLabels()), '', true),
+            (line.copyWith(kind: ChartKind.column), '', true),
+          ]) {
+        final DocxDocument doc = DocxDocument.open(
+          _withEntry(
+            base,
+            'word/charts/chart1.xml',
+            utf8.encode(part.replaceAll(above, position)),
+          ),
+        );
+        final ({DocxRun run, int index}) at = _chartRun(doc);
+        if (between != null) at.run.replaceChartAt(at.index, between);
+        at.run.replaceChartAt(
+          at.index,
+          line.copyWith(title: const ChartTitle(text: 'Son')),
+        );
+        final Uint8List saved = doc.save().bytes;
+        final String xml = _text(saved, 'word/charts/chart1.xml');
+        expect(xml, contains('Son'));
+        expect(
+          'c:dLblPos'.allMatches(xml),
+          hasLength(named ? above.allMatches(part).length : 0),
+          reason: '$position $between',
+        );
+        expect(xml.contains(above), named);
+        expect(
+          _charts(DocxDocument.open(saved).body.blocks).single.typed,
+          isNotNull,
+        );
+      }
+    });
+
     test('a part that reads as a view only gets the ids of its number', () {
       final Uint8List base = _withChart();
       final Uint8List input = _withEntry(

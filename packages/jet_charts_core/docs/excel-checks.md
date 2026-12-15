@@ -44,6 +44,7 @@ Excel for Mac 16.0300, `tr-TR`, 2026-11-09) confirms the rows that name it.
 | A line series' legend symbol: a line with a marker in its middle | Seen | The owner's J3 gallery check (2026-11-09, `line_gap`); Excel writes no legend symbol |
 | Spacing: legend line 16 pt (`legendLineSymbol`) | Estimate | Seen in the owner's gallery check, value this library's estimate from the screenshot |
 | Spacing: label gap 4, minimum text gap 2 pt | Unconfirmed | No source |
+| Spacing: a scatter label 5.5 pt beside its marker (`scatterLabelGap`) | Measured | The owner's screenshot of `scatter_labels` in Excel for Mac (2026-12-15): the digits' ink starts about 6.2 pt from the marker's edge, about 0.6 pt of it their left bearing |
 
 What the file states that is not simply a theme value (`docs/parity.md` lists
 each as a difference). The value axis line and the chart border are theme

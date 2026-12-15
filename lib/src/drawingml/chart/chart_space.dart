@@ -159,7 +159,8 @@ final class DrawingChartSpace {
   /// none when `null` (Excel's parts in a workbook have none).
   /// [printSettings] writes Excel's `c:printSettings` at the end of the part,
   /// as Excel writes it in a workbook; Word writes none in a document's part
-  /// (the owner's `chart_reference.docx`).
+  /// (the owner's `chart_reference.docx`). [lineLabelsAbove] names the
+  /// position of a line series' shown data labels.
   DrawingChartSpace({
     required this.chart,
     this.language = 'en-US',
@@ -167,6 +168,7 @@ final class DrawingChartSpace {
     this.autoTitle = false,
     this.externalData,
     this.printSettings = true,
+    this.lineLabelsAbove = true,
   });
 
   /// The chart the part shows.
@@ -189,6 +191,13 @@ final class DrawingChartSpace {
   /// 0.75 and 0.7 inches, an empty header and footer and page setup).
   final bool printSettings;
 
+  /// Whether the shown data labels of each line series name their position,
+  /// `c:dLblPos t`: above the point, where the app draws them. `false` writes
+  /// none, as Excel does, which then draws them right of the point; the
+  /// reader gives it for such a part, so that it still reads typed. It says
+  /// nothing about a chart without a labelled line, which reads as `true`.
+  final bool lineLabelsAbove;
+
   @override
   bool operator ==(Object other) =>
       other is DrawingChartSpace &&
@@ -197,15 +206,44 @@ final class DrawingChartSpace {
       ids == other.ids &&
       autoTitle == other.autoTitle &&
       externalData == other.externalData &&
-      printSettings == other.printSettings;
+      printSettings == other.printSettings &&
+      lineLabelsAbove == other.lineLabelsAbove;
 
   @override
-  int get hashCode =>
-      Object.hash(chart, language, ids, autoTitle, externalData, printSettings);
+  int get hashCode => Object.hash(
+    chart,
+    language,
+    ids,
+    autoTitle,
+    externalData,
+    printSettings,
+    lineLabelsAbove,
+  );
 
   @override
   String toString() => 'DrawingChartSpace($chart, $language)';
 }
+
+/// The [DrawingChartSpace.lineLabelsAbove] of a part that shows [next] in
+/// place of [old], the typed form of the chart it replaces (`null` when that
+/// one did not read typed or there is none).
+///
+/// `false` only when [old] showed labels on its lines without naming their
+/// position and [next] shows labels on lines too: the caller changed
+/// something else, so the labels stay where Excel had them (decision 0009).
+bool lineLabelsAboveAfter(DrawingChartSpace? old, Chart next) =>
+    old == null || old.lineLabelsAbove || !_showsLineLabels(next);
+
+/// Whether [chart] shows data labels on a series drawn as a line.
+bool _showsLineLabels(Chart chart) =>
+    chart.dataLabels.visible &&
+    switch (chart.kind) {
+      ChartKind.line => chart.series.isNotEmpty,
+      ChartKind.combination => chart.series.any(
+        (ChartSeries s) => s.kind == ChartKind.line,
+      ),
+      _ => false,
+    };
 
 /// A problem with a chart part's data that the writer or the reader got past.
 ///

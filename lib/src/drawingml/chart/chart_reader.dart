@@ -509,6 +509,7 @@ final class _ChartReader {
       autoTitle: autoTitle,
       externalData: externalData,
       printSettings: root.child('printSettings') != null,
+      lineLabelsAbove: _lineLabelsNamed(),
     );
     counts?.typedChecks++;
     final DrawingChartWritten written;
@@ -520,6 +521,24 @@ final class _ChartReader {
       return null;
     }
     return xmlDifference(written.bytes, bytes) == null ? space : null;
+  }
+
+  /// Whether the labels of the part's line series name a position, or no line
+  /// series has labels. One that names another position than the writer's, or
+  /// series that differ, the typed check finds.
+  bool _lineLabelsNamed() {
+    bool labelled = false;
+    for (final _Node group
+        in chartNode.child('plotArea')?.all('lineChart') ?? const <_Node>[]) {
+      for (final _Node series in group.all('ser')) {
+        final _Node? labels = series.child('dLbls');
+        if (labels?.child('dLblPos') != null) {
+          return true;
+        }
+        labelled = labelled || labels != null;
+      }
+    }
+    return !labelled;
   }
 
   /// The part's `c:externalData` as the typed form holds it: `(true, null)`

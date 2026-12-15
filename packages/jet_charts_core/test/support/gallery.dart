@@ -350,6 +350,28 @@ List<GalleryChart> galleryCharts() => <GalleryChart>[
       categoryAxis: const ChartAxis(formatCode: 'd mmm', gridLines: true),
     ),
   ),
+  // Each value right of its marker, where Excel draws it (E4).
+  GalleryChart(
+    'scatter_labels',
+    Chart(
+      kind: ChartKind.scatter,
+      title: const ChartTitle(text: 'Price and volume'),
+      series: <ChartSeries>[
+        _series(
+          'North',
+          <Object>[1, 2, 3.5, 5, 7],
+          <double?>[12, 18, 9, 15, 21],
+        ),
+        _series(
+          'South',
+          <Object>[1.5, 3, 4, 6, 8],
+          <double?>[8, 11, 14, 10, 6],
+        ),
+      ],
+      categoryAxis: const ChartAxis(gridLines: true),
+      dataLabels: const ChartDataLabels(visible: true),
+    ),
+  ),
   GalleryChart(
     'combo_column_line',
     Chart(

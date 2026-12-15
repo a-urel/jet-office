@@ -284,21 +284,23 @@ void main() {
     expect(probe.cells.last.value, 'moved by the model');
   });
 
-  test('an edited workbook holds a column chart over data the model wrote, '
+  test('an edited workbook holds a combination over data the model wrote, '
       'moved by the structural edits and bound to the renamed sheet', () {
     writeOnly(input, <String>{'m1_values.xlsx'});
     final int row = newRow('m1_values.xlsx');
     final XlsxSheet sheet = editedBook('m1_values.xlsx').sheets.first;
     final XlsxSheetChart chart = sheet.charts.single;
-    expect(chart.name, 'Model column chart');
+    expect(chart.name, 'Model combination chart');
     // Written two rows below the probe from column N before the structural
     // edits: two rows and a column later, the row after the new row from O.
     expect(chart.anchor.from, XlsxAnchorPoint(row + 1, 18));
     final XlsxChart? typed = chart.typed;
     expect(typed, isNotNull);
-    expect(typed!.chart.kind, ChartKind.column);
+    expect(typed!.chart.kind, ChartKind.combination);
+    expect(typed.chart.dataLabels.visible, isTrue);
     final List<ChartSeries> series = typed.chart.series;
     expect(series, hasLength(2));
+    expect(series[1].kind, ChartKind.line);
     String rows(String column) =>
         "'Model edit'!\$$column\$${row + 3}:\$$column\$${row + 5}";
     expect(series[0].name.reference, "'Model edit'!\$P\$${row + 2}");

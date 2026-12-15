@@ -60,7 +60,9 @@ extension _SeriesWriting on _ChartWriter {
       _writePointColors(series, color, kind);
     }
     if (chart.dataLabels.visible) {
-      _writeSeriesDataLabels();
+      _writeSeriesDataLabels(
+        above: kind == ChartKind.line && space.lineLabelsAbove,
+      );
     }
     _writeCategories(series.categories);
     _writeValues(series);
@@ -180,9 +182,13 @@ extension _SeriesWriting on _ChartWriter {
   /// (`chart_reference.xlsx`, charts 20 and 21): the format when the labels
   /// have one, a bare shape, the data label text, `c:showVal 1` among the
   /// flags, `c:showLeaderLines 0`, and Excel's leader lines in a `c15`
-  /// extension (left out when not [leaderLines]). No position: Excel writes
-  /// none, and draws each kind's default.
-  void _writeSeriesDataLabels({bool leaderLines = true}) {
+  /// extension (left out when not [leaderLines]).
+  ///
+  /// Excel writes no position and draws each kind's default, which for a line
+  /// is right of the point. The app draws a line's labels above it, so [above]
+  /// names that (`c:dLblPos t`, after the text and before the flags in the
+  /// schema).
+  void _writeSeriesDataLabels({bool leaderLines = true, bool above = false}) {
     w.start('c:dLbls');
     final String? formatCode = chart.dataLabels.formatCode;
     if (formatCode != null) {
@@ -199,6 +205,9 @@ extension _SeriesWriting on _ChartWriter {
       language: language,
       use: DrawingTextUse.dataLabel,
     );
+    if (above) {
+      _value('c:dLblPos', 't');
+    }
     _writeLabelFlags(showValue: chart.dataLabels.showValue);
     _value('c:showLeaderLines', '0');
     if (!leaderLines) {

@@ -482,6 +482,52 @@ void main() {
     }
   });
 
+  test("a line's shown labels are named above, as the app draws them; a "
+      "column's have no position", () {
+    // No gallery chart labels a line, so two of them are built labelled.
+    GalleryEntry labelled(String name) {
+      final GalleryEntry e = entries[indexOf(name) - 1];
+      return GalleryEntry(
+        name: name,
+        excelTitle: e.excelTitle,
+        chart: e.chart.copyWith(
+          dataLabels: const ChartDataLabels(visible: true),
+        ),
+        theme: e.theme,
+        size: e.size,
+      );
+    }
+
+    final Archive built = ZipDecoder().decodeBytes(
+      buildExcelGallery(<GalleryEntry>[
+        labelled('line_gap'),
+        labelled('combo_column_line'),
+      ]),
+    );
+    int lines = 0;
+    int columns = 0;
+    for (int i = 1; i <= 2; i++) {
+      final XmlDocument doc = XmlDocument.parse(
+        utf8.decode(built.findFile('xl/charts/chart$i.xml')!.content),
+      );
+      for (final XmlElement ser in all(doc, 'c:ser')) {
+        final XmlElement labels = ser.getElement('c:dLbls')!;
+        if ((ser.parent! as XmlElement).name.local == 'lineChart') {
+          lines++;
+          expect(val(labels, 'c:dLblPos'), 't');
+          expect(
+            labels.getElement('c:dLblPos')!.nextElementSibling!.name.qualified,
+            'c:showLegendKey',
+          );
+        } else {
+          columns++;
+          expect(all(labels, 'c:dLblPos'), isEmpty);
+        }
+      }
+    }
+    expect((lines, columns), (3, 1));
+  });
+
   test('a combination chart\'s columns have gap 150 and no overlap', () {
     for (final GalleryEntry entry in entries) {
       if (entry.chart.kind != ChartKind.combination) continue;

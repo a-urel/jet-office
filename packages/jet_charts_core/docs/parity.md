@@ -39,7 +39,7 @@ theme's in `excel-checks.md`.
 | Areas | On tick marks (`c:crossBetween midCat`, as this library writes an area chart): the first category at the plot's left, the last at its right, a lone one in the middle; category labels centred on those positions, the category grid lines through them (matched in the owner's J3 gallery check, `area_stacked`, which found the space this package left at both ends) | The first and last labels reach past the plot's ends, within the chart; the frame shrinks the plot for them, so they keep the chart's padding (8 pt in the Office theme) from its edge, where the Office theme draws its border, as every other text does, and lowers the labels clear of the lowest value tick label. The padding is this library's rule: where Excel stops the last label short of its chart area's edge is not in any file and was not checked (an owner check: an area chart of six months in Excel for Mac, made narrow, to see the gap between the last label and the border). A scatter chart's x labels keep the padding the same way. Until JP0 (jet_print's spike, 2026-11-12) the frame let these labels use the padding, so the last one ended on the chart's edge. A tooltip's category band reaches halfway to each neighbour |
 | Title | 14 pt `595959` Aptos Narrow | Shown only when the chart has one; no default title |
 | Legend | 9 pt text; a line series' symbol is a line with a marker (matched in the owner's J3 gallery check, `line_gap`) | Shown unless hidden, even for one series; dropped whole when a side legend does not fit; the legend line's length, 16 pt, is this library's estimate |
-| Data labels | 9 pt `404040` text; a clustered column or bar label outside its bar's end, above the plot's top when the bar nearly reaches the axis' maximum (matched in the owner's J3 gallery check, `column_data_labels`, where Excel shows 18 above its bar on an axis to 20) | Never overlap text, the legend or another mark; inside a bar only when it fits there, in the light or dark of the label colour and the background, whichever reads on the bar or area fill; an area label at the plot's edge moved inward; hidden when no place is left |
+| Data labels | 9 pt `404040` text; a clustered column or bar label outside its bar's end, above the plot's top when the bar nearly reaches the axis' maximum (matched in the owner's J3 gallery check, `column_data_labels`, where Excel shows 18 above its bar on an axis to 20); a scatter label right of its marker (the owner's check E4, `scatter_labels`) | Never overlap text, the legend or another mark; inside a bar only when it fits there, in the light or dark of the label colour and the background, whichever reads on the bar or area fill; an area label at the plot's edge moved inward; hidden when no place is left |
 | Axis titles | Shown when set | Use the axis label style |
 | Chart area | White background, 0.75 pt `D9D9D9` border | Same in the Office theme; other themes have no border unless `border` is set |
 | Areas, J4 | Fill and no line (`areaOpacity` 1, `areaLine` off) | `areaOpacity` below 1 and `areaLine` are this library's own look for an app (a dashboard's trend tiles); the file writes them as `a:alpha` and the series `a:ln` (estimate, not checked in Excel) |
@@ -130,11 +130,30 @@ theme's in `excel-checks.md`.
 
 - **Order of places.** A clustered column or bar label tries outside its
   bar's end, then inside it; a stacked one only the middle of its bar. Line
-  labels try above, below, right and left of the point; an area label sits
+  labels try above, below, right and left of the point; scatter labels right
+  of the marker, then above, left and below (next item); an area label sits
   halfway between its point and the area's base, moved inward no further than
   needed where that leaves the plot, as the first and last points of an area
   sit on the plot's edges (this package's rule; where Excel puts those two
   labels was not measured). A label with no place is hidden and listed.
+- **A line label sits above its point**, where Excel for Mac draws one whose
+  file names no position right of it, even on the line itself (the owner's
+  screenshot, 2026-12-15, a line chart and a combination: four of ten labels
+  lay on the line). The owner kept the app's place, so the files `jet_office`
+  writes name it (`c:dLblPos t`) and Excel draws the labels above too.
+- **A scatter label sits right of its marker**, centred on it up and down, as
+  Excel for Mac draws one whose file names no position (the owner's check E4,
+  step 12, `scatter_labels`, 2026-12-15). Beside the marker its box is
+  `scatterLabelGap` (5.5 pt) from the marker's edge, measured on the owner's
+  screenshot of that chart (2026-12-15): over eight labels the digits' ink
+  starts 8.25 px, 6.2 pt, from the marker on average, and about 0.6 pt of that
+  is the digits' own left bearing (Aptos Narrow, 9 pt). Above and below it
+  keeps `labelGap` (4 pt), which was not measured. The order after the right
+  side is this package's: above, left, below, and with no place it is hidden
+  and listed. A place is taken only inside the plot and
+  clear of other text, labels and markers, so a point at the plot's right
+  edge has its label above or on the left, and one on the x axis above; how
+  Excel treats those was not checked.
 - **They never overlap other text or the legend**, keeping `minTextGap` from
   other text, and **never lie on a mark other than their own**: `findOverlaps`
   reports text over a bar, a marker (by the square around it) or a line
@@ -146,8 +165,8 @@ theme's in `excel-checks.md`.
   Excel draws data labels over area fills.
 - **Outside end may leave the plot** into the chart's area (inside its
   padding), clear of the title, the legend and the axis labels, as Excel's
-  label of a bar near the axis' maximum sits above the plot. Line and area
-  labels and labels inside a bar stay inside the plot.
+  label of a bar near the axis' maximum sits above the plot. Line, scatter and
+  area labels and labels inside a bar stay inside the plot.
 - **Inside a bar, readable.** A label inside a bar lies wholly inside the
   bar's visible part (else it is not placed there) and takes the lighter of
   the theme's data label colour and its background when the bar's colour (its

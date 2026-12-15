@@ -713,10 +713,13 @@ String _chartXml(GalleryEntry entry) {
     ].join();
   }
 
+  // A line's go above the point, where the app draws them; Excel's default
+  // is right of it.
   String seriesLabels(ChartSeries series) => !labels
       ? ''
       : '<c:dLbls>${deletes(series)}$_noShape${_txPr(75000, 25000, _labelBodyPr)}'
             '${pie ? '<c:dLblPos val="bestFit"/>' : ''}'
+            '${_drawnKind(chart, series) == ChartKind.line ? '<c:dLblPos val="t"/>' : ''}'
             '${flags(shown: true)}</c:dLbls>';
   final String groupLabels = '<c:dLbls>${flags(shown: false)}</c:dLbls>';
 

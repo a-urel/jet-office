@@ -21,7 +21,7 @@ const int _cases = 100;
 /// corpus or to the mutations changes it (C2 added the J4 Excel parts and
 /// `c2_kinds`, C3 Word's four parts, J5 Excel's pie of deleted labels and
 /// `j5_charts`).
-const int _casesDigest = 1272195570;
+const int _casesDigest = 256846233;
 
 /// Adler-32 of [data], in arithmetic that stays exact in a browser.
 int _adler32(List<int> data) {

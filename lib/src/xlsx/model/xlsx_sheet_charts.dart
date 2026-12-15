@@ -299,7 +299,10 @@ mixin _SheetCharts {
   /// title and the ids `xlsxChartPartIds` gives the number of its name. A
   /// series past the old ids takes the id of its position there, a part
   /// that showed a pie or a donut, which has no axes, takes those axis ids,
-  /// and one that showed no secondary axis those secondary axis ids.
+  /// and one that showed no secondary axis those secondary axis ids. The data
+  /// labels of a line name their position, above the point, unless the part
+  /// read typed, showed labels on its lines and named none: then they stay
+  /// without one, where Excel puts them.
   /// It works on a chart listed as a view only, or with no view: that is the
   /// caller's choice to rebuild it. When [chart]'s kind is not the kind the
   /// part showed (or it showed none), the part's chart style and colour
@@ -355,6 +358,7 @@ mixin _SheetCharts {
         autoTitle: typed?.autoTitle ?? false,
         externalData: typed?.externalData,
         printSettings: typed?.printSettings ?? true,
+        lineLabelsAbove: lineLabelsAboveAfter(typed, chart),
       ),
       written,
       date1904: _host.date1904,

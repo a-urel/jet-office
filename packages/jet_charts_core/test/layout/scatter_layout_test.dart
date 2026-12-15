@@ -379,8 +379,156 @@ void main() {
       'series/0/marker/1',
     ).single;
     final TextPrimitive label = labels[1];
-    expect(_centre(label.rect).x, closeTo(marker.center.x, 1e-9));
+    expect(label.rect.left, greaterThan(marker.center.x));
+    expect(_centre(label.rect).y, closeTo(marker.center.y, 1e-9));
     expect(findOverlaps(layout.primitives, layout.size), isEmpty);
+  });
+
+  group('a data label goes right of its marker, as Excel draws it (E4), else '
+      'above, left, below, else it is hidden:', () {
+    // Fixed axes of 0 to 100 on both sides, so a point's place is its value.
+    const ChartAxis axis = ChartAxis(min: 0, max: 100);
+    // A label's distance from its marker's centre: the gap, which is wider
+    // beside the marker than above and below it, and the marker's radius.
+    final double beside =
+        _office.spacing.scatterLabelGap + _office.markerSize / 2;
+    final double off = _office.spacing.labelGap + _office.markerSize / 2;
+
+    ChartLayout lay(
+      List<(double, double)> points, {
+      String? formatCode,
+      ChartSize size = _size,
+    }) {
+      final ChartLayout layout = _lay(
+        _scatter(
+          <ChartSeries>[
+            _series(
+              'S',
+              <Object>[for (final (double, double) p in points) p.$1],
+              <double?>[for (final (double, double) p in points) p.$2],
+            ),
+          ],
+          categoryAxis: axis,
+          valueAxis: axis,
+          dataLabels: ChartDataLabels(visible: true, formatCode: formatCode),
+        ),
+        size: size,
+      );
+      expect(findOverlaps(layout.primitives, layout.size), isEmpty);
+      return layout;
+    }
+
+    /// The side of its marker point [c]'s label lies on, `beside` or `off`
+    /// from the marker's centre and centred on it the other way, or `hidden`.
+    String side(ChartLayout l, int c) {
+      final List<TextPrimitive> found = <TextPrimitive>[
+        for (final TextPrimitive t in _starting<TextPrimitive>(l, 'label/0/'))
+          if (t.id == 'label/0/$c') t,
+      ];
+      if (found.isEmpty) {
+        expect(
+          l.hidden.map((ChartHiddenLabel h) => h.id),
+          contains('label/0/$c'),
+        );
+        return 'hidden';
+      }
+      final ChartRect r = found.single.rect;
+      expect(l.plotArea!.contains(r), isTrue);
+      final ChartPoint m = <ArcPrimitive>[
+        for (final ArcPrimitive a in _starting<ArcPrimitive>(
+          l,
+          'series/0/marker/',
+        ))
+          if (a.id == 'series/0/marker/$c') a,
+      ].single.center;
+      bool near(double a, double b) => (a - b).abs() < 1e-9;
+      if (near(_centre(r).y, m.y)) {
+        if (near(r.left, m.x + beside)) return 'right';
+        if (near(r.right, m.x - beside)) return 'left';
+      }
+      if (near(_centre(r).x, m.x)) {
+        if (near(r.bottom, m.y - off)) return 'above';
+        if (near(r.top, m.y + off)) return 'below';
+      }
+      return 'elsewhere: $r of $m';
+    }
+
+    test('right, centred on the marker, 5.5 pt from its edge', () {
+      // Measured on the owner's picture of Excel's chart (E4).
+      expect(_office.spacing.scatterLabelGap, 5.5);
+      expect(side(lay(<(double, double)>[(50, 50)]), 0), 'right');
+    });
+
+    test('above when the right side has a marker', () {
+      final ChartLayout l = lay(<(double, double)>[(50, 50), (54, 50)]);
+      expect(side(l, 0), 'above');
+      expect(side(l, 1), 'right');
+    });
+
+    test('above when the right side has another label', () {
+      // Point 1 lies just above point 0: beside it, its label would meet
+      // point 0's, which came first.
+      final ChartLayout l = lay(<(double, double)>[(50, 50), (50, 54)]);
+      expect(side(l, 0), 'right');
+      expect(side(l, 1), 'above');
+    });
+
+    test('near the right edge above, on it left', () {
+      // Near the edge a label above its marker still lies in the plot; on the
+      // edge half of it would not.
+      expect(side(lay(<(double, double)>[(97, 50)]), 0), 'above');
+      expect(side(lay(<(double, double)>[(100, 50)]), 0), 'left');
+    });
+
+    test('left before below when both are free', () {
+      final ChartLayout l = lay(<(double, double)>[
+        (50, 50),
+        (54, 50),
+        (50, 57),
+      ]);
+      expect(side(l, 0), 'left');
+    });
+
+    test('below when right, above and left are taken', () {
+      final ChartLayout l = lay(<(double, double)>[
+        (50, 50),
+        (54, 50),
+        (46, 50),
+        (50, 57),
+      ]);
+      expect(side(l, 0), 'below');
+    });
+
+    test('hidden and listed when no side is free', () {
+      final ChartLayout l = lay(<(double, double)>[
+        (50, 50),
+        (54, 50),
+        (46, 50),
+        (50, 57),
+        (50, 43),
+      ]);
+      expect(side(l, 0), 'hidden');
+      expect(l.hidden, contains(const ChartHiddenLabel('label/0/0', '50')));
+    });
+  });
+
+  test('a line label stays above its point', () {
+    final ChartLayout l = _lay(
+      _scatter(
+        basic.series,
+        dataLabels: const ChartDataLabels(visible: true),
+      ).copyWith(kind: ChartKind.line),
+    );
+    final TextPrimitive label = _starting<TextPrimitive>(l, 'label/0/1').single;
+    final ChartPoint p = _starting<PathPrimitive>(
+      l,
+      'series/0/line',
+    ).first.points[1];
+    expect(_centre(label.rect).x, closeTo(p.x, 1e-9));
+    expect(
+      label.rect.bottom,
+      closeTo(p.y - _office.spacing.labelGap - _office.markerSize / 2, 1e-9),
+    );
   });
 
   test('a small scatter lays out without overlap', () {

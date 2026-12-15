@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A scatter chart's data labels are drawn right of their markers, as Excel
+  draws them (the core's layout change). A golden `scatter_labels.png`.
 - J5: `JetChart.fontFamilyFallback`, the fonts a chart's text falls back to;
   a font that loads after a chart's first frame lays the chart out again with
   a new text measurer, at once (decision 0029, point 6).

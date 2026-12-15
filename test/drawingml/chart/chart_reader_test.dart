@@ -1679,6 +1679,77 @@ void main() {
     });
   });
 
+  group("a line's label position", () {
+    const String above = '<c:dLblPos val="t"/>';
+    final DrawingChartSpace lines = DrawingChartSpace(
+      chart: _chart(
+        ChartKind.line,
+        series: <ChartSeries>[
+          _series(name: 'a'),
+          _series(name: 'b'),
+        ],
+        dataLabels: const ChartDataLabels(visible: true),
+      ),
+    );
+    final String written = utf8.decode(
+      writeDrawingChartSpace(lines, _office).bytes,
+    );
+
+    test('above in every series reads typed', () {
+      expect(above.allMatches(written), hasLength(2));
+      final DrawingChartRead read = _read(written);
+      expect(read.typed, lines);
+      expect(read.typed!.lineLabelsAbove, isTrue);
+    });
+
+    test('none, as Excel writes, reads typed and is written without', () {
+      final String none = written.replaceAll(above, '');
+      final DrawingChartRead read = _read(none);
+      expect(read.chart, lines.chart);
+      expect(read.typed, isNotNull);
+      expect(read.typed!.lineLabelsAbove, isFalse);
+      expect(read.typed, isNot(lines));
+      expect(
+        utf8.decode(writeDrawingChartSpace(read.typed!, _office).bytes),
+        none,
+      );
+    });
+
+    test('none in a combination reads typed too', () {
+      final DrawingChartSpace combination = DrawingChartSpace(
+        chart: Chart(
+          kind: ChartKind.combination,
+          series: <ChartSeries>[
+            _series(name: 'a').copyWith(kind: ChartKind.column),
+            _series(name: 'b').copyWith(kind: ChartKind.line),
+          ],
+          valueAxis: const ChartAxis(gridLines: true),
+          legend: const ChartLegend(visible: false),
+          dataLabels: const ChartDataLabels(visible: true),
+        ),
+      );
+      _expectRoundTrip(combination);
+      final String xml = utf8.decode(
+        writeDrawingChartSpace(combination, _office).bytes,
+      );
+      expect(above.allMatches(xml), hasLength(1));
+      final DrawingChartRead read = _read(xml.replaceAll(above, ''));
+      expect(read.typed!.lineLabelsAbove, isFalse);
+    });
+
+    test('another position, or one in some series only, gives a view', () {
+      for (final String other in <String>[
+        written.replaceAll(above, '<c:dLblPos val="r"/>'),
+        written.replaceFirst(above, ''),
+        written.replaceFirst(above, '<c:dLblPos val="b"/>'),
+      ]) {
+        final DrawingChartRead read = _read(other);
+        expect(read.chart, lines.chart);
+        expect(read.typed, isNull);
+      }
+    });
+  });
+
   group('print settings', () {
     test('a part without c:printSettings reads typed with them off', () {
       for (final bool on in <bool>[true, false]) {

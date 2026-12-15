@@ -438,11 +438,44 @@ checks what it shows. What it showed, each now what the writer writes:
 - **Shown data labels are each series' own `c:dLbls`** (charts 20, 21): the
   format code when set, a bare shape, the data label block, `c:showVal 1`,
   `c:showLeaderLines 0` and a `c15:leaderLines` extension of a 0.75 pt
-  `A6A6A6` line (`tx1` 35000/65000), and no `c:dLblPos`; the group's
-  `c:dLbls` keeps every flag off. The reader takes the first series' labels
+  `A6A6A6` line (`tx1` 35000/65000), and no `c:dLblPos` but a line's (next
+  item; a scatter chart's neither: Excel's default there is right of the
+  marker, as the layout draws it); the group's `c:dLbls` keeps every flag
+  off. The reader takes the first series' labels
   before the group's. Line and area charts use the same per-series form by
   analogy; no Excel chart shows it. The data label colour is `404040`, now
   the Office theme's.
+- **A line's shown labels are written above the point**: `c:dLblPos t` in each
+  line series' `c:dLbls`, after `c:txPr` and before the flags, in a line chart
+  and in the line group of a combination. Excel writes no position and then
+  draws a line's labels right of the point, some of them on the line (the
+  owner's screenshot, 2026-12-15, Excel for Mac 16.115.2, a line chart and a
+  column and line combination); the app draws them above, and the owner ruled
+  that the files do too. Column, bar, area, scatter and donut labels name no
+  position, a pie's `bestFit`. `chart_writer_test.dart` ("visible data labels
+  are each series' own dLbls", "in a combination only a line's labels name a
+  position, above"); the Open XML SDK checks a combination's on the chart
+  `tool/edit_model.dart` adds.
+  - *Reading.* A part whose line labels name no position, as Excel writes
+    them, still reads typed: `DrawingChartSpace.lineLabelsAbove` is `false`
+    and it is written again without one. One with `t` in every labelled line
+    series reads typed too. Another position, or one in some of the line
+    series only, gives a view and no typed form, as before.
+    `chart_reader_test.dart` ("a line's label position").
+  - *Saving and replacing.* A chart nothing replaced keeps the file's own
+    position, or none, byte for byte, and replacing a chart by an equal one is
+    no edit. `replaceChartAt` with another chart (XLSX and DOCX, by one
+    rule, `lineLabelsAboveAfter`) names no position when the chart it
+    replaces read typed and showed labels on its lines without one, and the
+    new chart shows labels on lines too: a new title on a line chart made in
+    Excel leaves the labels where Excel had them (decision 0009). Every other
+    replace, and `addChart`, names `t`: the old chart showed no labels on a
+    line, named `t`, or was a view only (another position is written as `t`).
+    `xlsx_sheet_charts_test.dart` and `charts_edit_test.dart` ("a replace
+    keeps a line's labels without a position where the file names none, and
+    else names it above"), `xlsx_sheet_charts_test.dart` ("a replaced chart's
+    line labels take the position when the chart before it showed none on a
+    line").
 - **J4 fields of the four kinds (estimates, not checked in Excel; the owner's
   J4 reference charts decide).** A line series' `smooth` is `c:smooth 1` (the
   group's stays 0); an area series' `smooth` writes nothing, as Excel's area

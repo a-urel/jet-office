@@ -1251,6 +1251,96 @@ void main() {
       expect(saved, isNot(contains('<c:printSettings>')));
     });
 
+    test("a replace keeps a line's labels without a position where the file "
+        'names none, and else names it above', () {
+      const String above = '<c:dLblPos val="t"/>';
+      final XlsxWorkbook source = XlsxWorkbook.open(_styledColumn());
+      source.sheets.single.replaceChartAt(
+        0,
+        source.sheets.single.charts.single.typed!.chart.copyWith(
+          kind: ChartKind.line,
+          dataLabels: const ChartDataLabels(visible: true),
+        ),
+      );
+      final String part = _text(source.save().bytes, 'xl/charts/chart1.xml');
+      expect(part, contains(above));
+      for (final (String position, bool typed) in <(String, bool)>[
+        ('', true),
+        (above, true),
+        ('<c:dLblPos val="r"/>', false),
+      ]) {
+        final String xml = part.replaceAll(above, position);
+        final XlsxWorkbook book = XlsxWorkbook.open(
+          _package(
+            _twoCell(_frame(2, 'rIdC')),
+            charts: <String, List<int>>{'rIdC': utf8.encode(xml)},
+          ),
+        );
+        final XlsxSheet sheet = book.sheets.single;
+        final XlsxSheetChart read = sheet.charts.single;
+        expect(read.typed != null, typed, reason: position);
+        if (typed) {
+          // An equal chart is no edit.
+          sheet.replaceChartAt(0, read.typed!.chart);
+        }
+        expect(_text(book.save().bytes, 'xl/charts/chart1.xml'), xml);
+        sheet.replaceChartAt(
+          0,
+          read.view!.copyWith(title: const ChartTitle(text: 'Yeni')),
+        );
+        final String saved = _text(book.save().bytes, 'xl/charts/chart1.xml');
+        expect(
+          RegExp('<c:dLblPos [^>]*>').allMatches(saved).map((m) => m[0]),
+          position.isEmpty ? isEmpty : <String>[above],
+          reason: position,
+        );
+      }
+    });
+
+    test("a replaced chart's line labels take the position when the chart "
+        'before it showed none on a line', () {
+      final XlsxWorkbook source = XlsxWorkbook.open(_styledColumn());
+      final Chart line = source.sheets.single.charts.single.typed!.chart
+          .copyWith(
+            kind: ChartKind.line,
+            dataLabels: const ChartDataLabels(visible: true),
+          );
+      source.sheets.single.replaceChartAt(0, line);
+      final String part = _text(
+        source.save().bytes,
+        'xl/charts/chart1.xml',
+      ).replaceAll('<c:dLblPos val="t"/>', '');
+      for (final (Chart between, bool named) in <(Chart, bool)>[
+        (line.copyWith(title: const ChartTitle(text: 'Yeni')), false),
+        (line.copyWith(dataLabels: const ChartDataLabels()), true),
+        (line.copyWith(kind: ChartKind.column), true),
+      ]) {
+        final XlsxWorkbook book = XlsxWorkbook.open(
+          _package(
+            _twoCell(_frame(2, 'rIdC')),
+            charts: <String, List<int>>{'rIdC': utf8.encode(part)},
+          ),
+        );
+        final XlsxSheet sheet = book.sheets.single..replaceChartAt(0, between);
+        expect(
+          _text(book.save().bytes, 'xl/charts/chart1.xml'),
+          isNot(contains('c:dLblPos')),
+        );
+        sheet.replaceChartAt(
+          0,
+          line.copyWith(title: const ChartTitle(text: 'Son')),
+        );
+        final String saved = _text(book.save().bytes, 'xl/charts/chart1.xml');
+        expect(saved.contains('<c:dLblPos val="t"/>'), named);
+        expect(
+          XlsxWorkbook.open(
+            book.save().bytes,
+          ).sheets.single.charts.single.typed,
+          isNotNull,
+        );
+      }
+    });
+
     test("a pie for Excel's column chart drops its style parts", () {
       final Uint8List input = _styledColumn();
       final XlsxWorkbook book = XlsxWorkbook.open(input);

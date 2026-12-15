@@ -401,6 +401,12 @@
 - DOCX: sections that together remove every row of a table inside a shown
   section over those rows remove the table; before, its last row stayed with
   its tags as written and no warning.
+- XLSX and DOCX charts: the shown data labels of a line series, in a line
+  chart or a combination, are written with their position, above the point
+  (`c:dLblPos t`), where the app draws them; without one Excel draws them
+  right of it. A chart read from a file keeps its own position, or none, and one
+  without still reads typed. `replaceChartAt` keeps the labels of such a chart
+  without a position while lines still show them, and else writes it.
 - DOCX (D7): `DocxBlock` has a new subtype, `DocxBlockContentControl`, and
   `DocxInline` one, `DocxInlineContentControl`; a content control that read as
   `DocxOpaqueBlock` or `DocxOpaqueInline` before reads as one now, so an

@@ -468,7 +468,7 @@ const Map<String, Map<String, int>> _pinned = <String, Map<String, int>>{
     'xl/worksheets/sheet1.xml': 2240545138,
     'xl/drawings/drawing1.xml': 145937723,
     'xl/charts/chart1.xml': 2182509888,
-    'xl/charts/chart2.xml': 1419736718,
+    'xl/charts/chart2.xml': 3225438934,
     'xl/charts/chart3.xml': 384893160,
     'xl/charts/chart4.xml': 4227904036,
     'xl/charts/chart5.xml': 415405619,

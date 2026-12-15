@@ -568,9 +568,10 @@ void main() {
     test('a scatter chart: its markers and placed labels by grid', () {
       // 10,000 markers spread over a large plot, one mark each, and almost
       // every label placed (9,999), so a scan of every marker or of every
-      // placed label shows. The grids make about 3 checks per label (26,792
-      // in all); checking every place against every marker makes 99,997,183
-      // (and took about 40 s), against every placed label 50,004,610.
+      // placed label shows. The grids make about 3 checks per label (25,365
+      // in all). When a label's first place was above its marker, checking
+      // every place against every marker made 99,997,183 (and took about
+      // 40 s), against every placed label 50,004,610.
       final (ChartLayout l, int checks) = counted(
         ChartKind.scatter,
         (int i) => (i * 7919 % 101).toDouble(),
@@ -724,6 +725,7 @@ void main() {
       ChartKind.bar,
       ChartKind.line,
       ChartKind.area,
+      ChartKind.scatter,
     ]) {
       for (final ChartGrouping g in ChartGrouping.values) {
         for (double w = 120; w <= 600; w += 120) {

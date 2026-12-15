@@ -300,6 +300,7 @@ final class DocxChartContent {
     this.dataReplaced = false,
     this.dropStyles = false,
     this.printSettings = false,
+    this.lineLabelsAbove = true,
   });
 
   /// What the chart shows, bound to its embedded workbook.
@@ -349,6 +350,11 @@ final class DocxChartContent {
   /// read typed.
   final bool printSettings;
 
+  /// Whether a line's shown data labels name their position, above the point
+  /// ([DrawingChartSpace.lineLabelsAbove]): a replace of a chart whose line
+  /// labels named none keeps them so ([lineLabelsAboveAfter]).
+  final bool lineLabelsAbove;
+
   /// The chart part this content writes as `chart{n}.xml`, its
   /// `c:externalData` naming [externalId] when it keeps none of its own.
   DrawingChart part(int n, {String? externalId}) => DrawingChart.created(
@@ -361,6 +367,7 @@ final class DocxChartContent {
           externalData ??
           DrawingChartExternalData(externalId ?? 'rId1', autoUpdate: false),
       printSettings: printSettings,
+      lineLabelsAbove: lineLabelsAbove,
     ),
     theme,
   );
@@ -462,6 +469,7 @@ DocxChartReplaceSource chartReplaceSource(DocxChartDrawing drawing) {
         autoTitle: content.autoTitle,
         externalData: content.externalData,
         printSettings: content.printSettings,
+        lineLabelsAbove: content.lineLabelsAbove,
       ),
       partNumber: n,
       added: part == null,

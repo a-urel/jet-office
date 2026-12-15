@@ -101,7 +101,9 @@ extension DocxRunCharts on DocxRun {
   /// typed, else `en-US`, ids from its number and no automatic title, and
   /// every relationship it has, but its chart style and colour style ones
   /// when [chart]'s kind is not the kind it showed. An added chart is built
-  /// again.
+  /// again. The data labels of a line name their position, above the point,
+  /// unless the part read typed, showed labels on its lines and named none:
+  /// then they stay without one, where Word puts them.
   ///
   /// The data goes where the chart's embedded workbook holds it (Q5 (a)): the
   /// block from the corner left of the first series' name cell (or above its
@@ -187,6 +189,7 @@ extension DocxRunCharts on DocxRun {
       dataReplaced: inPlace == null ? !source.added : source.dataReplaced,
       dropStyles: !source.added && source.readKind != chart.kind,
       printSettings: typed?.printSettings ?? false,
+      lineLabelsAbove: lineLabelsAboveAfter(typed, chart),
     );
     final DocxChartDrawing next = replacedChartDrawing(old, content);
     _swap(index, next);
@@ -279,6 +282,7 @@ DocxChartContent _content(
   bool dataReplaced = false,
   bool dropStyles = false,
   bool printSettings = false,
+  bool lineLabelsAbove = true,
 }) {
   final List<DrawingChartIssue> issues = DrawingChart.created(
     DrawingChartSpace(
@@ -290,6 +294,7 @@ DocxChartContent _content(
           externalData ??
           const DrawingChartExternalData('rId1', autoUpdate: false),
       printSettings: printSettings,
+      lineLabelsAbove: lineLabelsAbove,
     ),
     theme,
   ).issues;
@@ -307,6 +312,7 @@ DocxChartContent _content(
     dataReplaced: dataReplaced,
     dropStyles: dropStyles,
     printSettings: printSettings,
+    lineLabelsAbove: lineLabelsAbove,
   );
 }
 

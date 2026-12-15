@@ -610,6 +610,42 @@ void main() {
         ),
       );
       expect(xml, isNot(contains('c15:')));
+      // No position, so Excel draws its default, right of the marker (E4), as
+      // the layout does.
+      expect(xml, isNot(contains('c:dLblPos')));
+    });
+
+    test("in a combination only a line's labels name a position, above", () {
+      final String xml = _xml(
+        _write(
+          Chart(
+            kind: ChartKind.combination,
+            series: <ChartSeries>[
+              _excelSeries().copyWith(kind: ChartKind.column),
+              _excelSeries().copyWith(kind: ChartKind.area),
+              _excelSeries().copyWith(kind: ChartKind.line),
+              _excelSeries().copyWith(
+                kind: ChartKind.line,
+                axis: ChartAxisBinding.secondary,
+              ),
+            ],
+            secondaryValueAxis: const ChartAxis(),
+            dataLabels: const ChartDataLabels(visible: true),
+          ),
+        ),
+      );
+      _expectWellFormed(xml);
+      int lines = 0;
+      for (final Match g in RegExp(
+        r'<c:(bar|line|area)Chart>.*?</c:\1Chart>',
+      ).allMatches(xml)) {
+        final int series = _count(g[0]!, '<c:ser>');
+        final bool line = g[1] == 'line';
+        lines += line ? series : 0;
+        expect(_count(g[0]!, 'c:dLblPos'), line ? series : 0, reason: g[1]);
+      }
+      expect(lines, 2);
+      expect(_count(xml, '<c:dLblPos val="t"/>'), 2);
     });
 
     test('a smoothed series still writes c:smooth 0: a scatter draws no '
@@ -1088,7 +1124,17 @@ void main() {
               'vertOverflow="ellipsis" vert="horz" wrap="square" lIns="38100"',
             ),
           );
-          expect(labels, isNot(contains('dLblPos')));
+          // A line's labels are named above, where the app draws them (the
+          // owner's ruling, 2026-12-15); the other kinds take Excel's
+          // default.
+          expect(
+            labels,
+            contains(
+              kind == ChartKind.line
+                  ? '</c:txPr><c:dLblPos val="t"/><c:showLegendKey val="0"/>'
+                  : '</c:txPr><c:showLegendKey val="0"/>',
+            ),
+          );
           expect(
             labels,
             contains(
