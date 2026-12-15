@@ -14,6 +14,7 @@ import 'package:test/test.dart';
 
 import '../../../tool/src/part_compare.dart';
 import '../../support/read_xlsx.dart';
+import '../../support/timing.dart';
 import '../support/template_documents.dart';
 
 String _p(String text, {String rPr = ''}) =>
@@ -302,7 +303,8 @@ void main() {
     // Review of P3: each copy was inserted, and looked for, from the start of
     // its list, so the default copy limit took about 25 s. Each copy adds
     // one unit (a row, a block, an inline), so 100,000 items fit the limit.
-    final List<Object?> items = List<Object?>.filled(100000, 1);
+    // The time of 100,000 items is compared with that of 12,500, not with a
+    // limit in seconds, which a busy machine passes.
     for (final (String form, String body) in <(String, String)>[
       (
         'rows',
@@ -315,22 +317,28 @@ void main() {
       ('inline', '${_p('{{#a}}x{{/a}}')}${_p('son')}'),
     ]) {
       test(form, () {
-        final DocxDocument doc = DocxDocument.open(_bytes(body));
-        final Stopwatch watch = Stopwatch()..start();
-        final List<DocxWarning> warnings = fillTemplate(doc, <String, Object?>{
-          'a': items,
-        }, _turkish);
-        expect(watch.elapsed, lessThan(const Duration(seconds: 12)));
-        expect(warnings, isEmpty);
-        final List<DocxBlock> blocks = doc.body.blocks;
-        switch (form) {
-          case 'rows':
-            expect((blocks.first as DocxTable).rows, hasLength(100001));
-          case 'blocks':
-            expect(blocks, hasLength(100001));
-          default:
-            expect((blocks.first as DocxParagraph).text, 'x' * 100000);
+        Duration fill(int count) {
+          final DocxDocument doc = DocxDocument.open(_bytes(body));
+          final Map<String, Object?> data = <String, Object?>{
+            'a': List<Object?>.filled(count, 1),
+          };
+          final Stopwatch watch = Stopwatch()..start();
+          final List<DocxWarning> warnings = fillTemplate(doc, data, _turkish);
+          watch.stop();
+          expect(warnings, isEmpty);
+          final List<DocxBlock> blocks = doc.body.blocks;
+          switch (form) {
+            case 'rows':
+              expect((blocks.first as DocxTable).rows, hasLength(count + 1));
+            case 'blocks':
+              expect(blocks, hasLength(count + 1));
+            default:
+              expect((blocks.first as DocxParagraph).text, 'x' * count);
+          }
+          return watch.elapsed;
         }
+
+        expect(superlinearGrowth(fill, small: 12500, large: 100000), isNull);
       }, timeout: const Timeout(Duration(minutes: 2)));
     }
   });
@@ -338,23 +346,31 @@ void main() {
   test('16,000 sections list and fill in linear time', () {
     // Review of P3: the listing asked every section about every tag, so
     // opening this small template took about 10 s.
-    final Uint8List bytes = _bytes(
-      '${List<String>.filled(16000, _p('{{#a}}x{{v}}{{/a}}')).join()}'
-      '${_p('son')}',
-    );
-    final Stopwatch watch = Stopwatch()..start();
-    final DocxTemplate template = DocxTemplate(bytes);
-    expect(template.tags, hasLength(48000));
-    expect(
-      template.tags.where((DocxTemplateTag t) => t.text == '{{v}}').first.depth,
-      1,
-    );
-    final DocxResult filled = template.fill(<String, Object?>{
-      'a': true,
-      'v': 'V',
-    });
-    expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
-    expect(filled.warnings, isEmpty);
+    Duration listAndFill(int count) {
+      final Uint8List bytes = _bytes(
+        '${List<String>.filled(count, _p('{{#a}}x{{v}}{{/a}}')).join()}'
+        '${_p('son')}',
+      );
+      final Stopwatch watch = Stopwatch()..start();
+      final DocxTemplate template = DocxTemplate(bytes);
+      expect(template.tags, hasLength(3 * count));
+      expect(
+        template.tags
+            .where((DocxTemplateTag t) => t.text == '{{v}}')
+            .first
+            .depth,
+        1,
+      );
+      final DocxResult filled = template.fill(<String, Object?>{
+        'a': true,
+        'v': 'V',
+      });
+      watch.stop();
+      expect(filled.warnings, isEmpty);
+      return watch.elapsed;
+    }
+
+    expect(superlinearGrowth(listAndFill, small: 2000, large: 16000), isNull);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('copies without a bookmark are filled where they are', () {
@@ -611,17 +627,25 @@ void main() {
           '${List<String>.filled(5, _p('{{#a}}')).join()}'
           '${List<String>.generate(40, (int i) => _p('p$i')).join()}'
           '${List<String>.filled(5, _p('{{/a}}')).join()}${_p('son')}';
-      final Stopwatch watch = Stopwatch()..start();
-      final DocxDocument doc = DocxDocument.open(_bytes(body));
-      final List<DocxWarning> warnings = fillTemplate(doc, <String, Object?>{
-        'a': List<Object?>.generate(10, (int i) => i),
-      }, const FillSettings());
-      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
-      expect(
-        warnings.map((DocxWarning w) => w.code),
-        contains(DocxWarningCode.templateLimitExceeded),
-      );
-      expect(doc.body.blocks.length, lessThanOrEqualTo(100000 + 51));
+      // The time follows the limit: the work stops there, and is linear in
+      // the copies made until then.
+      Duration fill(int maxCopies) {
+        final Stopwatch watch = Stopwatch()..start();
+        final DocxDocument doc = DocxDocument.open(_bytes(body));
+        final List<DocxWarning> warnings = fillTemplate(doc, <String, Object?>{
+          'a': List<Object?>.generate(10, (int i) => i),
+        }, FillSettings(maxCopies: maxCopies));
+        watch.stop();
+        expect(
+          warnings.map((DocxWarning w) => w.code),
+          contains(DocxWarningCode.templateLimitExceeded),
+        );
+        expect(doc.body.blocks.length, lessThanOrEqualTo(maxCopies + 51));
+        return watch.elapsed;
+      }
+
+      expect(const FillSettings().maxCopies, 100000);
+      expect(superlinearGrowth(fill, small: 12500, large: 100000), isNull);
     }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('a section does not take the tags outside it need', () {

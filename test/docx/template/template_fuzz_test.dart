@@ -120,43 +120,47 @@ void main() {
     },
   );
 
-  test('mutated templates raise only DocxReadException', () async {
-    final List<String> failures = <String>[];
-    final EventLoopBreather breather = EventLoopBreather();
-    int refused = 0;
+  // One test per seed, so the timeout bounds one seed's cases and not all
+  // four, which passed it on a busy machine.
+  group('mutated templates raise only DocxReadException', () {
     for (final int seed in _seeds) {
-      for (final FuzzCase c in templateFuzzCases(seed, _cases)) {
-        final Stopwatch watch = Stopwatch()..start();
-        try {
-          exerciseTemplate(c.bytes);
-        } on DocxReadException {
-          // A file problem, reported as the template promises.
-          refused++;
-        } on Object catch (e) {
-          failures.add('seed ${c.seed} case ${c.index} (${c.mutation}): $e');
-        }
-        // A case over the bound runs again, as a busy machine can slow one
-        // run; only a case slow in every run is a hang.
-        final Duration? hang = confirmedHang(watch.elapsed, () {
+      test('seed $seed', () async {
+        final List<String> failures = <String>[];
+        final EventLoopBreather breather = EventLoopBreather();
+        int refused = 0;
+        for (final FuzzCase c in templateFuzzCases(seed, _cases)) {
+          final Stopwatch watch = Stopwatch()..start();
           try {
             exerciseTemplate(c.bytes);
-          } on Object {
-            // Reported by the first run.
+          } on DocxReadException {
+            // A file problem, reported as the template promises.
+            refused++;
+          } on Object catch (e) {
+            failures.add('seed ${c.seed} case ${c.index} (${c.mutation}): $e');
           }
-        });
-        if (hang != null) {
-          failures.add(
-            'seed ${c.seed} case ${c.index} (${c.mutation}): hang, '
-            '${hang.inMilliseconds} ms',
-          );
+          // A case over the bound runs again, as a busy machine can slow one
+          // run; only a case slow in every run is a hang.
+          final Duration? hang = confirmedHang(watch.elapsed, () {
+            try {
+              exerciseTemplate(c.bytes);
+            } on Object {
+              // Reported by the first run.
+            }
+          });
+          if (hang != null) {
+            failures.add(
+              'seed ${c.seed} case ${c.index} (${c.mutation}): hang, '
+              '${hang.inMilliseconds} ms',
+            );
+          }
+          // Chrome runs every suite on this thread: give the others a turn.
+          await breather.breathe();
         }
-        // Chrome runs every suite on this thread: give the others a turn.
-        await breather.breathe();
-      }
+        printOnFailure('$refused of $_cases refused');
+        expect(failures, isEmpty);
+        // Most cases must reach the fill, not stop at a refused file.
+        expect(refused, lessThan(_cases ~/ 2));
+      }, timeout: const Timeout(Duration(minutes: 4)));
     }
-    printOnFailure('$refused of ${_seeds.length * _cases} refused');
-    expect(failures, isEmpty);
-    // Most cases must reach the fill, not stop at a refused file.
-    expect(refused, lessThan(_seeds.length * _cases ~/ 2));
-  }, timeout: const Timeout(Duration(minutes: 4)));
+  });
 }

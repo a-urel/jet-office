@@ -358,38 +358,45 @@ void main() {
     expect(parts.difference(mutated), isEmpty);
   });
 
-  test('mutated files raise only DocxReadException', () async {
-    final List<String> failures = <String>[];
-    final EventLoopBreather breather = EventLoopBreather();
+  // One test per seed, so the timeout bounds one seed's cases: all four
+  // shared six minutes and take over three on a free machine. One seed takes
+  // about a minute there, spread evenly over its cases, and several under
+  // heavy load, hence the timeout. It is no hang check: a single slow case is
+  // reported by name below.
+  group('mutated files raise only DocxReadException', () {
     for (final int seed in _seeds) {
-      for (final FuzzCase c in docxFuzzCases(seed, _cases)) {
-        final Stopwatch watch = Stopwatch()..start();
-        try {
-          exerciseDocx(c.bytes);
-        } on DocxReadException {
-          // A file problem, reported as the document promises.
-        } on Object catch (e) {
-          failures.add('seed ${c.seed} case ${c.index} (${c.mutation}): $e');
-        }
-        // A case over the bound runs again, as a busy machine can slow one
-        // run; only a case slow in every run is a hang.
-        final Duration? hang = confirmedHang(watch.elapsed, () {
+      test('seed $seed', () async {
+        final List<String> failures = <String>[];
+        final EventLoopBreather breather = EventLoopBreather();
+        for (final FuzzCase c in docxFuzzCases(seed, _cases)) {
+          final Stopwatch watch = Stopwatch()..start();
           try {
             exerciseDocx(c.bytes);
-          } on Object {
-            // Reported by the first run.
+          } on DocxReadException {
+            // A file problem, reported as the document promises.
+          } on Object catch (e) {
+            failures.add('seed ${c.seed} case ${c.index} (${c.mutation}): $e');
           }
-        });
-        if (hang != null) {
-          failures.add(
-            'seed ${c.seed} case ${c.index} (${c.mutation}): hang, '
-            '${hang.inMilliseconds} ms',
-          );
+          // A case over the bound runs again, as a busy machine can slow one
+          // run; only a case slow in every run is a hang.
+          final Duration? hang = confirmedHang(watch.elapsed, () {
+            try {
+              exerciseDocx(c.bytes);
+            } on Object {
+              // Reported by the first run.
+            }
+          });
+          if (hang != null) {
+            failures.add(
+              'seed ${c.seed} case ${c.index} (${c.mutation}): hang, '
+              '${hang.inMilliseconds} ms',
+            );
+          }
+          // Chrome runs every suite on this thread: give the others a turn.
+          await breather.breathe();
         }
-        // Chrome runs every suite on this thread: give the others a turn.
-        await breather.breathe();
-      }
+        expect(failures, isEmpty);
+      }, timeout: const Timeout(Duration(minutes: 15)));
     }
-    expect(failures, isEmpty);
-  }, timeout: const Timeout(Duration(minutes: 6)));
+  });
 }
