@@ -1369,6 +1369,147 @@ each one's workbook.
 | 2026-12-14 | Word for Mac 16.114.4 | `build/c3/owner/*.docx` (seven) | ok | Each as before, with `Model chart` at its end (`North` and `South` over `a`, `b`, `c`, 15.24 by 8.89 cm); no repair prompt. |
 | 2026-12-14 | Word for Mac 16.114.4 | Save in Word | ok | `c3_charts`, `c3_floating`, `c3_template_filled`, `c3_edit_data`, `chart_reference_edited` and one owner file: a word changed, saved to a copy, closed, reopened; no repair prompt, the charts as before, Edit Data opening the workbook, the header chart's too. |
 
+## D7 reference file
+
+D7 makes content controls typed (decision
+[`0030`](decisions/0030-docx-content-controls.md), point 8). The only control
+in an owner file is Word's page number gallery, so what Word writes for every
+other kind is an estimate until the owner makes
+`content_controls_reference.docx` by the steps below. D7's reading part is
+built meanwhile; the part that writes and creates controls waits for the file.
+
+The steps are in Turkish, for Word for Mac with a Turkish interface, with the
+English names in brackets. The Turkish menu names were written without the
+owner's Word at hand: where one differs, the English name decides. Every
+control is told apart by its kind, its title and its text, never by its colour.
+
+### Adımlar: `content_controls_reference.docx`
+
+Genel kurallar:
+
+- Belgeye gerçek kişi, müşteri ya da firma bilgisi yazmayın; yalnızca
+  aşağıdaki metinleri kullanın.
+- Adımlarda yazmayan hiçbir ayarı (renk, stil, yazı tipi) değiştirmeyin.
+- Bir denetimin başlığını vermek için: denetimin içine tıklayın, Geliştirici >
+  Özellikler (Developer > Properties), "Başlık" (Title) kutusuna adı yazın.
+  "Etiket" (Tag) kutusunu 12. adım dışında boş bırakın.
+- Bir denetimden çıkmak için sağ ok tuşuna, metnin sonundan sonra bir kez daha
+  basın; sonra Return ile yeni paragrafa geçin. Her denetim kendi
+  paragrafında, önüne yazılan etiketten sonra durur.
+
+1. **Önce Word'ünüzün ne sunduğunu yazın.** Word > Hakkında (About Word)
+   penceresindeki sürümü not edin. Word > Tercihler > Şerit ve Araç Çubuğu
+   (Preferences > Ribbon & Toolbar) içinde "Geliştirici" (Developer) sekmesini
+   açın. Bu sekmede şu denetimlerden hangileri var, hangileri yok, tek tek
+   yazın: zengin metin (Rich Text), düz metin (Plain Text), resim (Picture),
+   onay kutusu (Check Box), birleşik giriş kutusu (Combo Box), açılan liste
+   (Drop-Down List), tarih seçici (Date Picker), yinelenen bölüm (Repeating
+   Section). "Eski" (Legacy) form alanları sayılmaz, onları kullanmayın.
+
+   **Eksik varsa:** tüm dosyayı Windows için Word'de aynı adımlarla yapın,
+   kaydedin, sonra Mac'teki Word'de açıp bir boşluk yazıp silerek yeniden
+   kaydedin. Windows yoksa web için Word'ü deneyin. O da yoksa Mac'in
+   sunduklarıyla devam edin ve olmayan her denetimin adımını atlayın; atlanan
+   adımları not edin. Hangi yolu kullandığınızı yazın.
+2. Dosya > Yeni Belge (File > New Document). Hemen masaüstüne
+   `content_controls_reference.docx` adıyla kaydedin (Dosya > Farklı Kaydet,
+   biçim "Word Belgesi (.docx)"). `İçerik denetimleri referans belgesi.` yazıp
+   Return'e basın.
+3. **Düz metin.** `Düz metin: ` yazın, bir düz metin denetimi ekleyin, başlığı
+   `Düz metin`, içine `Kuzey Yapı` yazın.
+4. **Zengin metin.** `Zengin metin: ` yazın, bir zengin metin denetimi ekleyin,
+   başlığı `Zengin metin`, içine `Bu kelime kalın` yazın ve yalnızca `kalın`
+   kelimesini kalın yapın.
+5. **İşaretli onay kutusu.** `İşaretli kutu: ` yazın, bir onay kutusu ekleyin,
+   başlığı `İşaretli kutu`, kutuyu tıklayıp işaretleyin.
+6. **Boş onay kutusu.** `Boş kutu: ` yazın, bir onay kutusu ekleyin, başlığı
+   `Boş kutu`, işaretlemeyin.
+7. **Açılan liste.** `Açılır liste: ` yazın, bir açılan liste ekleyin, başlığı
+   `Açılır liste`. Özellikler'de üç öğe ekleyin; görünen ad ve değer (Display
+   Name, Value) sırasıyla: `Kuzey` ve `K`, `Güney` ve `G`, `Doğu` ve `D`. Word'ün
+   kendi koyduğu ilk öğeyi ("Bir öğe seçin" gibi) silmeyin. Listeden `Güney`
+   öğesini seçin.
+8. **Birleşik giriş kutusu.** `Birleşik kutu: ` yazın, bir birleşik giriş kutusu
+   ekleyin, başlığı `Birleşik kutu`, 7. adımdaki üç öğeyi ekleyin. Listeden
+   seçmeyin, içine `Batı` yazın.
+9. **Tarih.** `Tarih: ` yazın, bir tarih seçici ekleyin, başlığı `Tarih`.
+   Özellikler'de dili Türkçe, biçimi `15 Aralık 2026` gibi görünen biçim seçin
+   (`d MMMM yyyy`). Takvimden 15 Aralık 2026 gününü seçin.
+10. **Resim.** `Resim: ` yazın, bir resim denetimi ekleyin, başlığı `Resim`,
+    içine kişisel olmayan küçük bir PNG koyun.
+11. **Kilitli ve boş bırakılan.** `Kilitli: ` yazın, bir düz metin denetimi
+    ekleyin, başlığı `Kilitli`, içine `Değişmez` yazın, sonra Özellikler'de iki
+    kilit kutusunu da işaretleyin: "İçerik denetimi silinemez" (Content control
+    cannot be deleted) ve "İçerik düzenlenemez" (Contents cannot be edited).
+    Yeni paragrafta `İstem: ` yazın, bir düz metin denetimi ekleyin, başlığı
+    `İstem`, içine hiçbir şey yazmayın: Word'ün kendi istem metni görünsün.
+12. **Etiketli.** `Etiketli: ` yazın, bir düz metin denetimi ekleyin, başlığı
+    `Etiketli`, "Etiket" (Tag) kutusuna `{{firma.unvan}}`, içine `Firma adı`
+    yazın.
+13. **Blok.** İki paragraf yazın: `Blok birinci paragraf.` ve `Blok ikinci
+    paragraf.` İkisini birlikte, ikincinin paragraf işareti de içinde olacak
+    biçimde seçin ve bir zengin metin denetimi ekleyin; başlığı `Blok`.
+14. **Belge özelliğine bağlı denetim.** `Belge başlığı: ` yazın. Ekle > Hızlı
+    Bölümler > Belge Özelliği > Başlık (Insert > Quick Parts > Document Property
+    > Title) varsa ekleyin ve içine `Referans başlığı` yazın. Mac'te bu menü
+    yoksa: `Belge başlığı: ` satırını silin, Ekle > Kapak Sayfası (Insert >
+    Cover Page) ile bir kapak ekleyin, başlık alanına `Referans başlığı` yazın,
+    yazar ve şirket alanlarını silin. Hangisini yaptığınızı not edin.
+15. **Tablo.** Üç satır, iki sütunluk bir tablo ekleyin.
+    - 1. satır: ilk hücreye `Hücre içinde`, ikinci hücreye önce `Önce ` yazın,
+      ardından bir düz metin denetimi ekleyin; başlığı `Hücre içi`, metni `bir`.
+    - 2. satır: ilk hücreye `Bütün hücre`, ikinci hücreye `iki` yazın. İkinci
+      hücreyi bütünüyle seçin (hücrenin sol iç kenarına tıklayarak) ve bir düz
+      metin denetimi ekleyin; başlığı `Bütün hücre`.
+    - 3. satır: hücrelere `Satır` ve `üç` yazın. Yinelenen bölüm denetimi varsa
+      bütün satırı seçip ekleyin; başlığı `Yinelenen satır`. Yoksa satırı böyle
+      bırakın ve not edin.
+16. Tablodan sonraki paragrafa `Son.` yazın. Belge tabloyla bitmemeli.
+17. **Üst bilgi.** Üst kenar boşluğuna çift tıklayın, `Üst bilgi: ` yazın, bir
+    düz metin denetimi ekleyin; başlığı `Üst bilgi`, metni `Üst metin`. Üst
+    bilgiyi kapatın.
+18. Kaydedin ve Word'ü kapatın.
+
+### Gördüklerinizi yazın
+
+Dosyayı masaüstünden yeniden açın, hiçbir şeyi değiştirmeden şunları yazın:
+
+- Word sürümü, dosyanın yapıldığı yol (Mac, Windows ya da web) ve 1. adımdaki
+  denetim listesi;
+- belgedeki sırayla her denetim için: başlığı, türü ve görünen metni (`İstem`
+  için Word'ün istem metni; kutular için işaretli ya da boş);
+- `Açılır liste` açılınca görünen öğeler, ilk öğe de içinde;
+- `Kilitli` denetimine yazmayı deneyince ne olduğu;
+- atlanan adımlar.
+
+Belgeyi kaydetmeden kapatın.
+
+### Dosyayı yerine koyun
+
+1. Masaüstündeki `content_controls_reference.docx` dosyasını
+   `test/fixtures/owner/docx/` klasörüne kopyalayın.
+2. Commit yapmayın. Kopyaladığınızı ve yukarıdaki notları oturuma yazın.
+
+The text draft (`tool/draft_expected_docx.dart`), its confirmation by the owner,
+the manifest entry and the commit follow then, with the owner's approval.
+
+### What it settles
+
+- the `w:sdtPr` Word writes for each kind and the order of its children;
+- a checkbox's glyph run (its fonts and `w:hint`), for both states;
+- the placeholder style's id in a Turkish Word, and `w:placeholder`;
+- whether a list keeps `w:lastValue`, and what its first item is;
+- the form of a date's `w:fullDate`, `w:dateFormat` and `w:lid`;
+- whether a plain text control writes `w:text/@w:multiLine`;
+- how a bound control names its store;
+- whether a control over a whole cell stands around the cell (`w:tc`) or inside
+  it, which decides how often an ordinary user meets the controls D7 leaves
+  opaque (decision 0030, point 5).
+
+### Results
+
+Not recorded yet.
+
 ## Results
 
 One row per file or check. `Result` is `ok`, `sorun` (a problem) or `not

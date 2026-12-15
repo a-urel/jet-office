@@ -54,8 +54,13 @@ loading, `JetChartDefaults`, a git dependency at one full commit sha for
 every listed package with a tag as its label, and a migration guide; scatter
 styles and a bar chart's secondary axis move to J6; the consumer's move is
 its own scope; supersedes 0014's J5 sentence and its export-look sentence
-for rounded ends, and 0017's "J4 and J5 keep their scope") before any
-design change.
+for rounded ends, and 0017's "J4 and J5 keep their scope") and `0030`
+(the order of the features of `0022`: content controls, table of contents,
+notes, comments, tracked changes; and D7, DOCX content controls as typed
+containers, six kinds created, a bound one unbound when written, filled by a
+template inside and by a `w:tag` in braces, those around rows and cells
+opaque; supersedes parts of `0010` and `0024` to `0027`) before any design
+change.
 
 Phase 3, the workbook model, is complete at W6 (proof and release readiness):
 its names are fixed, so a rename of a public name of `XlsxWorkbook` is breaking
