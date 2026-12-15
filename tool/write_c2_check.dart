@@ -7,7 +7,7 @@
 ///
 /// - `c2_kinds.xlsx`, `c2_data.xlsx`, `c1_kinds.xlsx`, `c1_options.xlsx`:
 ///   the chart fixtures of `allFixtures()`, every chart added by the model.
-/// - `c2_dashboard.xlsx`: a dashboard as Monépro would export it. The sheet
+/// - `c2_dashboard.xlsx`: a dashboard as an app would export it. The sheet
 ///   `Veri` holds the data of eight charts, written by
 ///   `XlsxSheet.writeChartData`; the sheet `Pano`, active, holds the charts,
 ///   two across, bound to those cells: a clustered column, a stacked bar, a
@@ -17,8 +17,8 @@
 ///   frame is named after the chart of the gallery app
 ///   (`packages/jet_charts_flutter/example/lib/gallery.dart`) whose data and
 ///   title it shows (`_chartNames`); the line's theme is the light one of
-///   the app's Monépro look page (`monepro.dart`), copied here, as this
-///   package never depends on the app.
+///   the app's dashboard page (`dashboard.dart`) as it was at C2, copied
+///   here, as this package never depends on the app.
 /// - `c2_edited/`: the owner's `chart_reference.xlsx` and
 ///   `chart_reference_j4.xlsx` (`test/fixtures/owner/charts/`) edited in one
 ///   transaction of the sheet `Veri`: chart 1 replaced by a pie of its first
@@ -162,10 +162,12 @@ List<ChartSeries> _three() => <ChartSeries>[
   _series('West', _quarters, <double?>[5, 7, 6, 13]),
 ];
 
-/// The light theme of the gallery app's Monépro look page
-/// (`packages/jet_charts_flutter/example/lib/monepro.dart`): its palette,
-/// font family and colours, with fixed colours in the file.
-final ChartTheme _moneproLight = ChartTheme.fromColors(
+/// The light theme of the gallery app's dashboard page
+/// (`packages/jet_charts_flutter/example/lib/dashboard.dart`) as it was at
+/// C2: its palette, font family and colours, with fixed colours in the
+/// file. The page has moved on since (J5: another font, translucent
+/// areas); this copy stays as the owner's C2 check saw it.
+final ChartTheme _dashboardLight = ChartTheme.fromColors(
   palette: <ChartColor>[
     ChartColor.rgb(0x2563EB),
     ChartColor.rgb(0x10B981),
@@ -215,7 +217,7 @@ List<(Chart, ChartTheme)> _dashboardCharts() => <(Chart, ChartTheme)>[
         ),
       ],
     ),
-    _moneproLight,
+    _dashboardLight,
   ),
   (
     Chart(
