@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- J5: `AGENTS.md`'s open list is "Open after J5": a bar chart's secondary
+  axis and Excel's other scatter styles move to J6 (decision 0029); the
+  negative slice and a two-series donut's ring order are confirmed.
 - J5: `sliceShares` is public (decision 0029, point 4): the share of the
   whole each slice of a pie or donut takes, the value `minShare` compares, so
   that `jet_office` writes a file whose deleted labels are the slices the
@@ -43,7 +46,7 @@
   a scatter chart draws both axis lines in it); `sliceLabelContrast` (on by
   default; the Office theme turns it off, so a label inside a slice is
   `404040`, as Excel writes it).
-- J4 (for Monépro): `ChartSeries.pointColorKeys`, a `ChartTheme.semantic`
+- J4 (for an app's dashboards): `ChartSeries.pointColorKeys`, a `ChartTheme.semantic`
   colour per point, resolved by `ChartTheme.pointColorOf` (a point colour
   wins); `ChartTooltip.series` and `category`.
 

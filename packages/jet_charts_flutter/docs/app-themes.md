@@ -71,8 +71,8 @@ hidden text is listed in the layout's `hidden` and reachable through the
 tooltip. Choose a text and a `holeSizePercent` that fit at the tile's size.
 `ChartDataLabels(showPercent: true)` writes each slice's share, `showValue:
 false` leaves the amount out, and `minShare: 0.1` leaves slices under 10 %
-unlabelled (a screen-only option: a file written by `jet_office` does not carry
-it). Slice gaps are the theme's `sliceBorderWidth`, the outline of every slice
+unlabelled (a file written by `jet_office` writes those slices' labels as
+deleted, and reads the file back as the smallest labelled share). Slice gaps are the theme's `sliceBorderWidth`, the outline of every slice
 in the background colour (1.5 pt by default, Excel's). A pie's leader lines are
 the theme's `leaderLine` (its `axisLine` unless the theme names one). A label
 inside a slice reads against it (the lighter or darker of the label colour and

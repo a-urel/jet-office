@@ -28,12 +28,15 @@ yet.
 ## Status
 
 Milestone J4 is done, its values checked against Excel for Mac (E1 and E2,
-`docs/excel-checks.md`; the secondary axis and a numeric scatter not yet): pie, donut, sparkline,
+`docs/excel-checks.md`; the secondary axis and a numeric scatter by E3): pie, donut, sparkline,
 scatter and combination charts, a series' own kind, the secondary value axis,
 smooth lines, point colours, translucent areas with an edge line, percent data
 labels with `minShare`, a donut's `holeSizePercent` and `centerText`, and
 `ChartTheme.fromColors` for an app's own light and dark themes
-(`packages/jet_charts_flutter/docs/app-themes.md`). The J2 notes below stay
+(`packages/jet_charts_flutter/docs/app-themes.md`). Milestone J5 adds rounded
+bar ends on screen (`ChartTheme.barCornerRadius`) and a pie's `minShare` in
+files; an app that moves its charts here from another library starts with
+`packages/jet_charts_flutter/docs/migrating.md`. The J2 notes below stay
 true.
 
 Milestone J2 is done. The package exports the chart model, the theme (with the

@@ -5,11 +5,13 @@
 // `test/`.
 // ignore_for_file: invalid_use_of_visible_for_testing_member
 
-/// A dashboard page of 12 chart tiles at 320 by 200, in an app's theme
+/// A dashboard page of chart tiles at 320 by 200, in an app's theme
 /// (`ChartTheme.fromColors`): the time of each tile's first frame and of a
-/// data change, and, on the VM, the memory the page takes over an empty page
-/// with each chart's own text measurer and with one shared measurer
-/// (decision 0029, point 7).
+/// data change, of the J5 page of 14 tiles (the 12 of P3 and, from P4, a
+/// column chart with rounded ends and a pie with a label threshold), and, on
+/// the VM, the memory the page of 12 takes over an empty page with each
+/// chart's own text measurer and with one shared measurer (decision 0029,
+/// point 7).
 ///
 /// Records figures and fails on nothing (`docs/benchmark.md`). The gate does
 /// not run it.
@@ -38,7 +40,11 @@ import 'src/rss_probe.dart';
 const int _warmUp = 3;
 const int _runs = 10;
 const Size _tile = Size(320, 200);
-const Size _page = Size(4 * 320, 3 * 200);
+const Size _page = Size(4 * 320, 4 * 200);
+
+/// The tiles of P3's page, whose memory the probe measures (decision 0029,
+/// point 7); the page of J5 adds two after them.
+const int _p3Tiles = 12;
 
 /// The memory probe's variant, from `--dart-define`; empty skips the probe.
 const String _variant = String.fromEnvironment('JET_DASHBOARD_VARIANT');
@@ -56,6 +62,12 @@ final ChartTheme _theme = ChartTheme.fromColors(
   text: ChartColor.rgb(0x1F2937),
   background: ChartColor.rgb(0xFFFFFF),
 ).copyWith(areaOpacity: 0.3, areaLine: true);
+
+/// [_theme] with rounded bar ends of 6 pt, the J5 column tile's own.
+final ChartTheme _rounded = _theme.copyWith(barCornerRadius: 6);
+
+/// The theme of tile [i]: [_rounded] for the rounded column, else [_theme].
+ChartTheme _themeOf(int i) => _names[i] == 'rounded column' ? _rounded : _theme;
 
 const List<String> _months = <String>[
   'Oca',
@@ -92,7 +104,8 @@ List<double?> _wave(int count, double base, double phase) => <double?>[
     base + 30 * ((i * 7 + phase * 13) % 17) / 17 + (i % 11) * 2 + phase,
 ];
 
-/// The 12 tiles of the page; [factor] scales every value, for a data change.
+/// The 14 tiles of the page; [factor] scales every value, for a data change.
+/// The first [_p3Tiles] are P3's.
 List<Chart> _tiles(double factor) {
   List<double?> scaled(List<double?> values) => <double?>[
     for (final double? v in values) v == null ? null : v * factor,
@@ -257,10 +270,43 @@ List<Chart> _tiles(double factor) {
       ],
       categoryAxis: const ChartAxis(formatCode: 'd mmm'),
     ),
+    Chart(
+      kind: ChartKind.column,
+      title: const ChartTitle(text: 'Kanal'),
+      valueAxis: const ChartAxis(gridLines: true),
+      series: <ChartSeries>[
+        _series('Mağaza', const <Object>[
+          'Ç1',
+          'Ç2',
+          'Ç3',
+          'Ç4',
+        ], scaled(<double?>[120, 135.5, 150, 142])),
+        _series('Online', const <Object>[
+          'Ç1',
+          'Ç2',
+          'Ç3',
+          'Ç4',
+        ], scaled(<double?>[80, 96, 110.25, 131])),
+      ],
+    ),
+    Chart(
+      kind: ChartKind.pie,
+      title: const ChartTitle(text: 'Pasta eşik'),
+      series: <ChartSeries>[
+        _series('Satış', const <Object>[
+          'Kuzey',
+          'Güney',
+          'Doğu',
+          'Batı',
+          'Merkez',
+        ], scaled(<double?>[50, 30, 12, 5, 3])),
+      ],
+      dataLabels: const ChartDataLabels(visible: true, minShare: 0.1),
+    ),
   ];
 }
 
-/// The page: the tiles in a grid of 4 by 3, each built by [tile].
+/// The page: the tiles in a grid of 4 across, each built by [tile].
 Widget _pageOf(List<Chart> charts, Widget Function(int i, Chart c) tile) =>
     Directionality(
       textDirection: TextDirection.ltr,
@@ -346,6 +392,8 @@ const List<String> _names = <String>[
   'combination',
   'pie, labels',
   'line, 365 days',
+  'rounded column',
+  'pie, threshold',
 ];
 
 void main() {
@@ -364,13 +412,13 @@ void main() {
         final double f = await _timed(
           tester,
           _pageOf(<Chart>[before[t]], (int i, Chart c) {
-            return JetChart(chart: c, theme: _theme);
+            return JetChart(chart: c, theme: _themeOf(t));
           }),
         );
         final Stopwatch watch = Stopwatch()..start();
         await tester.pumpWidget(
           _pageOf(<Chart>[after[t]], (int i, Chart c) {
-            return JetChart(chart: c, theme: _theme);
+            return JetChart(chart: c, theme: _themeOf(t));
           }),
         );
         // The data change animates; its frames count too.
@@ -399,11 +447,17 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       final double f = await _timed(
         tester,
-        _pageOf(before, (int i, Chart c) => JetChart(chart: c, theme: _theme)),
+        _pageOf(
+          before,
+          (int i, Chart c) => JetChart(chart: c, theme: _themeOf(i)),
+        ),
       );
       final Stopwatch watch = Stopwatch()..start();
       await tester.pumpWidget(
-        _pageOf(after, (int i, Chart c) => JetChart(chart: c, theme: _theme)),
+        _pageOf(
+          after,
+          (int i, Chart c) => JetChart(chart: c, theme: _themeOf(i)),
+        ),
       );
       await tester.pumpAndSettle();
       watch.stop();
@@ -413,7 +467,7 @@ void main() {
       }
     }
     print(
-      'page of 12 tiles: first ${_ms(_median(first))}, '
+      'page of ${before.length} tiles: first ${_ms(_median(first))}, '
       'change ${_ms(_median(change))}',
     );
   });
@@ -422,8 +476,10 @@ void main() {
     'memory probe: RSS over an empty page and live painters',
     (WidgetTester tester) async {
       _useViewOf(tester, _page);
-      final List<Chart> before = _tiles(1);
-      final List<Chart> after = _tiles(1.25);
+      // P3's page of 12, so the figures of decision 0029, point 7, stay
+      // comparable.
+      final List<Chart> before = _tiles(1).sublist(0, _p3Tiles);
+      final List<Chart> after = _tiles(1.25).sublist(0, _p3Tiles);
       // The empty page: the same grid of empty tiles, after one text laid
       // out in the theme's font, so the text engine's one-time cost is in
       // the baseline and the delta is the charts'.

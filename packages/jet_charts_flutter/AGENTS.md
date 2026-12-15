@@ -46,7 +46,22 @@ app's own lines under a tooltip's rows, in the box and the screen reader
 nodes; `lib/src/interaction.dart`) and `docs/app-themes.md` (how an app builds
 its themes; its code is `test/app_themes_doc_test.dart`).
 
-## Open for J5, C2 and C3
+J5 (decision 0029) is built; its Excel check E4 is open
+(`example/TALIMATLAR_J5.md`, the owner's steps). It added rounded bar ends,
+drawn as an `RRect` (`paintChartPrimitives`) and moved by
+`lerpChartPrimitives`; `JetChart.fontFamilyFallback`, and a new layout with a
+new text measurer when the system's fonts change; `JetChartDefaults`, the
+theme, locale, strings and font fallback of the charts under it (values only:
+each chart keeps its own measurer, as a shared one saved no memory,
+`docs/benchmark.md`, "Dashboard"), with `JetChart.locale` and `strings`
+nullable; the gallery's J5 charts and its Dashboard page
+(`example/lib/dashboard.dart`, 14 tiles under `JetChartDefaults`); the
+dashboard benchmark (`benchmark/dashboard_benchmark_test.dart`,
+`benchmark/dashboard_memory.sh`); and `docs/migrating.md`, how an app moves
+its charts here (its code is `test/migrating_doc_test.dart`, and its export
+blocks the root's `test/docs/migrating_export_doc_test.dart`).
+
+## Open after J5
 
 - The owner's J3 gallery check against Excel for Mac is done and recorded
   (`packages/jet_charts_core/docs/excel-checks.md`, "Milestone checks"); its
@@ -77,17 +92,17 @@ its themes; its code is `test/app_themes_doc_test.dart`).
   a state look shows; the Chrome benchmark run copies the file into `test/` by
   hand.
 - Each `JetChart` owns a `FlutterTextMeasurer` whose cache holds up to 2048
-  painters; consider one shared measurer per text scaler, and measure a
-  dashboard's memory.
+  painters; a shared one was measured on a dashboard and saved nothing, so
+  it is not shared (`docs/benchmark.md`, "Dashboard").
 - The Office chart border is the grid line colour, `dark1` with `lumMod`
   0.15 and `lumOff` 0.85 (`D9D9D9`), bound to the file theme; the tooltip's
   border is the theme's own (`ChartTooltipStyle.border`): the Office theme sets
   `D9D9D9`, and another theme (`ChartTheme.fromColors` sets its grid line
   colour) sets its own.
 - J4: the owner's E1 and E2 are recorded and their differences fixed (the
-  core's `AGENTS.md`, "Open for J5, C2 and C3", lists what stays unread and
-  what else is open: other scatter styles, a bar chart's secondary axis,
-  rounded corners, gradients, writing the kinds in DrawingML).
+  core's `AGENTS.md`, "Open after J5", lists what stays unread and what else
+  is open). J6: Excel's other scatter styles and a bar chart's secondary
+  axis. Not done: gradient fills.
 - Minor and deferred from J4: `JetChart._onFocusChange` calls `setState`
   every time, and the focus tests need two pumps; no tests for a leader line
   hidden before the end of an animation or for `fillOpacity` kept in the lerp;
@@ -97,14 +112,16 @@ its themes; its code is `test/app_themes_doc_test.dart`).
   Flutter copy of the fuzz generator has no commit hash in its provenance;
   the sparkline column width is
   approximate (`x14` sparklines are cell features, so `sparkline_area` shows
-  as a line in Excel) and the page's palette is not Monépro's own.
+  as a line in Excel).
 
 ## The gallery app
 
 `example/` is the app `jet_charts_gallery` (macOS) for the owner's side-by-side
 check against Excel for Mac, with `example/tool/write_excel_gallery.dart`,
 which writes the same charts as Excel's own default charts; its README says
-what it holds and `example/TALIMATLAR.md` holds the owner's steps. It is a
+what it holds and `example/TALIMATLAR.md` holds the owner's steps
+(`example/TALIMATLAR_J5.md` the J5 ones). Its Dashboard page shows 14 tiles
+of an app's look under `JetChartDefaults`, with an overlap count. It is a
 workspace member of its own, with `archive` as a dependency; this package's
 `lib/` and guard tests do not cover it. Its tests run with
 `(cd example && flutter test)`.
@@ -143,9 +160,12 @@ with the input minimized, then fix it.
 `benchmark/chart_benchmark_test.dart` times layout (cold and warm text cache)
 and paint recording for dashboard charts, two large series, a 10,000-point
 scatter chart and a pie of 60 slices. It records
-figures and fails on nothing; the gate does not run it. Run it with
-`flutter test benchmark`; how to run it in Chrome and the recorded figures are
-in `docs/benchmark.md`.
+figures and fails on nothing; the gate does not run it.
+`benchmark/dashboard_benchmark_test.dart` times the gallery's dashboard page
+(its first frame and a change of data, per tile and for the page), and
+`benchmark/dashboard_memory.sh` measures its memory. Run the timings with
+`flutter test benchmark`; how to run them in Chrome, the memory script and
+the recorded figures are in `docs/benchmark.md`.
 
 ## The quality gate
 
@@ -175,7 +195,7 @@ Never report work as done without running these and reading the output.
 - **Flutter's widgets layer, web-safe.** Nothing under `lib/` imports a
   `dart:` library other than `dart:ui`, `dart:math`, `dart:async` and
   `dart:collection`, or `package:flutter/material.dart` or
-  `package:flutter/cupertino.dart` (Monépro has its own design system).
+  `package:flutter/cupertino.dart` (an app brings its own design system).
   `dart:io` and `dart:html` never. Enforced by
   `test/architecture/platform_imports_test.dart`.
 - **Runtime dependencies are `flutter`, `jet_charts_core` and `jet_core`.**

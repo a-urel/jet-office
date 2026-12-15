@@ -18,8 +18,9 @@ Komutların hepsi deponun kök klasöründen çalışır.
    ```
 
    Beklenen çıktı:
-   `Wrote gallery.xlsx with 28 charts and 2 sparklines to build/excel_gallery.`
-   (J3'teki 16 grafik ve J4'ün 14 yeni grafiği; J4 bölümü aşağıda.)
+   `Wrote gallery.xlsx with 32 charts and 2 sparklines to build/excel_gallery.`
+   (J3'teki 16 grafik, J4'ün 14 yeni grafiği ve J5'in 4 grafiği; J4 bölümü
+   aşağıda, J5'inki `TALIMATLAR_J5.md` dosyasında.)
 
    Depo `.claude` altındaysa Excel dosyayı oradan açamayabilir. O zaman dışarı
    kopyala ve kopyayı aç:
@@ -129,7 +130,7 @@ serili halkada ilk seri en içteki halkadır; mini grafik çizgisi 0,75 punttur.
    ```
 
    Beklenen çıktı:
-   `Wrote gallery.xlsx with 28 charts and 2 sparklines to build/excel_gallery.`
+   `Wrote gallery.xlsx with 32 charts and 2 sparklines to build/excel_gallery.`
    ve `1 file(s), no errors.`
 
 2. Uygulamayı başlat:
@@ -169,8 +170,9 @@ Her grafikte J3'teki genel noktalara (renkler, gösterge, başlık, yazı tipi,
   - ortadaki metin (`Toplam 45`): Excel'de yoktur. Bunu karşılaştırma, geri
     kalanını karşılaştır;
   - `donut_center`'ın üçüncü dilimi bilerek kırmızıdır (`C0392B`);
-    `donut_center`'da %10'dan küçük dilimlerin etiketi uygulamada gizlenir,
-    Excel'de gizlenmez: bu fark beklenir;
+    `donut_center`'da %10'dan küçük dilimlerin etiketi uygulamada gizlenir;
+    J5'ten beri dosya da bu etiketleri siler, Excel'de de görünmemeleri
+    gerekir;
   - `donut_two_series`: hangi seri içte, hangisi dışta.
 - `sparkline_line`, `sparkline_area` (mini grafik): Excel'de grafik değil,
   `D2` hücresindeki mini grafiktir (Ekle > Mini Grafikler > Çizgi). Uygulamada
@@ -228,23 +230,23 @@ mı) Excel'in kendi grafiğinden ayrıldığını yaz, örneğin
 `pie_basic: Excel'in kendi pastasında kenar beyaz ve kalın; uygulamada ince`.
 Dosyayı kaydetme.
 
-### Monépro görünümü
+### Pano sayfası
 
-Uygulamanın üstündeki `Monépro look` düğmesi ayrı bir sayfa açar:
-`donut_center`, `sparkline_area`, `line_smooth` ve `combo_column_line`, açık ve
-koyu bir uygulama temasında. Excel'de karşılığı yoktur; yalnızca ekranda bak.
-Sayfanın üst satırı `DM Sans` yazı tipinin bulunup bulunmadığını söyler (uygulama
-bu yazı tipini içermez). Şunlara bak: yazılar okunuyor mu, koyu temada renkler
-yeterince ayrışıyor mu, alan saydamlığı (`sparkline_area`) göze hoş geliyor mu,
-üst üste binen bir şey var mı (`overlaps: 0` yazmalı).
+Uygulamanın üstündeki `Dashboard` düğmesi ayrı bir sayfa açar: 14 küçük
+grafikten oluşan bir pano, açık ve koyu bir uygulama temasında. Excel'de
+karşılığı yoktur; yalnızca ekranda bak. Sayfanın üst satırı `Inter` yazı
+tipinin bulunup bulunmadığını söyler (uygulama bu yazı tipini içermez).
+Şunlara bak: yazılar okunuyor mu, üst üste binen bir şey var mı (her
+grafiğin altında `overlaps: 0` yazmalı). J5'in sorduğu şeyler
+`TALIMATLAR_J5.md` dosyasındadır.
 
 ### Ne gönderilecek
 
 J3'teki gibi: her farkı bir satıra `ad: ne farklı` biçiminde yaz, örneğin
 `pie_basic: Excel'de ilk dilim saat 3'te başlıyor`. Fark yoksa `fark yok`
-yaz. Monépro sayfası için ayrı satırlar yaz, örneğin
-`monepro donut_center (dark): etiketler zor okunuyor`. Excel'in tam sürümünü,
-uygulamanın üst satırını ve Monépro sayfasının üst satırını da yaz. Dosyayı
+yaz. Pano sayfası için ayrı satırlar yaz, örneğin
+`pano donut_channels (dark): etiketler zor okunuyor`. Excel'in tam sürümünü,
+uygulamanın üst satırını ve pano sayfasının üst satırını da yaz. Dosyayı
 kaydetmeden kapat. Sonuç, seninle birlikte
 `packages/jet_charts_core/docs/excel-checks.md` dosyasına yazılır; E1 dosyası
 gelince oradaki tahminler de düzeltilir.

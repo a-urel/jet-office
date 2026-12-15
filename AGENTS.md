@@ -101,10 +101,25 @@ workbook built in `lib/src/office_charts/`, decision 0028;
 against the owner's `chart_reference.docx`: its Word check
 (`tool/write_c3_check.dart`, `docs/word-checks.md`, "C3") is recorded
 completely (2026-12-14).
+Milestone J5 (decision 0029: rounded bar ends on screen only, a pie's
+`minShare` written as deleted labels and read back as the smallest labelled
+share, font loading, `JetChartDefaults`, a git dependency at one full commit
+sha, a migration guide) is built; its Excel check E4
+(`tool/write_j5_check.dart`, the steps in
+`packages/jet_charts_flutter/example/TALIMATLAR_J5.md`, the results in
+`docs/excel-checks.md`, "J5", and the core's `docs/excel-checks.md`, "J5
+values") is open. An app depends on the packages by git, every listed jet
+package at the same full 40-character sha with its own `path:` (decision
+0029, point 8); `tool/consume_check.sh <sha>` resolves them together in a
+throwaway app and proves a tag is refused (`--pubspec <ref>` prints the
+pubspec it would use; `test/tool/consume_check_script_test.dart` tests it).
 `packages/jet_charts_flutter` is its Flutter backend (decision 0016), with its
-own `AGENTS.md`; milestones J3 and J4 are done. This
+own `AGENTS.md`; milestones J3 and J4 are done, J5 is built. This
 package never depends on it. `packages/jet_charts_flutter/docs/app-themes.md`
-is the guide for an app's themes and charts.
+is the guide for an app's themes and charts, and
+`packages/jet_charts_flutter/docs/migrating.md` for an app that moves its
+charts there from another library (its export code is mirrored by
+`test/docs/migrating_export_doc_test.dart`).
 
 Consumers: Monépro (list and dashboard export, spreadsheet import, document
 templates) and later `jet_print` (report export to XLSX/DOCX). `jet_office`
@@ -515,6 +530,20 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   and the owner's steps are in `docs/word-checks.md`, "C3". Exit 2 on
   unusable arguments, 1 on any error. `test/tool/write_c3_check_test.dart`
   (VM) tests it.
+- `tool/write_j5_check.dart <out-dir>` writes the files of the owner's J5
+  Excel check E4 (`build/j5`): `j5_charts.xlsx` (the fixture: a pie and a
+  donut whose small slices' labels are deleted by `minShare`, and a column
+  chart in an app theme with rounded ends, square in the file),
+  `j5_charts.docx` (the same charts in a Word document, each under its
+  title) and `reference/`: the owner's `chart_reference_j5.xlsx` saved
+  unchanged, and `chart_reference_j5_edited.xlsx`, its pie replaced by one at
+  `minShare` 0.2 and a column chart `Eklenen grafik` added; without the
+  reference file it says so and exits 0. It is not part of the CI chain;
+  `dotnet run --project tool/ooxml_validate -- build/j5` and `... --
+  build/j5/reference` validate its output, and the owner's steps are in
+  `packages/jet_charts_flutter/example/TALIMATLAR_J5.md`. Exit 2 on unusable
+  arguments, 1 on any error. `test/tool/write_j5_check_test.dart` (VM) tests
+  it.
 - `tool/compare_text.dart` compares LibreOffice's text export of every DOCX
   fixture (`txt:Text (encoded):UTF8`) with its `<name>.expected.txt`, or its
   `<name>.libreoffice.txt` (`DocxFixture.libreOfficeText`: list labels such as

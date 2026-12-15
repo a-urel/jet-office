@@ -356,6 +356,17 @@
   the owner's J5 part in the chart fuzz corpus, and a test that the deletes
   equal the slices the layout draws without a label.
 
+#### J5, the owner's check and the migration guide
+
+- `tool/write_j5_check.dart` writes the files of the owner's J5 Excel check
+  E4: the `j5_charts` workbook, the same charts in a Word document, and the
+  owner's `chart_reference_j5.xlsx` saved unchanged and edited (its pie
+  replaced at `minShare` 0.2, a chart added). `docs/excel-checks.md` gains
+  the "J5" section the owner fills.
+- `test/docs/migrating_export_doc_test.dart` mirrors the export code of
+  `packages/jet_charts_flutter/docs/migrating.md` and writes it to XLSX and
+  DOCX.
+
 ### Changed
 
 - DOCX (C3): `DocxRunContent` has a new subtype, `DocxChartDrawing`; a chart

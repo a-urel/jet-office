@@ -1,7 +1,7 @@
 /// The gallery app of the owner's side-by-side check against Excel for Mac:
 /// every chart of `gallery.dart` drawn by `JetChart` at Excel's default size,
 /// with the overlaps `findOverlaps` finds (none, or the layout is wrong) and
-/// the labels the layout hid, and a "Monépro look" page (`monepro.dart`).
+/// the labels the layout hid, and a dashboard page (`dashboard.dart`).
 library;
 
 import 'package:jet_charts_core/jet_charts_core.dart';
@@ -9,8 +9,8 @@ import 'package:jet_charts_flutter/jet_charts_flutter.dart';
 import 'package:jet_core/jet_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'dashboard.dart';
 import 'gallery.dart';
-import 'monepro.dart';
 
 void main() {
   runApp(const GalleryApp());
@@ -93,10 +93,10 @@ final class _GalleryPageState extends State<GalleryPage> {
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (BuildContext context) =>
-                    MoneproPage(measurer: _measurer),
+                    DashboardPage(measurer: _measurer),
               ),
             ),
-            child: const Text('Monépro look'),
+            child: const Text('Dashboard'),
           ),
           const SizedBox(width: 16),
           const Text('Türkçe (tr-TR)'),
@@ -200,66 +200,122 @@ final class _EntryView extends StatelessWidget {
   }
 }
 
-/// The "Monépro look" page: the charts of [moneproCharts] in
-/// [moneproLightTheme] and [moneproDarkTheme], side by side, with a line that
-/// says whether the font [moneproFontFamily] was found. Excel has no such
-/// theme: this page is compared with nothing, only looked at.
-final class MoneproPage extends StatelessWidget {
+/// The dashboard page: the tiles of [dashboardTiles] at [dashboardTileSize]
+/// in [dashboardLightTheme] and then in [dashboardDarkTheme], each look
+/// under a `JetChartDefaults` that gives its charts the theme, `tr-TR` and
+/// Turkish texts, as an app sets them once for a page; only `column_rounded`
+/// sets a theme of its own. A line says whether the font
+/// [dashboardFontFamily] was found. Excel has no such theme: this page is
+/// compared with nothing, only looked at.
+final class DashboardPage extends StatelessWidget {
   /// Creates the page, measuring with [measurer].
-  const MoneproPage({required this.measurer, super.key});
+  const DashboardPage({required this.measurer, super.key});
 
   /// The measurer of the overlap counts and the font check.
   final FlutterTextMeasurer measurer;
 
   @override
   Widget build(BuildContext context) {
-    final bool found = fontFound(measurer, moneproFontFamily);
+    final bool found = fontFound(measurer, dashboardFontFamily);
     return Scaffold(
-      appBar: AppBar(title: const Text('Monépro look')),
+      appBar: AppBar(title: const Text('Dashboard')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: <Widget>[
           Text(
             found
-                ? 'Font $moneproFontFamily found.'
-                : 'Font $moneproFontFamily not found: Flutter draws a '
+                ? 'Font $dashboardFontFamily found.'
+                : 'Font $dashboardFontFamily not found: Flutter draws a '
                       'fallback font.',
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
-          for (final GalleryEntry entry in moneproCharts())
-            Wrap(
-              spacing: 24,
-              children: <Widget>[
-                for (final (String look, ChartTheme theme)
-                    in <(String, ChartTheme)>[
-                      ('light', moneproLightTheme),
-                      ('dark', moneproDarkTheme),
-                    ])
-                  ColoredBox(
-                    color: Color(0xFF000000 | theme.background.rgb),
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle(
-                        color: Color(0xFF000000 | theme.axisLabels.color.rgb),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: _EntryView(
-                          caption: '${entry.name} ($look)',
-                          chart: entry.chart,
-                          theme: moneproTheme(theme, entry),
-                          size: entry.size,
-                          locale: FormatLocale.trTR,
-                          strings: JetChartStrings.tr,
-                          measurer: measurer,
-                        ),
-                      ),
+          for (final (String look, ChartTheme theme) in <(String, ChartTheme)>[
+            ('light', dashboardLightTheme),
+            ('dark', dashboardDarkTheme),
+          ])
+            ColoredBox(
+              color: Color(0xFF000000 | theme.background.rgb),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  color: Color(0xFF000000 | theme.axisLabels.color.rgb),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: JetChartDefaults(
+                    theme: theme,
+                    locale: FormatLocale.trTR,
+                    strings: JetChartStrings.tr,
+                    child: Wrap(
+                      spacing: 16,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        for (final DashboardTile tile in dashboardTiles())
+                          _TileView(
+                            caption: '${tile.name} ($look)',
+                            tile: tile,
+                            theme: tile.themeIn(theme),
+                            measurer: measurer,
+                          ),
+                      ],
                     ),
                   ),
-              ],
+                ),
+              ),
             ),
         ],
       ),
+    );
+  }
+}
+
+/// A dashboard tile: its caption, its chart, which sets no theme, locale or
+/// strings of its own but the rounded tile's theme, and its overlap count,
+/// laid out in [theme], the theme the chart is drawn in.
+final class _TileView extends StatelessWidget {
+  const _TileView({
+    required this.caption,
+    required this.tile,
+    required this.theme,
+    required this.measurer,
+  });
+
+  final String caption;
+  final DashboardTile tile;
+  final ChartTheme theme;
+  final FlutterTextMeasurer measurer;
+
+  @override
+  Widget build(BuildContext context) {
+    final ChartLayout layout = layoutChart(
+      tile.chart,
+      theme: theme,
+      size: dashboardTileSize,
+      measurer: measurer,
+      locale: FormatLocale.trTR,
+    );
+    final int overlaps = findOverlaps(layout.primitives, layout.size).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(caption, style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        SizedBox(
+          width: dashboardTileSize.width,
+          height: dashboardTileSize.height,
+          child: JetChart(
+            chart: tile.chart,
+            theme: tile.ownTheme ? theme : null,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'overlaps: $overlaps',
+          style: TextStyle(
+            color: overlaps == 0 ? null : const Color(0xFFB00020),
+          ),
+        ),
+      ],
     );
   }
 }

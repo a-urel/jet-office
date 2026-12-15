@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Measures the memory of the dashboard benchmark's page of 12 tiles over an
-# empty page, with each chart's own text measurer and with one shared
-# measurer (decision 0029, point 7; docs/benchmark.md, "Dashboard").
+# Measures the memory of the dashboard benchmark's page of 12 tiles (P3's;
+# the J5 page of 14 is timed only) over an empty page, with each chart's own
+# text measurer and with one shared measurer (decision 0029, point 7; docs/benchmark.md, "Dashboard").
 #
 # Each sample is one `flutter test` process, as a process's resident set size
 # does not shrink back once it has grown; the variants take turns, five

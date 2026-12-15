@@ -695,9 +695,27 @@ String _chartXml(GalleryEntry entry) {
       '${round && shown ? _leaderLines : ''}';
   // A pie's labels go where Excel finds best ("Best Fit", E1 chart 7); a
   // doughnut takes no label position.
-  final String seriesLabels = !labels
+  // A label the screen leaves out under minShare is a deleted point label,
+  // first in the series' labels, as Excel writes one deleted by hand
+  // (`chart_reference_j5.xlsx`; its extLst of ids is left out here).
+  String deletes(ChartSeries series) {
+    if (!round ||
+        dataLabels.minShare <= 0 ||
+        !(dataLabels.showValue || dataLabels.showPercent)) {
+      return '';
+    }
+    final List<double?> shares = sliceShares(series.values.values);
+    return <String>[
+      for (int i = 0; i < shares.length; i++)
+        if (shares[i] case final double? share
+            when share == null || share <= 0 || share < dataLabels.minShare)
+          '<c:dLbl><c:idx val="$i"/><c:delete val="1"/></c:dLbl>',
+    ].join();
+  }
+
+  String seriesLabels(ChartSeries series) => !labels
       ? ''
-      : '<c:dLbls>$_noShape${_txPr(75000, 25000, _labelBodyPr)}'
+      : '<c:dLbls>${deletes(series)}$_noShape${_txPr(75000, 25000, _labelBodyPr)}'
             '${pie ? '<c:dLblPos val="bestFit"/>' : ''}'
             '${flags(shown: true)}</c:dLbls>';
   final String groupLabels = '<c:dLbls>${flags(shown: false)}</c:dLbls>';
@@ -733,21 +751,22 @@ String _chartXml(GalleryEntry entry) {
     final String body = switch (chart.kind) {
       ChartKind.pie || ChartKind.donut =>
         '${<String>[for (int i = 0; i < count; i++) _slicePoint(series, i)].join()}'
-            '$seriesLabels$cat$val',
+            '${seriesLabels(series)}$cat$val',
       // Excel's scatter chart with markers only: the series line has no
       // fill (E1, chart 4).
       ChartKind.scatter =>
         '<c:spPr><a:ln w="25400" cap="rnd"><a:noFill/><a:round/></a:ln>'
             '<a:effectLst/></c:spPr>${_circleMarker(_accent(s))}'
-            '$seriesLabels$cat$val$smooth',
+            '${seriesLabels(series)}$cat$val$smooth',
       _ => switch (kind) {
         ChartKind.line =>
           '${_seriesShape(kind, s, combination: chart.kind == ChartKind.combination)}'
-              '$seriesLabels$cat$val$smooth',
-        ChartKind.area => '${_seriesShape(kind, s)}$seriesLabels$cat$val',
+              '${seriesLabels(series)}$cat$val$smooth',
+        ChartKind.area =>
+          '${_seriesShape(kind, s)}${seriesLabels(series)}$cat$val',
         _ =>
           '${_seriesShape(kind, s)}<c:invertIfNegative val="0"/>'
-              '$seriesLabels$cat$val',
+              '${seriesLabels(series)}$cat$val',
       },
     };
     sers.add('<c:ser><c:idx val="$s"/><c:order val="$s"/>$tx$body</c:ser>');

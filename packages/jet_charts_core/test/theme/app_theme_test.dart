@@ -13,7 +13,7 @@ ChartTheme dark({
     palette:
         palette ??
         <ChartColor>[ChartColor.rgb(0x2563EB), ChartColor.rgb(0x16A34A)],
-    fontFamily: 'DM Sans',
+    fontFamily: 'Inter',
     text: ChartColor.rgb(0xE5E7EB),
     background: ChartColor.rgb(0x0B0F19),
     gridLine: gridLine,
@@ -24,12 +24,12 @@ ChartTheme dark({
 void main() {
   test('fromColors builds an app theme', () {
     final ChartTheme theme = dark();
-    expect(theme.axisLabels.fontFamily, 'DM Sans');
+    expect(theme.axisLabels.fontFamily, 'Inter');
     expect(theme.axisLabels.color.rgb, 0xE5E7EB);
     expect(theme.axisLabels.size, 9);
     expect(theme.legendText.size, 9);
     expect(theme.dataLabels.size, 9);
-    expect(theme.dataLabels.fontFamily, 'DM Sans');
+    expect(theme.dataLabels.fontFamily, 'Inter');
     expect(theme.titleText.size, 14);
     expect(theme.titleText.color.rgb, 0xE5E7EB);
     final int expected =
@@ -43,7 +43,7 @@ void main() {
     expect(theme.background.rgb, 0x0B0F19);
     expect(theme.tooltip.background.rgb, 0x0B0F19);
     expect(theme.tooltip.border.rgb, expected);
-    expect(theme.tooltip.text.fontFamily, 'DM Sans');
+    expect(theme.tooltip.text.fontFamily, 'Inter');
     expect(theme.tooltip.text.size, 10);
     expect(theme.tooltip.text.color.rgb, 0xE5E7EB);
     expect(theme.exportColors, ChartExportColors.fixed);

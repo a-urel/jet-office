@@ -127,7 +127,14 @@ const String turkishAmountFormat = '#,##0 "₺"';
 /// [turkishAmountFormat]), then the 14 J4 charts of that file, with the same
 /// names, data and themes: a smooth line, translucent areas, pies, donuts,
 /// sparklines (at [sparklineSize]), scatter charts, combination charts and a
-/// secondary value axis.
+/// secondary value axis, then that file's two J5 charts of rounded bar ends
+/// (`column_rounded` and `bar_rounded_stacked`, the Office theme with
+/// `barCornerRadius` set: rounded on screen, square in the workbook), and
+/// `pie_threshold`, the owner's J5 reference pie (`chart_reference_j5.xlsx`:
+/// `Kuzey` 50, `Güney` 30, `Doğu` 12, `Batı` 5, `Merkez` 3) with labels under
+/// 10 % left out (`minShare` 0.1), on screen and in the workbook, and
+/// `scatter_labels`, `scatter_basic` with its values labelled, for J5's look
+/// check of where a scatter chart's labels sit.
 List<GalleryEntry> galleryEntries() => <GalleryEntry>[
   _entry('column_clustered', _column()),
   _entry('column_stacked', _column(grouping: ChartGrouping.stacked)),
@@ -392,27 +399,7 @@ List<GalleryEntry> j4Entries() => <GalleryEntry>[
     theme: ChartTheme.office.copyWith(areaOpacity: 0.1),
     size: sparklineSize,
   ),
-  _entry(
-    'scatter_basic',
-    Chart(
-      kind: ChartKind.scatter,
-      title: const ChartTitle(text: 'Price and volume'),
-      series: <ChartSeries>[
-        _series(
-          'North',
-          <Object>[1, 2, 3.5, 5, 7],
-          <double?>[12, 18, 9, 15, 21],
-        ),
-        _series(
-          'South',
-          <Object>[1.5, 3, 4, 6, 8],
-          <double?>[8, 11, 14, 10, 6],
-        ),
-      ],
-      // Excel's default scatter has grid lines on both axes (E1, chart 4).
-      categoryAxis: const ChartAxis(gridLines: true),
-    ),
-  ),
+  _entry('scatter_basic', _scatterBasic()),
   _entry(
     'scatter_dates',
     Chart(
@@ -488,6 +475,51 @@ List<GalleryEntry> j4Entries() => <GalleryEntry>[
       secondaryValueAxis: const ChartAxis(title: 'Units'),
     ),
   ),
+  _entry(
+    'column_rounded',
+    _column(
+      title: 'Rounded ends',
+      series: <ChartSeries>[
+        _series('Profit', _quarters, <double?>[14, -6, 9, 1]),
+        _series('Cash', _quarters, <double?>[-3, 8, 12, 5]),
+      ],
+    ),
+    theme: ChartTheme.office.copyWith(barCornerRadius: 4),
+  ),
+  _entry(
+    'bar_rounded_stacked',
+    _column(
+      kind: ChartKind.bar,
+      grouping: ChartGrouping.stacked,
+      title: 'Rounded stack',
+      series: <ChartSeries>[
+        _series('North', _quarters, <double?>[12, 18, -4, 15]),
+        _series('South', _quarters, <double?>[8, -5, -6, 10]),
+        _series('West', _quarters, <double?>[5, 7, 6, 0]),
+      ],
+    ),
+    theme: ChartTheme.office.copyWith(barCornerRadius: 6),
+  ),
+  _entry(
+    'pie_threshold',
+    Chart(
+      kind: ChartKind.pie,
+      title: const ChartTitle(text: 'Pasta eşik'),
+      series: <ChartSeries>[
+        _series(
+          'Satış',
+          const <String>['Kuzey', 'Güney', 'Doğu', 'Batı', 'Merkez'],
+          <double?>[50, 30, 12, 5, 3],
+        ),
+      ],
+      dataLabels: const ChartDataLabels(visible: true, minShare: 0.1),
+    ),
+  ),
+  // J5's look check (E4): where a scatter chart's value labels sit.
+  _entry(
+    'scatter_labels',
+    _scatterBasic().copyWith(dataLabels: const ChartDataLabels(visible: true)),
+  ),
 ];
 
 const List<String> _months = <String>[
@@ -498,3 +530,16 @@ const List<String> _months = <String>[
   'Mayıs',
   'Haziran',
 ];
+
+/// The scatter chart of `scatter_basic`: two series, each with its own x
+/// values.
+Chart _scatterBasic() => Chart(
+  kind: ChartKind.scatter,
+  title: const ChartTitle(text: 'Price and volume'),
+  series: <ChartSeries>[
+    _series('North', <Object>[1, 2, 3.5, 5, 7], <double?>[12, 18, 9, 15, 21]),
+    _series('South', <Object>[1.5, 3, 4, 6, 8], <double?>[8, 11, 14, 10, 6]),
+  ],
+  // Excel's default scatter has grid lines on both axes (E1, chart 4).
+  categoryAxis: const ChartAxis(gridLines: true),
+);

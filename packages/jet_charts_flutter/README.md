@@ -63,3 +63,11 @@ widget test must pump a fixed duration rather than `pumpAndSettle`.
 `ChartTheme.fromColors`, a donut with a total, a sparkline, smooth lines and
 translucent areas, compact amounts and dates in Turkish, and how to test a
 chart with animations disabled.
+
+## Moving an app's charts here
+
+`docs/migrating.md` is for an app that draws its charts with another Flutter
+chart library: how to depend on these packages by git at one commit, its
+themes and fonts, a table from the other library's ideas to this one's,
+states, accessibility and export, and what is not there yet, with a way
+round each.

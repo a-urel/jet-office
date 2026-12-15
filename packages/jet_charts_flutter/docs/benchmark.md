@@ -135,15 +135,20 @@ pie 60 slices             1280x720       247    12.50     12.90      9.80     10
 
 ## Dashboard (J5)
 
-`benchmark/dashboard_benchmark_test.dart` is a dashboard page: 12 tiles of 320
-by 200 in a grid of 4 by 3, in an app's theme (`ChartTheme.fromColors`,
-fictional colours, `areaOpacity` 0.3 with `areaLine`; default test font): two
+`benchmark/dashboard_benchmark_test.dart` is a dashboard page: 14 tiles of 320
+by 200 in a grid of 4 by 4 (12 in a grid of 4 by 3 until P4 of J5), in an
+app's theme (`ChartTheme.fromColors`, fictional colours, `areaOpacity` 0.3
+with `areaLine`; default test font): two
 donuts with a total in the centre and a 10 % label threshold, a sparkline,
 a smooth area and two smooth areas, a clustered column, a stacked bar, a
 column with a secondary axis, a scatter chart, a column and line
 combination, a pie with percent labels and a line of 365 days with date
-categories. It answers decision 0029, point 7: whether the charts under
-`JetChartDefaults` should share one text measurer.
+categories; P4 of J5 added a clustered column with rounded bar ends
+(`barCornerRadius` 6, its own theme) and a pie whose labels under 10 % are
+hidden (`minShare`). It answers decision 0029, point 7: whether the charts
+under `JetChartDefaults` should share one text measurer. The memory probe
+measures the first 12 tiles only, so its figures stay those the decision was
+taken on.
 
 ### Run it
 
@@ -167,7 +172,7 @@ rm -r test/zz_dashboard_benchmark_test.dart test/src
 - **Time.** Per tile, alone on the page: the first frame (`pumpWidget` of a
   `JetChart` where there was none) and a data change (every value times
   1.25, pumped until its animation has settled, every frame counted); then
-  the same for the whole page of 12. 3 warm-up runs, then 10 timed; the
+  the same for the whole page (12 tiles, 14 since P4). 3 warm-up runs, then 10 timed; the
   median, in milliseconds.
 - **Memory.** `dashboard_memory.sh` runs the file's memory probe in a
   `flutter test` process of its own per sample, as a process's resident set
@@ -242,8 +247,41 @@ line, 365 days      94.70   65.30
 page of 12 tiles: first 133.70, change 110.10
 ```
 
+Time with the J5 tiles (P4): Apple M3 Pro, macOS 27.2.1, Flutter 3.50.1.
+Date: 2026-12-15, load average about 7 when timed. The page is now 14 tiles.
+The memory probe, re-run the same day on its 12 tiles, gave 55.5, 28.0 and
+28.6 MiB with 1008, 1008 and 896 painters: the figures above.
+
+```
+VM (ms, median of 10)            Chrome (ms, median of 10)
+tile                first change  first change
+donut, total         4.54   6.00   5.20   7.90
+donut, total         3.40   4.57   3.80   5.90
+sparkline            5.15   7.04   5.20   7.50
+smooth area          4.72   5.42   5.70   7.30
+smooth areas         4.92   6.61   5.00   7.40
+clustered column     3.63   4.50   3.30   5.50
+stacked bar          3.35   3.96   3.50   5.60
+column, 2nd axis     3.05   3.83   4.30   6.00
+scatter              7.15   8.48  11.30  15.00
+combination          3.30   3.64   4.30   6.00
+pie, labels          2.24   2.67   3.50   5.30
+line, 365 days      25.70  11.63  93.70  65.80
+rounded column       1.88   2.43   2.90   4.80
+pie, threshold       1.92   2.27   2.70   4.40
+page of 14 tiles: VM first 59.06, change 43.99; Chrome first 135.60, change 114.90
+```
+
+A first run that day, under a load average near 100, gave about twice these
+VM times; these are from a quieter re-run.
+
 ### Reading the figures
 
+- **The J5 tiles are cheap.** The rounded column and the pie with a
+  threshold draw their first frame in about 2 ms on the VM and 3 ms in
+  Chrome, among the cheapest tiles: a rounded bar is one path instead of a
+  rectangle, and the hidden labels are fewer texts to place. The page of 14
+  stays near the page of 12 in Chrome (136 against 134 ms).
 - **The shared measurer is not built.** Decision 0029, point 7, builds it
   only if it cuts both the RSS growth and the live painters by at least
   20 %. Sharing cut the painters by 11 % (1008 to 896: only the texts that

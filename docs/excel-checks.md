@@ -1544,6 +1544,44 @@ The owner's result, filled by the owner only (and a row per file under
 
 Every step is done; C2's owner check is complete.
 
+## J5
+
+The label threshold in files and rounded bar ends (decision 0029): a pie's
+and a donut's labels under `ChartDataLabels.minShare` are written as deleted
+point labels and read back as a threshold; rounded bar ends are drawn on
+screen only, so every file holds them square. Open each file in Excel for
+Mac, and the document in Word for Mac, and record the result below; a repair
+prompt is a model or writer bug. The owner's steps, in Turkish, are
+`packages/jet_charts_flutter/example/TALIMATLAR_J5.md` (steps 1 to 5 and 7
+here; the gallery's go in `packages/jet_charts_core/docs/excel-checks.md`,
+"J5 values"). Run this first:
+
+```bash
+dart run tool/write_j5_check.dart build/j5
+dotnet run --project tool/ooxml_validate -- build/j5
+dotnet run --project tool/ooxml_validate -- build/j5/reference
+```
+
+The files, all in `build/j5/`:
+
+- `j5_charts.xlsx`: the `j5_charts` fixture. On `Veri`, the pie
+  `Pasta eşik` (Kuzey 50, Güney 30, Doğu 12, Batı 5, Merkez 3, `minShare`
+  0.1: Batı and Merkez unlabelled), the donut `Halka eşik` of 2025 and 2026
+  (2025's Batı and Merkez and 2026's Doğu and Merkez unlabelled) and the
+  column chart `Kanal` in an app theme with `barCornerRadius` 6, square in
+  the file.
+- `j5_charts.docx`: the same three charts in a Word document, each with its
+  embedded workbook.
+- `reference/chart_reference_j5.xlsx`: the owner's file saved unchanged;
+  `reference/chart_reference_j5_edited.xlsx`: its pie replaced at `minShare`
+  0.2 (Doğu, Batı and Merkez unlabelled) and the column chart
+  `Eklenen grafik` of the same data added.
+
+The owner's result, filled by the owner only:
+
+| Date | Excel / Word version | File or step | Result | Notes |
+|---|---|---|---|---|
+
 ## Open issues
 
 Problems a check found that the owner deferred. Each names the milestone that

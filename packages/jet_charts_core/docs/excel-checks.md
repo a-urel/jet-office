@@ -198,3 +198,22 @@ scatter chart's data labels, a doughnut's label position.
 
 The owner's side by side check of the J4 gallery (2026-11-10, the same
 Excel) is in the Milestone checks table above.
+
+## J5 values
+
+Milestone J5 (decision 0029) writes a pie's and a donut's labels under
+`ChartDataLabels.minShare` as deleted point labels, in Excel's own form read
+from the owner's `chart_reference_j5.xlsx` (the root's
+`docs/drawingml-charts.md`), and rounds bar ends on screen only
+(`ChartTheme.barCornerRadius`; files keep them square). The owner's check
+E4 (`packages/jet_charts_flutter/example/TALIMATLAR_J5.md`, steps 6 and 8 to
+14) compares the J5 gallery charts (`column_rounded`, `bar_rounded_stacked`,
+`pie_threshold`, `scatter_labels`) and the looks no one has read yet (E5: the
+smooth curve's overshoot, the sparkline's width, the order of an area group
+in a combination, where a scatter chart's and a doughnut's labels sit) side
+by side with Excel for Mac, and the gallery's dashboard page. The result
+goes here, from the owner only; the files of `build/j5` go in the root's
+`docs/excel-checks.md`, "J5".
+
+| Date | Excel version | Step | Result | Notes |
+|---|---|---|---|---|

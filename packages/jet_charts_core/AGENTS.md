@@ -26,6 +26,13 @@ labels with `minShare`, `ChartTheme.fromColors`, `ChartTooltip`'s `series` and
 `category`, and `ChartSummary`'s shares, centre text and x values;
 `docs/parity.md` lists their deliberate differences.
 
+Milestone J5 (decision 0029) is built; its Excel check E4 is open (the
+owner's steps are `packages/jet_charts_flutter/example/TALIMATLAR_J5.md`).
+J5 added rounded bar ends on screen only (`ChartTheme.barCornerRadius`,
+`ChartCorners`, `RectPrimitive.cornerRadius` and `corners`) and made
+`sliceShares` public, so `jet_office` writes a pie's `minShare` as deleted
+labels and reads it back as the smallest labelled share.
+
 ## The packages
 
 This repository is a pub workspace (decision 0013). The chart family:
@@ -209,7 +216,7 @@ by hand, then fix it.
 - Follow the surrounding code: explicit types, dartdoc on every public member,
   plain sentences.
 
-## Open for J5, C2 and C3
+## Open after J5
 
 - J4's Excel check: the owner's E1 file and E2 gallery check are recorded
   (`docs/excel-checks.md`, "J4 values"), and what they showed is fixed: the
@@ -220,21 +227,20 @@ by hand, then fix it.
   `categoryAxis.gridLines`; the galleries set it), and the gallery workbook's
   style parts, and pie labels in `404040` on every slice in the Office theme
   (`sliceLabelContrast` off; on by default for an app's themes,
-  `docs/parity.md`). Still unread: a secondary axis, a numeric scatter's
-  axes, a negative slice, a two-series donut's ring order, the smooth curve's
-  shape and the sparkline width (pending the owner's look).
-- Not done: Excel's other scatter styles (lines with or without markers,
-  smooth), a bar chart's secondary axis, rounded bar corners (a Monépro
-  nice-to-have), gradient fills, and a pie's data label threshold as Excel
-  has it (`minShare` is screen only). Every other Excel chart kind
+  `docs/parity.md`). The negative slice and a two-series donut's ring order
+  are confirmed (`docs/excel-checks.md`), the secondary axis and a numeric
+  scatter's axes by E3. Still unread: the smooth curve's shape and the
+  sparkline width; E5, in the J5 steps, asks them.
+- J6: Excel's other scatter styles (lines with or without markers, smooth)
+  and a bar chart's secondary axis (decision 0029).
+- Not done: gradient fills. Every other Excel chart kind
   (3D, `cx:` kinds, bubble, stock, radar, surface, trendlines, error bars) is
   covered eventually (decision 0017): J4 kept the model's enums open, the
   polar layout in its own module, and the axis roles and ids extensible by
   name.
 - C2 writes pie, donut, scatter, combination and secondary-axis charts in
-  DrawingML (the root's `docs/drawingml-charts.md`). The secondary axis, a
-  numeric scatter and an area group in a combination are written as
-  estimates; the owner's C2 check, which holds the E3 steps, decides them.
+  DrawingML (the root's `docs/drawingml-charts.md`); the owner's C2 check
+  and E3 settled them.
 - Zooming and scrolling a chart on screen (decision 0023): covered in the
   end, nothing planned; every chart fits its size until then.
 - Excel's time-scale date axis (owner decision O2; dates are categories, a
@@ -302,5 +308,5 @@ by hand, then fix it.
 
 ## Reference
 
-Consumers: Monépro's dashboards first, then `jet_print` and `jet_office`.
+Consumers: an app's dashboards first, then `jet_print` and `jet_office`.
 `jet_charts_core` knows none of them.

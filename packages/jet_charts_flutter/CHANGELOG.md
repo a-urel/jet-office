@@ -15,6 +15,15 @@
   `FormatLocale.enUS` and `JetChartStrings.en` without one. Code that passes
   them is unchanged; code that reads them from a `JetChart` gets `null` where
   it got the default.
+- J5: `docs/migrating.md`, how an app moves its charts here from another
+  Flutter chart library (depending on the packages by git at one full sha,
+  themes and fonts, a table of ideas, states, accessibility and export, and
+  what is not there yet); its code is `test/migrating_doc_test.dart`.
+- J5: the gallery's `column_rounded`, `bar_rounded_stacked`,
+  `pie_threshold` and `scatter_labels` charts (32 in the Excel gallery), its
+  Dashboard page of 14 tiles under `JetChartDefaults`
+  (`example/lib/dashboard.dart`), the owner's J5 steps
+  (`example/TALIMATLAR_J5.md`), and the dashboard benchmark of 14 tiles.
 - J5: `paintChartPrimitives` draws a `RectPrimitive`'s rounded corners as an
   `RRect` (radius at most half the rectangle; none when not above 0 or not
   finite), its fill and its stroke; `lerpChartPrimitives` moves the corner
@@ -33,7 +42,7 @@
   and columns at gap 150, both scatter axis lines and grid lines); the Excel
   gallery writes Excel's style parts 251, 240 and 322, the combination's gap
   150, the scatter axes' lines and grid lines and the pie's leader lines.
-- J4 (for Monépro): `JetChart.tooltipLines` (`JetChartTooltipLines`), the
+- J4 (for an app's dashboards): `JetChart.tooltipLines` (`JetChartTooltipLines`), the
   app's own lines under a tooltip's rows, in the box and the screen reader
   nodes.
 

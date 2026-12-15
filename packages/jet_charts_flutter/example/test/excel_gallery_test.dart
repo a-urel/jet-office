@@ -441,6 +441,47 @@ void main() {
     }
   });
 
+  test("a pie's or donut's labels under minShare are deleted point labels, "
+      'as the screen leaves them out', () {
+    List<(String, String)> deleted(String name) {
+      final XmlElement first = all(
+        all(chartOf(name), 'c:ser').first,
+        'c:dLbls',
+      ).single;
+      return <(String, String)>[
+        for (final XmlElement l in first.findElements('c:dLbl'))
+          (val(l, 'c:idx')!, val(l, 'c:delete')!),
+      ];
+    }
+
+    // Batı (5 %) and Merkez (3 %) of the owner's reference pie.
+    expect(deleted('pie_threshold'), <(String, String)>[
+      ('3', '1'),
+      ('4', '1'),
+    ]);
+    // The third and fifth slice of donut_center, 3 of 45 each.
+    expect(deleted('donut_center'), <(String, String)>[('2', '1'), ('4', '1')]);
+    // No threshold, no delete; the deletes come first in c:dLbls.
+    expect(deleted('pie_basic'), isEmpty);
+    final XmlElement labels = all(
+      all(chartOf('pie_threshold'), 'c:ser').single,
+      'c:dLbls',
+    ).single;
+    expect(
+      labels.childElements.take(2).map((XmlElement e) => e.name.qualified),
+      <String>['c:dLbl', 'c:dLbl'],
+    );
+  });
+
+  test("scatter_labels' series show their values, Excel's default "
+      'position', () {
+    for (final XmlElement ser in all(chartOf('scatter_labels'), 'c:ser')) {
+      final XmlElement labels = all(ser, 'c:dLbls').single;
+      expect(val(labels, 'c:showVal'), '1');
+      expect(labels.findElements('c:dLblPos'), isEmpty);
+    }
+  });
+
   test('a combination chart\'s columns have gap 150 and no overlap', () {
     for (final GalleryEntry entry in entries) {
       if (entry.chart.kind != ChartKind.combination) continue;

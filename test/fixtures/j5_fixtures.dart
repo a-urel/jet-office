@@ -19,6 +19,10 @@ import 'fixture.dart';
 /// The fixtures of J5.
 List<Fixture> j5Fixtures() => <Fixture>[_charts()];
 
+/// The charts of `j5_charts` as made, before the workbook binds them to
+/// its data: what `tool/write_j5_check.dart` adds to a Word document.
+List<MadeChart> j5MadeCharts() => _made();
+
 /// The charts of the J5 fixture [name], in the order of their parts, as
 /// they read back: a label threshold as the smallest share it labels, which
 /// writes the same deletes (decision 0029, point 4).

@@ -3,7 +3,7 @@
 //
 // jet_charts_flutter draws on every platform Flutter runs on, the web
 // included. It may use Flutter's libraries other than `material.dart` and
-// `cupertino.dart` (Monépro has its own design system), `dart:ui`,
+// `cupertino.dart` (an app brings its own design system), `dart:ui`,
 // `dart:math`, `dart:async` and `dart:collection`, and never `dart:io` or
 // `dart:html` (AGENTS.md, "Hard rules").
 @TestOn('vm')

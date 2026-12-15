@@ -42,7 +42,7 @@ theme's in `excel-checks.md`.
 | Data labels | 9 pt `404040` text; a clustered column or bar label outside its bar's end, above the plot's top when the bar nearly reaches the axis' maximum (matched in the owner's J3 gallery check, `column_data_labels`, where Excel shows 18 above its bar on an axis to 20) | Never overlap text, the legend or another mark; inside a bar only when it fits there, in the light or dark of the label colour and the background, whichever reads on the bar or area fill; an area label at the plot's edge moved inward; hidden when no place is left |
 | Axis titles | Shown when set | Use the axis label style |
 | Chart area | White background, 0.75 pt `D9D9D9` border | Same in the Office theme; other themes have no border unless `border` is set |
-| Areas, J4 | Fill and no line (`areaOpacity` 1, `areaLine` off) | `areaOpacity` below 1 and `areaLine` are this library's own look for an app (Monépro's trend tiles); the file writes them as `a:alpha` and the series `a:ln` (estimate, not checked in Excel) |
+| Areas, J4 | Fill and no line (`areaOpacity` 1, `areaLine` off) | `areaOpacity` below 1 and `areaLine` are this library's own look for an app (a dashboard's trend tiles); the file writes them as `a:alpha` and the series `a:ln` (estimate, not checked in Excel) |
 | Data labels of a pie or donut | Value, percent or both (`showValue`, `showPercent`) | `minShare` is written to a file as deleted labels (J5); placement is this package's own rule (below); the leader line is Excel's `A6A6A6` (`ChartTheme.leaderLine`) at 0.75 pt (E1, chart 7); in the Office theme the labels are `404040` on every slice, as Excel's (below) |
 
 ## Deliberate differences
@@ -232,7 +232,7 @@ owner has not given.
   hidden; Excel's doughnut has none outside either (not checked in Excel).
 - **`ChartDataLabels.minShare` is a file's deleted labels (J5).** A pie or
   donut slice whose share (`sliceShares`) is under it has no label, for
-  Monépro's "labels above 10 %". Excel has no such option, so `jet_office`
+  an app's "labels above 10 %". Excel has no such option, so `jet_office`
   writes each such slice's label deleted, as Excel writes a label the user
   deleted (the owner's `chart_reference_j5.xlsx`), and reads the smallest
   labelled share back as `minShare`: a file keeps which labels show, not the
