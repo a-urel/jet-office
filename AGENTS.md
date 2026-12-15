@@ -117,8 +117,8 @@ sha, a migration guide) is built; its Excel check E4
 (`tool/write_j5_check.dart`, the steps in
 `packages/jet_charts_flutter/example/TALIMATLAR_J5.md`, the results in
 `docs/excel-checks.md`, "J5", and the core's `docs/excel-checks.md`, "J5
-values") is recorded (2026-12-15). An app depends on the packages by git, every listed jet
-package at the same full 40-character sha with its own `path:` (decision
+values") is recorded (2026-12-15). An app depends on the packages by git,
+every listed jet package at the same full 40-character sha with its own `path:` (decision
 0029, point 8); `tool/consume_check.sh <sha>` resolves them together in a
 throwaway app and proves a tag is refused (`--pubspec <ref>` prints the
 pubspec it would use; `test/tool/consume_check_script_test.dart` tests it).
@@ -423,8 +423,8 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   of the new row, adds a table `Model_table` (a number added when taken) over
   the two rows below it, adds a sheet, then (W5) sets a probe text and a
   formula using it on a free row, (C2) writes a two-series, three-category
-  block with `writeChartData` two rows below it and adds a column chart over
-  it (`addChart`), inserts two rows above the sheet's last row
+  block with `writeChartData` two rows below it and adds a labelled column
+  and line combination over it (`addChart`), inserts two rows above the sheet's last row
   and a column at B and renames the sheet `Model edit` (a number added when
   taken), then (C2) gives the first sheet's first typed chart the title
   `Model chart` (`replaceChartAt`) and moves it one row down (`moveChartAt`),
