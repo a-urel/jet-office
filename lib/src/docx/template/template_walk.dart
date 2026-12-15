@@ -174,73 +174,16 @@ final class TemplateEntry {
   final AnchoredPlaceholder? anchored;
 }
 
-/// Walks [story]: [onParagraph] gets each paragraph's entries in reading
-/// order, with the paragraph's path, right before the next paragraph is
-/// read, so it may edit the paragraph; an opaque block's entries come with
-/// its path too. Paragraphs in table cells and nested tables are walked.
-/// A merge field's `\#` picture is read with [locale]'s separators
-/// (`parseMergeField`).
-void walkTemplateStory(
-  TemplateStory story,
-  int maxDepth,
-  void Function(String location, List<TemplateEntry> entries) onParagraph, {
-  FormatLocale locale = FormatLocale.enUS,
-}) {
-  _walkBlocks(story.blocks, story.prefix, maxDepth, onParagraph, locale);
-}
-
-void _walkBlocks(
-  List<DocxBlock> blocks,
-  String path,
-  int maxDepth,
-  void Function(String location, List<TemplateEntry> entries) onParagraph,
-  FormatLocale locale,
-) {
-  int paragraphs = 0;
-  int tables = 0;
-  final Map<String, int> opaque = <String, int>{};
-  for (final DocxBlock block in List<DocxBlock>.of(blocks)) {
-    switch (block) {
-      case DocxParagraph():
-        final String at = '$path/p[${paragraphs++}]';
-        onParagraph(at, paragraphEntries(block, maxDepth, locale: locale));
-      case DocxTable():
-        final String at = '$path/tbl[${tables++}]';
-        final List<DocxTableRow> rows = block.rows;
-        for (int r = 0; r < rows.length; r++) {
-          final List<DocxTableCell> cells = rows[r].cells;
-          for (int c = 0; c < cells.length; c++) {
-            _walkBlocks(
-              cells[c].blocks,
-              '$at/tr[$r]/tc[$c]',
-              maxDepth,
-              onParagraph,
-              locale,
-            );
-          }
-        }
-      case DocxOpaqueBlock():
-        final String name = block.localName;
-        final int index = opaque[name] ?? 0;
-        opaque[name] = index + 1;
-        final List<TemplateEntry> entries = opaqueBlockEntries(block, maxDepth);
-        if (entries.isNotEmpty) onParagraph('$path/$name[$index]', entries);
-    }
-  }
-}
-
-/// The entries of the opaque block [block]: every tag and `MERGEFIELD` its
-/// XML holds, none of which can be filled.
-List<TemplateEntry> opaqueBlockEntries(DocxOpaqueBlock block, int maxDepth) {
+/// The entries of [xml], an opaque block or an element kept around rows or
+/// cells of a table: every tag and `MERGEFIELD` it holds, none of which can be
+/// filled.
+List<TemplateEntry> opaqueBlockEntries(OpaqueXml xml, int maxDepth) {
   final DocxWarningCode code =
-      block.namespaceUri == Ns.w && block.localName == 'sdt'
+      xml.namespaceUri == Ns.w && xml.localName == 'sdt'
       ? DocxWarningCode.templateTagInContentControl
       : DocxWarningCode.templateTagNotTyped;
   return <TemplateEntry>[
-    for (final OpaqueFind f in placeholdersIn(
-      opaqueBlockXml(block),
-      maxDepth: maxDepth,
-    ))
+    for (final OpaqueFind f in placeholdersIn(xml, maxDepth: maxDepth))
       opaqueEntry(f, code),
   ];
 }

@@ -302,6 +302,10 @@
   kind, a list or map that contains itself, or a limit below 1 throws
   `ArgumentError` before anything changes; data nested however deep is
   checked without a stack overflow.
+- A tag in a content control, or a `w:customXml`, around a table's row or cell
+  is listed by `DocxTemplate.tags` and warned by the fill, in a header, a
+  footer and a nested table too; before, neither mentioned it. It is still not
+  filled.
 - Verification: the `t1_*`, `t2_*` and `t3_*` fixtures (an invoice, a
   contract, every kind of picture placeholder, floating placeholders, a
   removed comment), `tool/fill_docx.dart` in CI on the fixtures and the

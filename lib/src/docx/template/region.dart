@@ -12,6 +12,7 @@ library;
 import 'package:jet_core/jet_core.dart' show FormatLocale;
 
 import '../../opc/ooxml.dart' show Ns;
+import '../../opc/opaque_xml.dart' show OpaqueXml;
 import '../model/blocks.dart';
 import '../model/inlines.dart';
 import '../model/table_formatting.dart' show DocxVerticalMerge;
@@ -117,6 +118,13 @@ final class InlineRegion extends TemplateRegion {
 /// can none be filled), its entries in reading order and its section tag
 /// sites.
 ///
+/// An element the model keeps around rows or cells, such as a content
+/// control, is listed as an opaque block is. One among the cells of a row has
+/// that row's [CellStep] last. One among the rows of a table has the table's
+/// [BlockStep] last and names the table in `rowsOf` (`null` for anything
+/// else): it belongs to the table, not to a rows section around it, as a
+/// repeat of the rows does not copy it and their removal leaves it.
+///
 /// A section tag that can be filled where it stands is an entry with no
 /// problem, keeping its map and match, and a site whose payload is that
 /// entry; any other section tag is an entry with its problem and no site.
@@ -127,10 +135,12 @@ typedef RegionParagraph = ({
   ParagraphText? map,
   List<TemplateEntry> entries,
   List<SectionTagSite> sites,
+  DocxTable? rowsOf,
 });
 
 /// The paragraphs of [region] in reading order, every one, with the opaque
-/// blocks that hold a tag or a merge field (as T1's walk reports them),
+/// blocks, and the elements kept around rows or cells, that hold a tag or a
+/// merge field (those around rows only where the region holds the table),
 /// their entries and their section tag sites, whose steps start at the
 /// region: at its container for a [BlockRegion], at
 /// its table's [CellStep] for a [RowRegion], and empty for an
@@ -192,16 +202,12 @@ List<RegionParagraph> scanRegion(
       }
       for (int r = region.start; r < region.end; r++) {
         final int template = region.templateRows[r - region.start];
-        final int cells = table.rows[r].cells.length;
-        for (int c = 0; c < cells; c++) {
-          walk.cell(
-            table,
-            r,
-            c,
-            '${region.tablePath}/tr[$template]/tc[$c]',
-            const <SiteStep>[],
-          );
-        }
+        walk.row(
+          table,
+          r,
+          '${region.tablePath}/tr[$template]',
+          const <SiteStep>[],
+        );
       }
     case InlineRegion():
       RangeError.checkValidRange(
@@ -253,28 +259,68 @@ final class _RegionWalk {
           ...prefix,
           BlockStep(container, index),
         ];
-        final List<DocxTableRow> rows = block.rows;
-        for (int r = 0; r < rows.length; r++) {
-          for (int c = 0; c < rows[r].cells.length; c++) {
-            cell(block, r, c, '$path/tr[$r]/tc[$c]', at);
+        int r = 0;
+        final Map<String, int> kept = <String, int>{};
+        for (final Object child in tableChildrenOf(block)) {
+          if (child is DocxTableRow) {
+            row(block, r, '$path/tr[$r]', at);
+            r++;
+          } else if (child is OpaqueXml) {
+            _opaque(child, _keptPath(path, child, kept), at, rowsOf: block);
           }
         }
       case DocxOpaqueBlock():
-        final List<TemplateEntry> entries = opaqueBlockEntries(block, maxDepth);
-        if (entries.isNotEmpty) {
-          out.add((
-            location: path,
-            steps: List<SiteStep>.unmodifiable(<SiteStep>[
-              ...prefix,
-              BlockStep(container, index),
-            ]),
-            paragraph: null,
-            map: null,
-            entries: entries,
-            sites: const <SectionTagSite>[],
-          ));
-        }
+        _opaque(opaqueBlockXml(block), path, <SiteStep>[
+          ...prefix,
+          BlockStep(container, index),
+        ]);
     }
+  }
+
+  /// Walks row [r] of [table], whose template path is [path]; [prefix] leads
+  /// from the region to the table.
+  void row(DocxTable table, int r, String path, List<SiteStep> prefix) {
+    int c = 0;
+    final Map<String, int> kept = <String, int>{};
+    for (final Object child in rowChildrenOf(table.rows[r])) {
+      if (child is DocxTableCell) {
+        cell(table, r, c, '$path/tc[$c]', prefix);
+        c++;
+      } else if (child is OpaqueXml) {
+        _opaque(child, _keptPath(path, child, kept), <SiteStep>[
+          ...prefix,
+          CellStep(table, r, c),
+        ]);
+      }
+    }
+  }
+
+  /// The path of [xml], kept in the table or row at [path]: its local name
+  /// and its index among those of that name, counted in [seen].
+  static String _keptPath(String path, OpaqueXml xml, Map<String, int> seen) {
+    final int n = seen[xml.localName] ?? 0;
+    seen[xml.localName] = n + 1;
+    return '$path/${xml.localName}[$n]';
+  }
+
+  /// Adds the entries of the kept element [xml] at [path], when it has any.
+  void _opaque(
+    OpaqueXml xml,
+    String path,
+    List<SiteStep> steps, {
+    DocxTable? rowsOf,
+  }) {
+    final List<TemplateEntry> entries = opaqueBlockEntries(xml, maxDepth);
+    if (entries.isEmpty) return;
+    out.add((
+      location: path,
+      steps: List<SiteStep>.unmodifiable(steps),
+      paragraph: null,
+      map: null,
+      entries: entries,
+      sites: const <SectionTagSite>[],
+      rowsOf: rowsOf,
+    ));
   }
 
   /// Walks cell [c] of row [r] of [table], whose template path is [path];
@@ -377,6 +423,7 @@ final class _RegionWalk {
       map: map,
       entries: entries,
       sites: List<SectionTagSite>.unmodifiable(sites),
+      rowsOf: null,
     ));
   }
 }

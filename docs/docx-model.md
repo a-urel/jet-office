@@ -697,7 +697,8 @@ What the owner's `chart_reference.docx` settled (P4; `docs/word-checks.md`,
 - **Rows and cells the model does not show.** `rows` lists only the `w:tr`
   children of `w:tbl`, and `cells` the `w:tc` children of `w:tr`. A row inside
   a `w:sdt` or a `w:customXml` is not in `rows`, and a cell there is not in
-  `cells`; it is kept in place, and an insert or a removal leaves it where it
+  `cells` (the template fill still reports a tag there, see "Known gaps of
+  T1"); it is kept in place, and an insert or a removal leaves it where it
   was (tests: `test/docx/model/tables_read_test.dart` "a w:tbl inside a
   w:sdt stays opaque", `test/docx/model/tables_edit_test.dart` "the rows in
   a content control are not counted"). A merge refuses a range with a
@@ -934,10 +935,11 @@ What the owner's `chart_reference.docx` settled (P4; `docs/word-checks.md`,
   value tag left the tag and warned `templateValueNotText`, and no picture
   was a placeholder.
 - **Content controls, tracked changes, text boxes, notes are not filled.** A
-  tag in a block or inline content control, in a tracked insertion (the fill
-  cannot put a value in a `w:ins` run without writing a revision), across a tab,
-  in a `PAGE` result, in a text box (also one inside a `w:ins` or an inline
-  `w:sdt`), a footnote, an endnote or a comments part is found, warned
+  tag in a content control around blocks, inlines, rows or cells, in a tracked
+  insertion (the fill cannot put a value in a `w:ins` run without writing a
+  revision), across a tab, in a `PAGE` result, in a text box (also one inside a
+  `w:ins` or an inline `w:sdt`), a footnote, an endnote or a comments part is
+  found, warned
   (`templateTagInRevision`, `templateTagInContentControl`,
   `templateTagNotTyped`) and left. A `MERGEFIELD` inside another field
   (an `IF`) is not filled (`templateFieldNotTyped`).
@@ -977,6 +979,10 @@ What the owner's `chart_reference.docx` settled (P4; `docs/word-checks.md`,
 - **A file's own `<?jet-office-copy?>` processing instructions** inside
   copied content are removed from the copies (the writer marks copies with
   them while it renews ids).
+- **A removed section that holds every row of `rows`** takes the whole table
+  with it, also a row in a content control, which is not in `rows`, before,
+  between or after the section's rows. A tag in that control is still warned
+  as left as written.
 - **A comment whose range and reference are both removed** stays in
   `comments.xml` with no anchor (point P-5 of the plan); whether Word for
   Mac accepts it is for the owner's T2 check.
@@ -1614,6 +1620,7 @@ A list written by `DocxListExport` follows these rules. Tests are in
 | Merge fields in copies | filled from the item | Ruling 6 | `test/docx/template/sections_fill_test.dart` ("merge fields in a repeated row are filled from the item") |
 | The model's copies | `copyInlines`, `copyRows`, `copyBlocks` copy detached and marked, leaving annotations out; `splitRunAt` splits a run as one change | P1 of the T2 plan | `test/docx/model/template_copies_test.dart` |
 | A tag in a tracked insertion, a content control, across a tab, in a `PAGE` result, malformed | not filled, warned, left | filling would change a revision or a field the fill does not understand | `test/docx/template/fill_test.dart`, group "fillTemplate: tags that cannot be filled" ("inside w:ins", "inside an inline w:sdt", "across a tab", "in a PAGE result", "an unclosed tag") |
+| A tag in a content control or a `w:customXml` around rows or cells of a table | listed and warned as in one around blocks (`templateTagInContentControl`; `templateTagNotTyped` for a `w:customXml`), at `body/tbl[0]/sdt[0]` or `body/tbl[0]/tr[1]/sdt[0]`, the index counted per element name; never filled. One between rows belongs to the table, not to a rows section around it: it is listed outside that section and warned once however often the rows repeat, even when they go, as it stays in the file. One between cells goes with its row, so each copy of the row warns | the model keeps it outside `rows` and `cells`; a tag must not be lost silently | `test/docx/template/table_controls_test.dart` |
 | A merge field | complex field or `w:fldSimple`, filled by its whole name with the first result run's properties; text before and after kept; `\* MERGEFORMAT` silent; casing in the locale; an unsupported switch fills and warns | Word's own forms | `test/docx/template/fill_test.dart`, group "fillTemplate: merge fields" ("MERGEFORMAT is silent", "a date picture", "casing with the locale", "an unsupported switch fills and warns", "a w:fldSimple takes its inner run properties", "a merge field in a hyperlink is filled there"); `test/docx/template/merge_field_test.dart` (every group) |
 | A `\#` picture in the locale's separators | read with the fill locale's separators: with a decimal comma (`FormatLocale.trTR`), `.` and `,` swap outside quoted text before the picture becomes a format code, so Turkish Word's `#.##0,00` shows `1.234,56`; `#,##0.00` in `enUS` shows `1,234.56`. The listing reads pictures with `enUS` separators | Word writes the picture in its own language's separators | `test/docx/template/merge_field_test.dart` ("a number picture is read with the locale's separators"), `fill_test.dart` ("a number picture in the fill locale's separators"); the `t1_merge_fields` fixture's `Tutar` line |
 | A switch with no space before its argument | `\#0.00`, `\*Upper`, `\b"x"` take the rest of the word as the argument; any other word starting with `\` is unsupported and warned | Word reads them so | `test/docx/template/merge_field_test.dart` ("a switch written without a space takes its argument", "another word starting with a backslash is unsupported") |

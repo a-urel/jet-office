@@ -264,10 +264,14 @@ BlockRegion storyRegion(TemplateStory story) {
 /// rows section ([rangeOf]). [count] adds up, per paragraph, the blocks and
 /// rows sections over it, and the inline sections of the paragraph around
 /// the entry's offset; a rows section's own tags, which stand in its rows,
-/// are not in it.
+/// are not in it, nor is an element kept between its rows, which stays with
+/// the table (`RegionParagraph.rowsOf`).
 final class _Cover {
   _Cover(this.paragraphs, Iterable<SectionPair> pairs)
     : _over = List<int>.filled(paragraphs.length + 1, 0) {
+    // Where the rows sections of each table start and end.
+    final Map<int, List<(Object, int)>> rowsEdges =
+        <int, List<(Object, int)>>{};
     for (int i = 0; i < paragraphs.length; i++) {
       for (final TemplateEntry e in paragraphs[i].entries) {
         _paragraphOf[e] = i;
@@ -285,6 +289,9 @@ final class _Cover {
           _over[lo]++;
           _over[hi + 1]--;
           if (pair.form == SectionForm.rows) {
+            final Object table = _tableOf(pair);
+            (rowsEdges[lo] ??= <(Object, int)>[]).add((table, 1));
+            (rowsEdges[hi + 1] ??= <(Object, int)>[]).add((table, -1));
             _ownTags
               ..add(pair.open.payload)
               ..add(pair.close.payload);
@@ -300,7 +307,21 @@ final class _Cover {
     for (int i = 1; i < _over.length; i++) {
       _over[i] += _over[i - 1];
     }
+    if (rowsEdges.isEmpty) return;
+    final Map<Object, int> rowsOver = Map<Object, int>.identity();
+    for (int i = 0; i < paragraphs.length; i++) {
+      for (final (Object table, int n)
+          in rowsEdges[i] ?? const <(Object, int)>[]) {
+        rowsOver[table] = (rowsOver[table] ?? 0) + n;
+      }
+      final int beside = rowsOver[paragraphs[i].rowsOf] ?? 0;
+      if (beside > 0) _beside[i] = beside;
+    }
   }
+
+  /// The table whose rows the rows section [pair] selects.
+  static Object _tableOf(SectionPair pair) =>
+      (pair.open.steps[pair.open.steps.length - 2] as CellStep).table;
 
   final List<RegionParagraph> paragraphs;
   final Map<Object?, int> _paragraphOf = Map<Object?, int>.identity();
@@ -308,6 +329,11 @@ final class _Cover {
   /// Per paragraph, how many blocks and rows sections are over it (a
   /// running sum once built).
   final List<int> _over;
+
+  /// Per paragraph that is an element kept between rows, how many of the
+  /// sections of [_over] are rows sections of its own table, which do not hold
+  /// it.
+  final Map<int, int> _beside = <int, int>{};
   final Map<int, List<int>> _opens = <int, List<int>>{};
   final Map<int, List<int>> _closes = <int, List<int>>{};
   final Set<Object?> _ownTags = Set<Object?>.identity();
@@ -341,7 +367,7 @@ final class _Cover {
 
   /// How many of the sections hold the entry [e] of paragraph [i].
   int count(int i, TemplateEntry e) {
-    int n = _over[i] - (_ownTags.contains(e) ? 1 : 0);
+    int n = _over[i] - (_beside[i] ?? 0) - (_ownTags.contains(e) ? 1 : 0);
     final List<int>? opens = _opens[i];
     if (opens != null) {
       // Inline sections nest or follow each other: those opened before the
