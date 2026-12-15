@@ -17,11 +17,11 @@ final RegExp _marker = RegExp(
   caseSensitive: false,
 );
 
-/// Files allowed to hold the markers: `merge_field.dart` translates Word date
+/// Files allowed to hold the markers: `date_picture.dart` translates Word date
 /// pictures into an Excel code and writes the AM/PM marker into that code. It
 /// scans no Excel format code, so decisions 0008 and 0012's single scanner
 /// stays in jet_core.
-const Set<String> _allowed = <String>{'lib/src/docx/template/merge_field.dart'};
+const Set<String> _allowed = <String>{'lib/src/docx/date_picture.dart'};
 
 List<String> _offenders(Iterable<LibSource> sources) => <String>[
   for (final LibSource source in sources)
@@ -46,7 +46,7 @@ void main() {
       ),
       LibSource('lib/src/xlsx/other.dart', '''if (w == 'AM/PM') {}'''),
       LibSource(
-        'lib/src/docx/template/merge_field.dart',
+        'lib/src/docx/date_picture.dart',
         '''const String _amPm = 'AM/PM';''',
       ),
       LibSource(

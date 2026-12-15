@@ -188,6 +188,16 @@ List<TemplateEntry> opaqueBlockEntries(OpaqueXml xml, int maxDepth) {
   ];
 }
 
+/// The entries of the content control [control]: every tag and `MERGEFIELD`
+/// its content holds, none of which can be filled.
+List<TemplateEntry> blockControlEntries(
+  DocxBlockContentControl control,
+  int maxDepth,
+) => <TemplateEntry>[
+  for (final OpaqueFind f in placeholdersInControl(control, maxDepth: maxDepth))
+    opaqueEntry(f, DocxWarningCode.templateTagInContentControl),
+];
+
 /// The entry for [find], found in opaque content, which cannot be filled:
 /// [problem], or [textProblem] when given for a tag of the content's text.
 TemplateEntry opaqueEntry(
@@ -430,6 +440,16 @@ final class _InlineWalk {
           _field(inline, direct: direct, counting: counting);
         case DocxBookmarkStart() || DocxBookmarkEnd():
           break;
+        case DocxInlineContentControl():
+          _hidden(
+            placeholdersInControl(
+              inline,
+              maxDepth: maxDepth,
+              outsideParagraphs: inline.text.isEmpty,
+            ),
+            DocxWarningCode.templateTagInContentControl,
+          );
+          if (counting) offset += inline.text.length;
         case DocxOpaqueInline():
           _opaque(inline, direct: direct, counting: counting);
       }
@@ -633,18 +653,27 @@ final class _InlineWalk {
             'sdt' => DocxWarningCode.templateTagInContentControl,
             _ => DocxWarningCode.templateTagNotTyped,
           };
-    // The tags of visible text are the paragraph text's; the text outside
-    // any w:p of an element with text is that visible text, so only its
-    // paragraphs (a text box's) are scanned for tags. A tag found here is
-    // out of the paragraph's text, so not typed whatever holds it; a merge
-    // field takes the holder's code.
-    // A drawing's placeholder takes the holder's code too.
-    final bool visible = inline.text.isNotEmpty;
-    for (final OpaqueFind f in placeholdersIn(
-      opaqueInlineXml(inline),
-      maxDepth: maxDepth,
-      outsideParagraphs: !visible,
-    )) {
+    _hidden(
+      placeholdersIn(
+        opaqueInlineXml(inline),
+        maxDepth: maxDepth,
+        outsideParagraphs: inline.text.isEmpty,
+      ),
+      code,
+    );
+    if (counting) offset += inline.text.length;
+  }
+
+  /// Adds the entries of [found], what an inline with [code] holds out of the
+  /// paragraph's text.
+  ///
+  /// The tags of visible text are the paragraph text's; the text outside any
+  /// `w:p` of an element with text is that visible text, so only its
+  /// paragraphs (a text box's) are scanned for tags. A tag found here is out
+  /// of the paragraph's text, so not typed whatever holds it; a merge field
+  /// and a drawing's placeholder take the holder's code.
+  void _hidden(List<OpaqueFind> found, DocxWarningCode code) {
+    for (final OpaqueFind f in found) {
       entries.add(
         opaqueEntry(
           f,
@@ -654,7 +683,6 @@ final class _InlineWalk {
         ),
       );
     }
-    if (counting) offset += inline.text.length;
   }
 
   String? _simpleInstruction(DocxOpaqueInline inline) {

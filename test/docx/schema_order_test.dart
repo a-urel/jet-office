@@ -265,4 +265,14 @@ void main() {
       'listSeparator',
     ]);
   });
+
+  test('sdtPrOrder matches the transitional schema', () {
+    expect(sdtPrOrder, <String>[
+      'rPr', 'alias', 'tag', 'id', 'lock', 'placeholder', 'temporary', //
+      'showingPlcHdr', 'dataBinding', 'label', 'tabIndex', 'equation',
+      'comboBox', 'date', 'docPartObj', 'docPartList', 'dropDownList',
+      'picture', 'richText', 'text', 'citation', 'group', 'bibliography',
+    ]);
+    expect(sdtPrOrder.toSet(), hasLength(sdtPrOrder.length));
+  });
 }

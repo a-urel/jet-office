@@ -1,4 +1,5 @@
-/// The writer of a story's blocks: paragraphs, tables, rows, cells and runs.
+/// The writer of a story's blocks: paragraphs, tables, rows, cells, content
+/// controls and runs.
 ///
 /// Not ported from Quds; written for jet_office.
 ///
@@ -35,6 +36,7 @@ import 'drawing.dart'
         writeRewrittenChartDrawing,
         writeRewrittenDrawing;
 import 'model/blocks.dart';
+import 'model/content_controls.dart';
 import 'model/formatting.dart' show DocxNumberingRef;
 import 'model/inlines.dart';
 import 'model/property_set.dart';
@@ -57,13 +59,23 @@ DocxNumberingRef? listSetOf(DocxParagraph paragraph) {
   return value is DocxNumberingRef && value.numId != 0 ? value : null;
 }
 
+/// Whether [block] is a content control that stays opaque, which counts in the
+/// locations of the typed ones beside it, as the reader counts it.
+bool _isOpaqueControl(DocxOpaqueBlock block) =>
+    block.namespaceUri == Ns.w && block.localName == 'sdt';
+
 /// Throws [StateError] naming the first table of [blocks], at the location
 /// [path], that the API left without rows: Word repairs a table without rows,
 /// and a save must find that out before it writes anything. A table read with
 /// no rows is kept.
 void checkTablesHaveRows(List<DocxBlock> blocks, String path) {
   int tables = 0;
+  int controls = 0;
   for (final DocxBlock block in blocks) {
+    if (block is DocxBlockContentControl) {
+      checkTablesHaveRows(block.blocks, '$path/sdt[${controls++}]');
+    }
+    if (block is DocxOpaqueBlock && _isOpaqueControl(block)) controls++;
     if (block is! DocxTable) continue;
     final String at = '$path/tbl[${tables++}]';
     final List<DocxTableRow> rows = block.rows;
@@ -194,10 +206,12 @@ final class StoryWriter {
   /// The WordprocessingML prefix with its colon, such as `w:`.
   String get wordPrefix => _p;
 
-  /// Writes [blocks], of the story or the cell at the location [path].
+  /// Writes [blocks], of the story, the cell or the content control at the
+  /// location [path].
   void writeBlocks(List<DocxBlock> blocks, String path) {
     int paragraphs = 0;
     int tables = 0;
+    int controls = 0;
     for (final DocxBlock block in blocks) {
       switch (block) {
         case DocxParagraph():
@@ -214,7 +228,20 @@ final class StoryWriter {
           } else {
             _table(block, at);
           }
+        case DocxBlockContentControl():
+          final String at = '$path/sdt[${controls++}]';
+          void write() => _control(
+            blockContentControlDataOf(block),
+            at,
+            () => writeBlocks(block.blocks, at),
+          );
+          if (_copies) {
+            _unit(block, write);
+          } else {
+            write();
+          }
         case DocxOpaqueBlock():
+          if (_isOpaqueControl(block)) controls++;
           if (_copies) {
             _unit(
               block,
@@ -225,6 +252,85 @@ final class StoryWriter {
           }
       }
     }
+  }
+
+  /// Writes the `w:sdt` of [data], at the location [path], around what
+  /// [content] writes: its start tag as read, its `w:sdtPr` with the values
+  /// set, its `w:sdtEndPr` as read and its `w:sdtContent`. Reports a binding
+  /// a write removed.
+  void _control(ContentControlData data, String path, void Function() content) {
+    if (data.bindingRemoved) {
+      _warnings.add(
+        DocxWarningCode.contentControlBindingRemoved,
+        part: _partName,
+        location: path,
+        detail: data.tag ?? data.title,
+      );
+    }
+    final Map<String, String> around = scope;
+    _open('sdt', data.namespaces, data.attributes);
+    final ContentControlPropertySet sdtPr = data.properties;
+    if (!sdtPr.writesNothing) {
+      writePropertySet(sdtPr, 'sdtPr');
+    }
+    data.endProperties?.writeTo(_w, declaredAbove: scope);
+    final Map<String, String> inside = scope;
+    _open('sdtContent', data.contentNamespaces, data.contentAttributes);
+    content();
+    scope = inside;
+    _w.end();
+    scope = around;
+    _w.end();
+  }
+
+  /// Opens `w:<localName>` with the [declared] namespaces and the kept
+  /// [attributes] of an element read, and puts both in [scope]. A declaration
+  /// that would rebind the prefix the element itself is written with is left
+  /// out: what uses it inside declares it again, and an attribute of the
+  /// element that has it gets a free prefix.
+  void _open(
+    String localName,
+    Map<String, String> declared,
+    List<KeptAttribute> attributes,
+  ) {
+    Map<String, String> own = declared;
+    final String? rebound = declared[_prefix];
+    if (rebound != null && rebound != Ns.w) {
+      own = <String, String>{...declared}..remove(_prefix);
+    }
+    _w.start('$_p$localName');
+    writeNamespaceDeclarations(_w, own);
+    scope = mergeNamespaces(scope, own);
+    final List<KeptAttribute> kept = _offOwnPrefix(attributes);
+    writeKeptAttributes(_w, kept, declaredAbove: scope);
+    scope = scopeInside(kept, scope);
+  }
+
+  /// [attributes], those that bind the prefix of the part to another namespace
+  /// renamed to a prefix nothing in [scope] or among them has.
+  List<KeptAttribute> _offOwnPrefix(List<KeptAttribute> attributes) {
+    bool rebinds(KeptAttribute a) =>
+        a.namespaceUri != Ns.w && a.qualifiedName.startsWith('$_prefix:');
+    if (_prefix.isEmpty || !attributes.any(rebinds)) return attributes;
+    int n = 1;
+    while (scope.containsKey('$_prefix$n') ||
+        attributes.any(
+          (KeptAttribute a) => a.qualifiedName.startsWith('$_prefix$n:'),
+        )) {
+      n++;
+    }
+    return <KeptAttribute>[
+      for (final KeptAttribute a in attributes)
+        if (rebinds(a))
+          (
+            qualifiedName:
+                '$_prefix$n${a.qualifiedName.substring(_prefix.length)}',
+            namespaceUri: a.namespaceUri,
+            value: a.value,
+          )
+        else
+          a,
+    ];
   }
 
   /// Writes the table [t] at the location [path].
@@ -397,15 +503,22 @@ final class StoryWriter {
     }
     // A field writes its inlines in order, and its runs count as they did when
     // read, so a location does not depend on what was typed as a field. A
-    // hyperlink writes its start tag as read around its inlines, whose runs
-    // count among the paragraph's in file order.
+    // hyperlink writes its start tag as read around its inlines, and a content
+    // control its own elements; their runs count among the paragraph's in file
+    // order.
+    // The controls of a paragraph count in file order too, those inside
+    // another inline among them.
     int runs = 0;
+    int controls = 0;
     late final void Function(DocxInline inline) write;
     void writeInline(DocxInline inline) {
       switch (inline) {
         case DocxRun():
           _run(inline, '$path/r[${runs++}]');
         case DocxOpaqueInline():
+          if (inline.namespaceUri == Ns.w && inline.localName == 'sdt') {
+            controls++;
+          }
           opaqueInlineXml(inline).writeTo(_w, declaredAbove: scope);
         case DocxBookmarkStart():
           _bookmarkStart(inline, path);
@@ -428,6 +541,12 @@ final class StoryWriter {
           inline.inlines.forEach(write);
           scope = around;
           _w.end();
+        case DocxInlineContentControl():
+          _control(
+            inlineContentControlDataOf(inline),
+            '$path/sdt[${controls++}]',
+            () => inline.inlines.forEach(write),
+          );
       }
     }
 

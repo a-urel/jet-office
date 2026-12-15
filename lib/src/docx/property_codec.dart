@@ -54,9 +54,14 @@ final class PropertyElement {
 
   /// The value of the attribute [localName] in the WordprocessingML
   /// namespace (`w:val` for `'val'`), or `null` when there is none.
-  String? w(String localName) {
+  String? w(String localName) => attributeIn(Ns.w, localName);
+
+  /// The value of the attribute [localName] in [namespaceUri] (`w14:val`), or
+  /// `null` when there is none.
+  String? attributeIn(String namespaceUri, String localName) {
     for (final KeptAttribute a in attributes) {
-      if (a.namespaceUri == Ns.w && _localOf(a.qualifiedName) == localName) {
+      if (a.namespaceUri == namespaceUri &&
+          _localOf(a.qualifiedName) == localName) {
         return a.value;
       }
     }
@@ -65,9 +70,12 @@ final class PropertyElement {
 
   /// The local names of the element's attributes in the WordprocessingML
   /// namespace.
-  Set<String> get wAttributeNames => <String>{
+  Set<String> get wAttributeNames => attributeNamesIn(Ns.w);
+
+  /// The local names of the element's attributes in [namespaceUri].
+  Set<String> attributeNamesIn(String namespaceUri) => <String>{
     for (final KeptAttribute a in attributes)
-      if (a.namespaceUri == Ns.w) _localOf(a.qualifiedName),
+      if (a.namespaceUri == namespaceUri) _localOf(a.qualifiedName),
   };
 
   static String _localOf(String qualifiedName) =>

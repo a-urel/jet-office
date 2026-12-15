@@ -188,6 +188,15 @@ DocxWarning _docxSample(DocxWarningCode code, {bool one = false}) {
       for (int i = 0; i < (one ? 1 : 2); i++) {
         collector.add(code, part: '/word/document.xml', detail: 'Chart 1');
       }
+    case DocxWarningCode.contentControlBindingRemoved:
+      for (int i = 0; i < (one ? 1 : 2); i++) {
+        collector.add(
+          code,
+          part: '/word/document.xml',
+          location: 'body/sdt[$i]',
+          detail: 'adres',
+        );
+      }
     case DocxWarningCode.templateValueMissing:
     case DocxWarningCode.templateTagMalformed:
     case DocxWarningCode.templateSectionMalformed:
@@ -198,6 +207,7 @@ DocxWarning _docxSample(DocxWarningCode code, {bool one = false}) {
     case DocxWarningCode.templateFieldNotTyped:
     case DocxWarningCode.templateTagInRevision:
     case DocxWarningCode.templateTagInContentControl:
+    case DocxWarningCode.templateValueNotInList:
     case DocxWarningCode.templateTagNotTyped:
     case DocxWarningCode.templateRepeatDroppedAnnotation:
     case DocxWarningCode.templateRemovalDroppedAnnotation:
@@ -295,7 +305,9 @@ String warningMessagesMarkdown() {
     ..writeln('and the tag `{{musteri.unvan}}`. `chartInvalid`,')
     ..writeln('`chartValueOmitted` and `chartDataReplaced` count 2 and name')
     ..writeln('the chart `Chart 1` and no location; their second rows count')
-    ..writeln('1.')
+    ..writeln('1. `contentControlBindingRemoved` counts 2 and names')
+    ..writeln('`body/sdt[0]`, `body/sdt[1]` and the control `adres`; its')
+    ..writeln('second row counts 1.')
     ..writeln()
     ..writeln('| Code | en | de | tr |')
     ..writeln('|---|---|---|---|');
@@ -312,7 +324,8 @@ String warningMessagesMarkdown() {
         code == DocxWarningCode.bookmarkNameRepaired ||
         code == DocxWarningCode.chartInvalid ||
         code == DocxWarningCode.chartValueOmitted ||
-        code == DocxWarningCode.chartDataReplaced) {
+        code == DocxWarningCode.chartDataReplaced ||
+        code == DocxWarningCode.contentControlBindingRemoved) {
       docxRow('`docx: ${code.name}` (one)', _docxSample(code, one: true));
     }
   }

@@ -286,6 +286,8 @@ final class _Builder {
           _cut();
         case DocxBookmarkStart() || DocxBookmarkEnd():
           break;
+        case DocxInlineContentControl():
+          _whole(inline.text, Region.contentControl);
         case DocxOpaqueInline():
           _opaque(inline);
       }
@@ -355,7 +357,6 @@ final class _Builder {
         _transparent.contains(inline.localName)) {
       return;
     }
-    _cut();
     final Region region = inline.namespaceUri != Ns.w
         ? Region.opaque
         : switch (inline.localName) {
@@ -363,7 +364,13 @@ final class _Builder {
             'sdt' => Region.contentControl,
             _ => Region.opaque,
           };
-    _addText(inline.text, region);
+    _whole(inline.text, region);
+  }
+
+  /// Adds [text], which a tag neither crosses nor is filled in.
+  void _whole(String text, Region region) {
+    _cut();
+    _addText(text, region);
     _cut();
   }
 }

@@ -587,6 +587,28 @@ void main() {
         expect(saved.inlines.whereType<DocxBookmarkStart>(), hasLength(1));
       });
 
+      test('a bookmark in a content control in the result stays', () {
+        final DocxDocument doc = _open(
+          templateDocument(<String>[
+            field(
+              '<w:sdt><w:sdtContent><w:bookmarkStart w:id="3" '
+              'w:name="adres"/><w:r><w:t>x</w:t></w:r>'
+              '<w:bookmarkEnd w:id="3"/></w:sdtContent></w:sdt>',
+            ),
+          ]),
+        );
+        expect(
+          fillTemplate(doc, <String, Object?>{'Ad': 'Ayşe'}, _en),
+          isEmpty,
+        );
+        expect(_firstParagraph(doc).text, 'Ayşe');
+        expectBothHalves(
+          doc,
+          '<w:bookmarkStart w:id="3" w:name="adres"/>',
+          '<w:bookmarkEnd w:id="3"/>',
+        );
+      });
+
       test('a comment range started in the result keeps its start', () {
         final DocxDocument doc = _open(
           templateDocument(<String>[

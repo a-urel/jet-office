@@ -1,6 +1,7 @@
 /// The inlines of a paragraph, the children of `w:p`: runs, complex fields
 /// (`fields.dart`), bookmark marks (`bookmarks.dart`), hyperlinks
-/// (`hyperlinks.dart`), and opaque inlines for everything else.
+/// (`hyperlinks.dart`), content controls (`inline_content_controls.dart`),
+/// and opaque inlines for everything else.
 ///
 /// Not ported from Quds; written for jet_office.
 ///
@@ -30,6 +31,7 @@ import '../properties.dart';
 import '../run_property_codecs.dart' show runPropertiesSchema;
 import '../story_reader.dart' show eachChild, isW, readerOfCaptured;
 import 'blocks.dart';
+import 'content_controls.dart';
 import 'edit_sink.dart';
 import 'property_set.dart';
 import 'run_content.dart';
@@ -39,27 +41,95 @@ import 'template_copies.dart';
 part 'bookmarks.dart';
 part 'fields.dart';
 part 'hyperlinks.dart';
+part 'inline_content_controls.dart';
 
-/// One child of a paragraph, or an inline of a [DocxField] or of a
-/// [DocxHyperlink].
+/// One child of a paragraph, or an inline of a [DocxField], of a
+/// [DocxHyperlink] or of a [DocxInlineContentControl].
 sealed class DocxInline {
   DocxInline._();
 
   /// The paragraph the inline is in, or `null` while it is in none. An
-  /// inline of a field or of a hyperlink is in the paragraph of the field or
-  /// the hyperlink.
+  /// inline of a field, a hyperlink or a content control is in the paragraph
+  /// of what holds it.
   DocxParagraph? _paragraph;
 
   /// The field that holds the inline, or `null`.
   DocxField? _field;
 
-  /// The hyperlink that holds the inline, or `null`. A hyperlink holds its
-  /// inlines for good.
-  DocxHyperlink? _hyperlink;
+  /// The inline that holds this one, or `null`: a [DocxHyperlink] or a
+  /// [DocxInlineContentControl]. It holds its inlines for good. A field is
+  /// not one: [_field].
+  _InlineContainer? _container;
 
   /// The text the inline shows: the run's text, the visible text inside an
-  /// opaque inline, a field's result, or a hyperlink's inlines' text.
+  /// opaque inline, a field's result, or the text of the inlines of a
+  /// hyperlink or of a content control.
   String get text;
+}
+
+/// An inline that holds inlines and lets the template fill and the API edit
+/// them one by one, unlike a [DocxField], which is replaced whole: a
+/// [DocxHyperlink] or a [DocxInlineContentControl].
+///
+/// It is a mixin of its own and not `on DocxInline`, as it would otherwise
+/// count among the sealed type's subtypes and every switch would need it.
+base mixin _InlineContainer {
+  /// The paragraph the container is in, or `null`.
+  DocxParagraph? get _paragraph;
+
+  /// The inlines held, in order.
+  List<DocxInline> get _inlines;
+
+  /// Makes each inline held this container's.
+  void _hold() {
+    for (final DocxInline inline in _inlines) {
+      inline._container = this;
+    }
+  }
+
+  DocxEditSink get _sink {
+    final DocxParagraph? paragraph = _paragraph;
+    return paragraph == null ? DocxEditSink.none : editSinkOf(paragraph);
+  }
+
+  /// Gives the container [inlines] in place of its own, as one change applied
+  /// through its paragraph's sink.
+  void _edit(List<DocxInline> inlines) =>
+      _sink.apply(_ContainerEdit(this, List<DocxInline>.of(_inlines), inlines));
+
+  /// Puts [inlines] in the container, without reporting it. An inline that
+  /// goes leaves the paragraph but stays the container's, so it can go
+  /// nowhere else and a revert can put it back; one that comes is the
+  /// container's and in its paragraph.
+  void _restore(List<DocxInline> inlines) {
+    final Set<DocxInline> kept = Set<DocxInline>.identity()..addAll(inlines);
+    for (final DocxInline gone in _inlines) {
+      if (!kept.contains(gone)) setParagraphOf(gone, null);
+    }
+    _inlines
+      ..clear()
+      ..addAll(inlines);
+    for (final DocxInline inline in _inlines) {
+      inline._container = this;
+      setParagraphOf(inline, _paragraph);
+    }
+  }
+}
+
+/// An edit of a container's inlines (one removed or replaced by the template
+/// fill), from one list to another.
+final class _ContainerEdit implements Change {
+  _ContainerEdit(this._holder, this._before, this._after);
+
+  final _InlineContainer _holder;
+  final List<DocxInline> _before;
+  final List<DocxInline> _after;
+
+  @override
+  void revert() => _holder._restore(_before);
+
+  @override
+  void reapply() => _holder._restore(_after);
 }
 
 /// A run's content and the number of characters removed from the text that
@@ -425,12 +495,13 @@ PropertyContainer? _firstRunPropertiesIn(OpaqueXml xml, int maxDepth) {
   return null;
 }
 
-/// The paragraph or hyperlink that holds [inline], and its index there: the
-/// hyperlink is `null` for an inline of the paragraph itself.
+/// The paragraph that [inline] is in, the container that holds it there and
+/// its index in what holds it: the container is `null` for an inline of the
+/// paragraph itself.
 ///
 /// Throws [StateError] for an inline in no paragraph, or held by a
 /// [DocxField], which the template replaces whole and never edits inside.
-(DocxParagraph, DocxHyperlink?, int) _holderOf(DocxInline inline) {
+(DocxParagraph, _InlineContainer?, int) _holderOf(DocxInline inline) {
   final DocxParagraph? paragraph = inline._paragraph;
   if (paragraph == null) {
     throw StateError('The inline is in no paragraph.');
@@ -438,39 +509,56 @@ PropertyContainer? _firstRunPropertiesIn(OpaqueXml xml, int maxDepth) {
   if (inline._field != null) {
     throw StateError('The inline is in a field; replace the field whole.');
   }
-  final DocxHyperlink? link = inline._hyperlink;
-  final List<DocxInline> holder = link == null
+  final _InlineContainer? holder = inline._container;
+  final List<DocxInline> inlines = holder == null
       ? paragraph.inlines
-      : link._inlines;
-  final int index = holder.indexWhere((DocxInline i) => identical(i, inline));
+      : holder._inlines;
+  final int index = inlines.indexWhere((DocxInline i) => identical(i, inline));
   if (index < 0) {
     throw StateError('The inline is in no paragraph.');
   }
-  return (paragraph, link, index);
+  return (paragraph, holder, index);
 }
 
-/// Removes [inline] from the paragraph or the hyperlink that holds it, as one
-/// change: through the paragraph's own recorded edit
+/// Whether an inline held by [holder] is in a hyperlink, through any content
+/// controls around it.
+bool _isUnderHyperlink(_InlineContainer? holder) {
+  for (
+    _InlineContainer? at = holder;
+    at != null;
+    at = (at as DocxInline)._container
+  ) {
+    if (at is DocxHyperlink) return true;
+  }
+  return false;
+}
+
+/// Whether [inline] is a hyperlink or holds one.
+bool _holdsHyperlink(DocxInline inline) =>
+    inline is DocxHyperlink ||
+    (heldInlinesOf(inline)?.any(_holdsHyperlink) ?? false);
+
+/// Removes [inline] from the paragraph, the hyperlink or the content control
+/// that holds it, as one change: through the paragraph's own recorded edit
 /// ([DocxParagraph.removeInlineAt]) for an inline of the paragraph, and as an
-/// edit of the hyperlink's inlines for one of a hyperlink. A run removed from
-/// a hyperlink stays its hyperlink's, as [DocxHyperlink] has it, so it cannot
-/// go elsewhere, and an undo puts it back.
+/// edit of the holder's inlines for one of a hyperlink or a control. A run
+/// removed from one stays its holder's, as [DocxHyperlink] has it, so it
+/// cannot go elsewhere, and an undo puts it back.
 ///
 /// Throws [StateError] for an inline in no paragraph, or held by a
 /// [DocxField], before anything changes.
 void removeHeldInline(DocxInline inline) {
-  final (DocxParagraph paragraph, DocxHyperlink? link, int index) = _holderOf(
-    inline,
-  );
-  if (link == null) {
+  final (DocxParagraph paragraph, _InlineContainer? holder, int index) =
+      _holderOf(inline);
+  if (holder == null) {
     paragraph.removeInlineAt(index);
   } else {
-    link._edit(<DocxInline>[...link._inlines]..removeAt(index));
+    holder._edit(<DocxInline>[...holder._inlines]..removeAt(index));
   }
 }
 
-/// Puts [replacement], which must be in no paragraph, field or hyperlink,
-/// where [inline] is, in its paragraph or its hyperlink, as one change, as
+/// Puts [replacement], which nothing may hold, where [inline] is, in its
+/// paragraph, its hyperlink or its content control, as one change, as
 /// [removeHeldInline] edits them. [inline] is then in no paragraph.
 ///
 /// The styles [replacement] names are not resolved against the document's:
@@ -479,57 +567,55 @@ void removeHeldInline(DocxInline inline) {
 ///
 /// Throws [StateError] for an [inline] in no paragraph or held by a
 /// [DocxField], and for a [replacement] that is held anywhere, and
-/// [ArgumentError] for a [DocxHyperlink] put in a hyperlink; all before
-/// anything changes.
+/// [ArgumentError] for a [DocxHyperlink], or a content control that holds
+/// one, put in a hyperlink; all before anything changes.
 void replaceHeldInline(DocxInline inline, DocxInline replacement) {
-  final (DocxParagraph paragraph, DocxHyperlink? link, int index) = _holderOf(
-    inline,
-  );
+  final (DocxParagraph paragraph, _InlineContainer? holder, int index) =
+      _holderOf(inline);
   if (replacement._paragraph != null ||
       replacement._field != null ||
-      replacement._hyperlink != null) {
+      replacement._container != null) {
     throw StateError(
-      'The replacement is already in a paragraph, a field or a hyperlink.',
+      'The replacement is already in a paragraph or in another inline.',
     );
   }
-  if (link == null) {
+  if (holder == null) {
     replaceInlineAt(paragraph, index, replacement);
     return;
   }
-  if (replacement is DocxHyperlink) {
+  if (_isUnderHyperlink(holder) && _holdsHyperlink(replacement)) {
     throw ArgumentError.value(
       replacement,
       'replacement',
       'must not be a hyperlink inside a hyperlink',
     );
   }
-  link._edit(<DocxInline>[...link._inlines]..[index] = replacement);
+  holder._edit(<DocxInline>[...holder._inlines]..[index] = replacement);
 }
 
-/// Puts [replacements], in order, where [inline] is, in its paragraph or its
-/// hyperlink; with none, removes [inline]. In a paragraph the first takes
+/// Puts [replacements], in order, where [inline] is, in its paragraph, its
+/// hyperlink or its content control; with none, removes [inline]. In a paragraph the first takes
 /// [inline]'s place as [replaceHeldInline] does and each other is inserted
 /// after it (`DocxParagraph.insertInline`), one change each; in a hyperlink
-/// it is one edit of the hyperlink's inlines. Make it inside a transaction to
+/// or a control it is one edit of the holder's inlines. Make it inside a transaction to
 /// undo it whole. [inline] is then in no paragraph.
 ///
 /// Throws [StateError] for an [inline] in no paragraph or held by a
 /// [DocxField], and for a replacement that is held anywhere, and
-/// [ArgumentError] for a [DocxHyperlink] put in a hyperlink; all before
-/// anything changes.
+/// [ArgumentError] for a [DocxHyperlink], or a content control that holds
+/// one, put in a hyperlink; all before anything changes.
 void spliceHeldInline(DocxInline inline, List<DocxInline> replacements) {
-  final (DocxParagraph paragraph, DocxHyperlink? link, int index) = _holderOf(
-    inline,
-  );
+  final (DocxParagraph paragraph, _InlineContainer? holder, int index) =
+      _holderOf(inline);
   for (final DocxInline replacement in replacements) {
     if (replacement._paragraph != null ||
         replacement._field != null ||
-        replacement._hyperlink != null) {
+        replacement._container != null) {
       throw StateError(
-        'A replacement is already in a paragraph, a field or a hyperlink.',
+        'A replacement is already in a paragraph or in another inline.',
       );
     }
-    if (link != null && replacement is DocxHyperlink) {
+    if (_isUnderHyperlink(holder) && _holdsHyperlink(replacement)) {
       throw ArgumentError.value(
         replacement,
         'replacements',
@@ -537,9 +623,9 @@ void spliceHeldInline(DocxInline inline, List<DocxInline> replacements) {
       );
     }
   }
-  if (link != null) {
-    link._edit(
-      <DocxInline>[...link._inlines]
+  if (holder != null) {
+    holder._edit(
+      <DocxInline>[...holder._inlines]
         ..replaceRange(index, index + 1, replacements),
     );
     return;
@@ -560,8 +646,8 @@ void spliceHeldInline(DocxInline inline, List<DocxInline> replacements) {
 /// ids; [source] is unchanged.
 ///
 /// A copy leaves out every typed bookmark mark and every element of
-/// `copyDroppedNames`, wherever it is: an inline of the list, of a field or
-/// of a hyperlink, run content, or an element inside a kept inline or run
+/// `copyDroppedNames`, wherever it is: an inline of the list, of a field, of
+/// a hyperlink or of a content control, run content, or an element inside a kept inline or run
 /// content (`withoutAnnotations`). A run left empty keeps its properties.
 /// The result's `dropped` names what was left out.
 ///
@@ -570,7 +656,9 @@ void spliceHeldInline(DocxInline inline, List<DocxInline> replacements) {
 /// count, and counts as read where its source was; later sets on either run
 /// do not reach the other. A field copies its runs and keeps its result's
 /// place, a hyperlink its start tag (or its targets, for one the API built)
-/// and its inlines, and a picture is a new one: one read keeps its element
+/// and its inlines, a content control its properties and its inlines (its
+/// id reads `null`, as each save gives a copy one of its own), and a picture
+/// is a new one: one read keeps its element
 /// and its image, one the API built its image, size, name and description.
 /// An opaque inline keeps its visible text. Kept elements are read again,
 /// nested at most [maxDepth] deep: give the document's
@@ -653,6 +741,22 @@ DocxInline? _copyInline(DocxInline inline, Set<String> dropped, int maxDepth) {
         inline,
         _copyInlineList(inline._inlines, dropped, maxDepth),
       );
+    case DocxInlineContentControl():
+      final OpaqueXml? end = copiedEndProperties(
+        inline._data,
+        dropped,
+        maxDepth,
+      );
+      return DocxInlineContentControl._read(
+        (DocxEditSink Function() sink) => ContentControlData.copyOf(
+          inline._data,
+          endProperties: end,
+          sink: sink,
+        ),
+        _copyInlineList(inline._inlines, dropped, maxDepth),
+        inline._holdsRuns,
+        inline._breaksFields,
+      );
   }
 }
 
@@ -697,7 +801,7 @@ DocxRun _copyRun(DocxRun source, Set<String> dropped, int maxDepth) {
 /// [contentIndex], a [DocxText], and returns the new run: [run] keeps the
 /// content before, and a new run with [run]'s properties as they are now
 /// (as [copyRunWithText] copies them), its `w:r` attributes and the content
-/// from there on goes right after [run], in its paragraph or its hyperlink.
+/// from there on goes right after [run], in what holds it.
 /// The new run counts as read where [run] was; [run] keeps its removed
 /// count. It is marked as a copy (`isTemplateCopy`), so a save renews its
 /// ids, when [run] is one, or when [run]'s `w:rPr` as read holds a revision
@@ -717,9 +821,8 @@ DocxRun _copyRun(DocxRun source, Set<String> dropped, int maxDepth) {
 /// that is not a [DocxText] or an [offset] between the two halves of a
 /// surrogate pair; all before anything changes.
 DocxRun splitRunAt(DocxRun run, int contentIndex, int offset) {
-  final (DocxParagraph paragraph, DocxHyperlink? link, int index) = _holderOf(
-    run,
-  );
+  final (DocxParagraph paragraph, _InlineContainer? holder, int index) =
+      _holderOf(run);
   final List<DocxRunContent> content = run._content;
   RangeError.checkValidIndex(contentIndex, content, 'contentIndex');
   final DocxRunContent piece = content[contentIndex];
@@ -770,10 +873,10 @@ DocxRun splitRunAt(DocxRun run, int contentIndex, int offset) {
     final DocxRunText previous = runTextOf(run);
     run._apply(before, run._removed);
     run._sink.runTextSet(run, previous);
-    if (link == null) {
+    if (holder == null) {
       paragraph.insertInline(index + 1, added);
     } else {
-      link._edit(<DocxInline>[...link._inlines]..insert(index + 1, added));
+      holder._edit(<DocxInline>[...holder._inlines]..insert(index + 1, added));
     }
   });
   return added;
@@ -814,9 +917,10 @@ const Set<String> carriedMarkNames = <String>{
 };
 
 /// Copies, in file order, of the bookmark marks and the [carriedMarkNames]
-/// marks [field] holds, in its instruction, its result and the fields and
-/// hyperlinks inside them, for a fill that replaces [field] whole to put back
-/// after its value: without them half a bookmark or comment range would go.
+/// marks [field] holds, in its instruction, its result and the fields,
+/// hyperlinks and content controls inside them, for a fill that replaces
+/// [field] whole to put back after its value: without them half a bookmark or
+/// comment range would go.
 ///
 /// A copy is written as its original: a mark read from the file keeps its
 /// element, and the end of a built bookmark whose start is copied too names
@@ -865,15 +969,18 @@ List<DocxInline> fieldMarkCopies(DocxField field) {
 /// The paragraph [inline] is in, or `null`.
 DocxParagraph? paragraphOf(DocxInline inline) => inline._paragraph;
 
-/// Records that [inline], and every inline of it if it is a field or a
-/// hyperlink, is now in [paragraph] (`null`: in none). Only the paragraph's
-/// own edits call it.
+/// Records that [inline], and every inline it holds, is now in [paragraph]
+/// (`null`: in none). Only the paragraph's own edits call it.
 void setParagraphOf(DocxInline inline, DocxParagraph? paragraph) {
   inline._paragraph = paragraph;
   final List<DocxInline>? held = switch (inline) {
     DocxField() => inline._inlines,
     DocxHyperlink() => inline._inlines,
-    _ => null,
+    DocxInlineContentControl() => inline._inlines,
+    DocxRun() ||
+    DocxOpaqueInline() ||
+    DocxBookmarkStart() ||
+    DocxBookmarkEnd() => null,
   };
   if (held != null) {
     for (final DocxInline h in held) {
@@ -883,7 +990,11 @@ void setParagraphOf(DocxInline inline, DocxParagraph? paragraph) {
 }
 
 /// Whether [inline] is held by a hyperlink.
-bool isInHyperlink(DocxInline inline) => inline._hyperlink != null;
+bool isInHyperlink(DocxInline inline) => inline._container is DocxHyperlink;
+
+/// Whether [inline] is held by a content control.
+bool isInInlineControl(DocxInline inline) =>
+    inline._container is DocxInlineContentControl;
 
 /// An opaque inline for the element [xml] captured.
 ///

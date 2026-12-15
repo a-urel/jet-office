@@ -701,7 +701,8 @@ List<bool> _mustKeep(Uint8List docx, DocxBody body) {
 
 /// The inlines of [paragraph] as they are in the file: a field's runs count,
 /// so what the tool edits does not depend on what the model types as a field.
-/// A hyperlink is one inline, as the opaque inline it was before D5, so the
+/// A hyperlink and a content control are one inline each, as the opaque inline
+/// they were before D5 and D7, so the
 /// run the tool edits is the one it edited then.
 List<DocxInline> _flat(DocxParagraph paragraph) {
   final List<DocxInline> out = <DocxInline>[];
@@ -766,6 +767,8 @@ bool _isPlainRun(DocxInline inline) => switch (inline) {
   DocxBookmarkStart() || DocxBookmarkEnd() => false,
   // Not a proofing mark, as the opaque inline it was before D5.
   DocxHyperlink() => false,
+  // Nor the content control, opaque before D7.
+  DocxInlineContentControl() => false,
 };
 
 /// The table edits the read-back [blocks] lack.

@@ -98,6 +98,9 @@ final class _RecordingSink implements DocxEditSink {
   String resolveStyleId(String id, DocxStyleType type) => id;
 
   @override
+  String? styleNameOf(String id) => null;
+
+  @override
   String? ensureStyle(DocxBuiltInStyle style) => null;
 
   @override

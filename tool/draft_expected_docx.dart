@@ -69,6 +69,7 @@ int draftExpectedDocx(
     final String shown = switch (blocks[i]) {
       final DocxParagraph p => _show(p.text),
       DocxTable() => '[tbl: not in the text]',
+      DocxBlockContentControl() => '[sdt: not in the text]',
       final DocxOpaqueBlock b => '[${b.localName}: not in the text]',
     };
     out.writeln('${'${i + 1}'.padLeft(4)}  $shown');

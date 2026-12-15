@@ -28,14 +28,22 @@ import 'template_walk.dart';
 
 /// Whether [blocks], or a table in them at any depth, hold a paragraph that
 /// carries a section break (Ruling 14): such content is never copied or
-/// removed.
+/// removed. A `w:sectPr` inside a content control is only kept as read, and
+/// the control is copied and removed whole.
 bool holdsSectionBreak(Iterable<DocxBlock> blocks) {
   for (final DocxBlock block in blocks) {
-    bool found = false;
-    visitBlocks(block, (DocxBlock b) {
-      if (b is DocxParagraph && paragraphHasBreak(b)) found = true;
-    });
-    if (found) return true;
+    switch (block) {
+      case DocxParagraph():
+        if (paragraphHasBreak(block)) return true;
+      case DocxTable():
+        for (final DocxTableRow row in block.rows) {
+          for (final DocxTableCell cell in row.cells) {
+            if (holdsSectionBreak(cell.blocks)) return true;
+          }
+        }
+      case DocxBlockContentControl() || DocxOpaqueBlock():
+        break;
+    }
   }
   return false;
 }
@@ -524,21 +532,10 @@ List<String> _blockPaths(
   }
   final String cell = openLocation.substring(0, openLocation.lastIndexOf('/'));
   final List<DocxBlock> blocks = containerBlocks(container);
-  int paragraphs = 0;
-  int tables = 0;
-  final Map<String, int> opaque = <String, int>{};
+  final BlockPaths paths = BlockPaths(cell);
   final List<String> out = <String>[];
   for (int i = 0; i < to; i++) {
-    final DocxBlock b = blocks[i];
-    final String at = switch (b) {
-      DocxParagraph() => '$cell/p[${paragraphs++}]',
-      DocxTable() => '$cell/tbl[${tables++}]',
-      DocxOpaqueBlock() => () {
-        final int n = opaque[b.localName] ?? 0;
-        opaque[b.localName] = n + 1;
-        return '$cell/${b.localName}[$n]';
-      }(),
-    };
+    final String at = paths.next(blocks[i]);
     if (i >= from) out.add(at);
   }
   return out;
@@ -703,7 +700,8 @@ const Map<String, (String, bool)> _markNames = <String, (String, bool)>{
 };
 
 /// The paired marks of removed content, and the removal of their other
-/// halves from a story (Ruling 11).
+/// halves from a story (Ruling 11). A mark inside a content control is in
+/// neither: the fill leaves what a control holds as written.
 final class _Marks {
   _Marks(this.maxDepth);
 
@@ -719,24 +717,21 @@ final class _Marks {
   void addInlines(Iterable<DocxInline> inlines) {
     for (final DocxInline inline in inlines) {
       _add(_inlineMark(inline));
-      final List<DocxInline>? held = inline is DocxHyperlink
-          ? inline.inlines
-          : heldInlinesOf(inline);
-      if (held != null) addInlines(held);
+      addInlines(_heldOf(inline));
     }
   }
 
   void addBlock(DocxBlock block) {
-    visitBlocks(block, (DocxBlock b) {
-      switch (b) {
-        case DocxParagraph():
-          addInlines(b.inlines);
-        case DocxOpaqueBlock():
-          _add(_blockMark(b));
-        case DocxTable():
-          break;
-      }
-    });
+    switch (block) {
+      case DocxParagraph():
+        addInlines(block.inlines);
+      case DocxOpaqueBlock():
+        _add(_blockMark(block));
+      case DocxTable():
+        block.rows.forEach(addRow);
+      case DocxBlockContentControl():
+        break;
+    }
   }
 
   void addRow(DocxTableRow row) {
@@ -744,6 +739,17 @@ final class _Marks {
       cell.blocks.forEach(addBlock);
     }
   }
+
+  /// The inlines whose marks count with [inline]'s own: those of a field or a
+  /// hyperlink.
+  static List<DocxInline> _heldOf(DocxInline inline) => switch (inline) {
+    DocxField() || DocxHyperlink() => heldInlinesOf(inline)!,
+    DocxInlineContentControl() ||
+    DocxRun() ||
+    DocxBookmarkStart() ||
+    DocxBookmarkEnd() ||
+    DocxOpaqueInline() => const <DocxInline>[],
+  };
 
   (String, bool)? _inlineMark(DocxInline inline) {
     switch (inline) {
@@ -801,11 +807,7 @@ final class _Marks {
     void walkInlines(List<DocxInline> list) {
       for (final DocxInline inline in list) {
         if (orphan(_inlineMark(inline))) inlines.add(inline);
-        // A field and a hyperlink hold marks too, as [addInlines] reads them.
-        final List<DocxInline>? held = inline is DocxHyperlink
-            ? inline.inlines
-            : heldInlinesOf(inline);
-        if (held != null) walkInlines(held);
+        walkInlines(_heldOf(inline));
       }
     }
 
@@ -818,6 +820,8 @@ final class _Marks {
             for (final DocxTableRow row in block.rows) {
               row.cells.forEach(walkBlocks);
             }
+          case DocxBlockContentControl():
+            break;
           case DocxOpaqueBlock():
             // A mark between blocks stays: removing a block would move the
             // blocks the fill still has to reach by their index.

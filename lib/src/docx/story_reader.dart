@@ -1,4 +1,5 @@
-/// The reader of a story's blocks: paragraphs, tables, rows, cells and runs.
+/// The reader of a story's blocks: paragraphs, tables, rows, cells, content
+/// controls and runs.
 ///
 /// Not ported from Quds; written for jet_office.
 ///
@@ -7,7 +8,7 @@
 /// runs; a run's `w:rPr`, text, tabs, breaks and carriage returns; `w:tbl`,
 /// `w:tr` and `w:tc` with their `w:tblPr`, `w:trPr` and `w:tcPr`, the blocks of
 /// a cell being read as those of the story. Everything else is kept as
-/// written, in place: other blocks (content controls, bookmarks) as opaque
+/// written, in place: other blocks (bookmarks) as opaque
 /// blocks, other children of `w:tbl` and `w:tr` (`w:tblGrid`, `w:tblPrEx`,
 /// content controls, bookmarks) as kept children, other paragraph children
 /// (tracked changes, proofing marks) as opaque inlines, other run children
@@ -33,6 +34,19 @@
 /// text and what a field around it needs to know, and its slice is read again
 /// for its inlines.
 ///
+/// A `w:sdt` where a block or an inline stands is a content control when its
+/// children are, in order, at most one `w:sdtPr`, at most one `w:sdtEndPr`
+/// and one `w:sdtContent`; any other stays opaque, and so does one around a
+/// row or a cell. Its content is read as the blocks of a story or the inlines
+/// of a paragraph (a `w:hyperlink` in a control in a hyperlink stays opaque).
+/// The outermost control is captured, as a hyperlink is, and that one walk
+/// ([_ControlScan]) finds for it and for every control inside it what its
+/// start cannot tell: whether the form is the strict one, and what a field
+/// around it needs to know. Its slice is then read once, the controls inside
+/// it with it, so reading costs what the XML is long and not how deep the
+/// controls nest. Past [maxReadControlNesting] a control stays opaque in the
+/// one around it.
+///
 /// A property element is typed only before the rows, cells or blocks of its
 /// parent, and only the first of its name; one elsewhere is kept in place.
 /// A table nested past [maxTableNesting] is refused.
@@ -49,8 +63,11 @@ import '../opc/ooxml.dart' show Ns;
 import '../opc/opaque_xml.dart';
 import '../xml/xml_escape.dart';
 import '../xml/xml_pull_reader.dart';
+import 'content_control_codecs.dart' show contentControlPropertiesSchema;
 import 'drawing.dart';
 import 'model/blocks.dart';
+import 'model/content_controls.dart';
+import 'model/edit_sink.dart' show DocxEditSink;
 import 'model/inlines.dart';
 import 'model/run_content.dart';
 import 'paragraph_property_codecs.dart' show paragraphPropertiesSchema;
@@ -68,6 +85,11 @@ import 'units.dart' show ptOfTwips;
 
 /// The largest width of a `w:gridCol`, in twips: what `parseDecimal` reads.
 const int _maxGridColumnTwips = 999999999;
+
+/// How many content controls the reader types inside one another. A deeper one
+/// stays opaque in the one around it, so what reads, writes or walks the model
+/// never goes deeper than a file should make it.
+const int maxReadControlNesting = 256;
 
 /// One read of the blocks of a story.
 final class StoryReader {
@@ -93,9 +115,10 @@ final class StoryReader {
        _resolveImage = resolveImage,
        _resolveChart = resolveChart;
 
-  /// The pull reader the story is read from: the part's, or the one over a
-  /// hyperlink's slice while its inlines are read. Read it at each use and
-  /// never keep it across a read of an inline: the reader swaps it.
+  /// The pull reader the story is read from: the part's, or the one over the
+  /// slice of a hyperlink or a content control while what it holds is read.
+  /// Read it at each use and never keep it across a read of an inline or a
+  /// block: the reader swaps it, and puts it back.
   XmlPullReader get r => _r;
   XmlPullReader _r;
 
@@ -114,8 +137,21 @@ final class StoryReader {
   /// How many tables are open around the element being read.
   int _tableNesting = 0;
 
-  /// Reads the block the reader is on, a child of a story's root or of a
-  /// `w:tc`, into [into].
+  /// What is known of the content controls of the slice [r] is over, and where
+  /// the slice starts in it; `null` while [r] is over no control's slice.
+  ({_ControlScan scan, int start})? _controls;
+
+  /// How many content controls are open around the element being read.
+  int _controlNesting = 0;
+
+  /// How many characters of slices were read a second time, for the
+  /// hyperlinks and the content controls typed: what the tests measure the
+  /// cost of nesting by.
+  int get charactersReadAgain => _charactersReadAgain;
+  int _charactersReadAgain = 0;
+
+  /// Reads the block the reader is on, a child of a story's root, of a `w:tc`
+  /// or of the `w:sdtContent` of a content control, into [into].
   void readBlock(BlockReader into) {
     final XmlPullReader r = this.r;
     if (isW(r, 'p')) {
@@ -124,8 +160,157 @@ final class StoryReader {
       into.paragraphs++;
     } else if (isW(r, 'tbl')) {
       into.blocks.add(_readTable('${into.path}/tbl[${into.tables++}]'));
+    } else if (isW(r, 'sdt')) {
+      into.blocks.add(_readBlockControl(into));
     } else {
       into.blocks.add(opaqueBlock(OpaqueXml.capture(r)));
+    }
+  }
+
+  /// Reads the `w:sdt` the reader is on, a block of [into].
+  DocxBlock _readBlockControl(BlockReader into) {
+    final String path = '${into.path}/sdt[${into.controls++}]';
+    if (_controls != null) {
+      if (_controlHere() == null) return opaqueBlock(OpaqueXml.capture(r));
+      return _readBlockControlHere(path);
+    }
+    final _ControlScan scan = _ControlScan(this);
+    final OpaqueXml xml = OpaqueXml.capture(r, onEvent: scan.add);
+    if (!scan.outermost.isStrict || _controlNesting >= maxReadControlNesting) {
+      return opaqueBlock(xml);
+    }
+    return _readSlice(xml, scan, () => _readBlockControlHere(path));
+  }
+
+  /// Reads the strict `w:sdt` the reader is on, at [path], in the slice of the
+  /// outermost.
+  DocxBlockContentControl _readBlockControlHere(String path) {
+    final List<DocxBlock> blocks = <DocxBlock>[];
+    final BlockReader reader = BlockReader(path, blocks);
+    final ContentControlData Function(DocxEditSink Function()) data =
+        _readControl(() => readBlock(reader));
+    return readBlockContentControl(data: data, blocks: blocks);
+  }
+
+  /// Reads the `w:sdt` the reader is on, an inline: in a hyperlink, when
+  /// [inHyperlink], at any depth.
+  DocxInline _readInlineControl({required bool inHyperlink}) {
+    if (_controls != null) {
+      final _ControlFacts? facts = _controlHere();
+      if (facts == null) return _readOpaqueInline();
+      return _readInlineControlHere(facts, inHyperlink: inHyperlink);
+    }
+    final VisibleTextCollector text = VisibleTextCollector();
+    final _ControlScan scan = _ControlScan(this);
+    final OpaqueXml xml = OpaqueXml.capture(
+      r,
+      onEvent: (XmlPullReader r) {
+        text.add(r);
+        if (text.length > _maxTextLength) throw _tooLong();
+        scan.add(r);
+      },
+    );
+    final _ControlFacts facts = scan.outermost;
+    if (!facts.isStrict || _controlNesting >= maxReadControlNesting) {
+      return opaqueInline(
+        xml,
+        text: text.text,
+        holdsRuns: facts.holdsRuns,
+        breaksFields: facts.breaksFields,
+      );
+    }
+    return _readSlice(
+      xml,
+      scan,
+      () => _readInlineControlHere(facts, inHyperlink: inHyperlink),
+    );
+  }
+
+  /// Reads the strict `w:sdt` the reader is on, which [facts] describes, in the
+  /// slice of the outermost.
+  DocxInlineContentControl _readInlineControlHere(
+    _ControlFacts facts, {
+    required bool inHyperlink,
+  }) {
+    final List<DocxInline> inlines = <DocxInline>[];
+    final ContentControlData Function(DocxEditSink Function()) data =
+        _readControl(() => inlines.add(_readInline(inHyperlink: inHyperlink)));
+    return readInlineContentControl(
+      data: data,
+      inlines: groupFields(inlines),
+      holdsRuns: facts.holdsRuns,
+      breaksFields: facts.breaksFields,
+    );
+  }
+
+  /// What the scan found of the `w:sdt` the reader is on, in the slice of the
+  /// outermost; `null` when it must stay opaque.
+  _ControlFacts? _controlHere() {
+    final ({_ControlScan scan, int start}) controls = _controls!;
+    final _ControlFacts facts = controls.scan.at(r.eventStart - controls.start);
+    return facts.isStrict && _controlNesting < maxReadControlNesting
+        ? facts
+        : null;
+  }
+
+  /// Reads the children of the strict `w:sdt` the reader is on, calling
+  /// [onChild] on each child of its `w:sdtContent`, and gives what the
+  /// control keeps of the rest.
+  ContentControlData Function(DocxEditSink Function() sink) _readControl(
+    void Function() onChild,
+  ) {
+    final XmlPullReader r = this.r;
+    final List<KeptAttribute> attributes = List<KeptAttribute>.unmodifiable(
+      keepAttributes(r),
+    );
+    final Map<String, String> namespaces = r.declaredNamespaces;
+    PropertyContainer? properties;
+    OpaqueXml? endProperties;
+    List<KeptAttribute> contentAttributes = const <KeptAttribute>[];
+    Map<String, String> contentNamespaces = const <String, String>{};
+    _controlNesting++;
+    eachChild(r, () {
+      switch (r.localName) {
+        case 'sdtPr':
+          properties = PropertyContainer.read(
+            r,
+            contentControlPropertiesSchema,
+          );
+        case 'sdtEndPr':
+          endProperties = OpaqueXml.capture(r);
+        default:
+          contentAttributes = List<KeptAttribute>.unmodifiable(
+            keepAttributes(r),
+          );
+          contentNamespaces = r.declaredNamespaces;
+          eachChild(r, onChild);
+      }
+    });
+    _controlNesting--;
+    return (DocxEditSink Function() sink) => ContentControlData(
+      properties: properties ?? const PropertyContainer.empty(),
+      endProperties: endProperties,
+      attributes: attributes,
+      namespaces: namespaces,
+      contentAttributes: contentAttributes,
+      contentNamespaces: contentNamespaces,
+      sink: sink,
+    );
+  }
+
+  /// Runs [read] with [r] on the start of the element [xml] captured, which
+  /// [scan] knows the content controls of when it is one.
+  T _readSlice<T>(OpaqueXml xml, _ControlScan? scan, T Function() read) {
+    final XmlPullReader outer = _r;
+    final ({_ControlScan scan, int start})? outerControls = _controls;
+    _charactersReadAgain += xml.xml.length;
+    _r = readerOfCaptured(xml, maxDepth);
+    _controls = scan == null ? null : (scan: scan, start: _r.eventStart);
+    try {
+      return read();
+    } finally {
+      _r = outer;
+      _controls = outerControls;
     }
   }
 
@@ -285,14 +470,15 @@ final class StoryReader {
     );
   }
 
-  /// Reads the inline the reader is on, a child of a paragraph or, when
-  /// [inHyperlink], of a hyperlink.
+  /// Reads the inline the reader is on, a child of a paragraph or of a content
+  /// control there or, when [inHyperlink], one inside a hyperlink.
   DocxInline _readInline({required bool inHyperlink}) {
     final XmlPullReader r = this.r;
     if (isW(r, 'r')) return _readRun();
     if (isW(r, 'bookmarkStart')) return _readBookmarkStart();
     if (isW(r, 'bookmarkEnd')) return _readBookmarkEnd();
     if (!inHyperlink && isW(r, 'hyperlink')) return _readHyperlink();
+    if (isW(r, 'sdt')) return _readInlineControl(inHyperlink: inHyperlink);
     return _readOpaqueInline();
   }
 
@@ -301,9 +487,8 @@ final class StoryReader {
   /// its slice read again for its start tag and its inlines.
   DocxHyperlink _readHyperlink() {
     final DocxOpaqueInline captured = _readOpaqueInline();
-    final XmlPullReader outer = _r;
-    _r = readerOfCaptured(opaqueInlineXml(captured), maxDepth);
-    try {
+    return _readSlice(opaqueInlineXml(captured), null, () {
+      final XmlPullReader r = this.r;
       final List<KeptAttribute> attributes = List<KeptAttribute>.unmodifiable(
         keepAttributes(r),
       );
@@ -316,9 +501,7 @@ final class StoryReader {
         holdsRuns: opaqueInlineHoldsRuns(captured),
         breaksFields: opaqueInlineBreaksFields(captured),
       );
-    } finally {
-      _r = outer;
-    }
+    });
   }
 
   /// The bookmark id the reader's element states: `null` unless `w:id` is a
@@ -545,7 +728,8 @@ final class StoryReader {
 
   /// The `limitExceeded` failure of a text in the paragraph being read,
   /// named as a warning names it (`body/p[i]`,
-  /// `body/tbl[i]/tr[j]/tc[k]/p[m]`): other blocks do not shift the index.
+  /// `body/tbl[i]/tr[j]/tc[k]/p[m]`, `body/sdt[i]/p[j]`): other blocks do not
+  /// shift the index.
   DocxReadException _tooLong() => DocxReadException(
     DocxReadFailure.limitExceeded,
     'Limit maxTextLength ($_maxTextLength) exceeded by '
@@ -554,8 +738,133 @@ final class StoryReader {
   );
 }
 
-/// The blocks of a story or a cell being read, with the location of the
-/// container and the count of each kind of block that has a location.
+/// What one walk over an outermost `w:sdt` finds of it and of every `w:sdt`
+/// inside it, by where each starts in the slice.
+final class _ControlScan {
+  _ControlScan(this._reader);
+
+  final StoryReader _reader;
+  final Map<int, _ControlFacts> _facts = <int, _ControlFacts>{};
+
+  /// The controls open where the walk is, innermost last.
+  final List<_ControlFacts> _open = <_ControlFacts>[];
+  int _start = -1;
+
+  /// How many fields are open where the walk is, from the start of the slice:
+  /// below 0 after the end of one that began before it.
+  int _fields = 0;
+
+  /// What was found of the element the walk was over.
+  _ControlFacts get outermost => _facts[0]!;
+
+  /// What was found of the `w:sdt` that starts [offset] into the slice.
+  _ControlFacts at(int offset) => _facts[offset]!;
+
+  /// Takes the event [r] is on: `onEvent` of [OpaqueXml.capture].
+  void add(XmlPullReader r) {
+    switch (r.eventType) {
+      case XmlEventType.startElement:
+        if (_start < 0) _start = r.eventStart;
+        if (_open.isNotEmpty) _open.last.child(r);
+        if (isW(r, 'sdt')) {
+          final _ControlFacts facts = _ControlFacts(r.depth, _fields);
+          _facts[r.eventStart - _start] = facts;
+          _open.add(facts);
+        } else if (isW(r, 'r') || isW(r, 'fldSimple')) {
+          if (_open.isNotEmpty) _open.last.holdsRuns = true;
+        } else if (isW(r, 'fldChar')) {
+          _field(_reader._fieldMarkType(r));
+        }
+      case XmlEventType.endElement:
+        // The end event of an element is one level above its start.
+        if (_open.isNotEmpty && r.depth < _open.last.depth) _close();
+      default:
+        break;
+    }
+  }
+
+  void _field(DocxFieldMarkType? type) {
+    final _ControlFacts inner = _open.last;
+    switch (type) {
+      case DocxFieldMarkType.begin:
+        _fields++;
+      case DocxFieldMarkType.separate:
+        // It needs an open field, as an end does.
+        inner.reach(_fields - 1);
+      case DocxFieldMarkType.end:
+        inner.reach(--_fields);
+      case null:
+        inner.hasBadMark = true;
+    }
+  }
+
+  void _close() {
+    final _ControlFacts closed = _open.removeLast();
+    closed.close(_fields);
+    if (_open.isEmpty) return;
+    final _ControlFacts around = _open.last..reach(closed._lowest);
+    around
+      ..hasBadMark = around.hasBadMark || closed.hasBadMark
+      ..holdsRuns = around.holdsRuns || closed.holdsRuns;
+  }
+}
+
+/// What a [_ControlScan] finds of one `w:sdt`.
+final class _ControlFacts {
+  _ControlFacts(this.depth, int fields)
+    : _fieldsAtStart = fields,
+      _lowest = fields;
+
+  /// How deep the element is.
+  final int depth;
+
+  final int _fieldsAtStart;
+
+  /// The fewest fields open inside the element.
+  int _lowest;
+
+  /// How far the children came: 1 past a `w:sdtPr`, 2 past a `w:sdtEndPr`, 3
+  /// past the `w:sdtContent`, and 4 past a child that does not belong there.
+  int _stage = 0;
+
+  /// Whether a `w:fldChar` inside names no kind of mark.
+  bool hasBadMark = false;
+
+  /// Whether a run or a `w:fldSimple` is inside the element.
+  bool holdsRuns = false;
+
+  /// Whether the field marks inside the element do not pair among themselves.
+  bool breaksFields = false;
+
+  /// Whether the children are those of the strict form, in its order.
+  bool get isStrict => _stage == 3;
+
+  /// Takes the element [r] starts, at any depth inside.
+  void child(XmlPullReader r) {
+    if (r.depth != depth + 1 || _stage == 4) return;
+    final int stage = switch (r.localName) {
+      'sdtPr' => 1,
+      'sdtEndPr' => 2,
+      'sdtContent' => 3,
+      _ => 4,
+    };
+    _stage = r.namespaceUri == Ns.w && stage > _stage ? stage : 4;
+  }
+
+  /// Records that [fields] were open inside the element.
+  void reach(int fields) {
+    if (fields < _lowest) _lowest = fields;
+  }
+
+  /// Records that the element ends with [fields] open.
+  void close(int fields) {
+    breaksFields =
+        hasBadMark || _lowest < _fieldsAtStart || fields != _fieldsAtStart;
+  }
+}
+
+/// The blocks of a story, a cell or a content control being read, with the
+/// location of the container and the count of each kind of block that has a location.
 final class BlockReader {
   /// Reads into [blocks] under the location [path].
   BlockReader(this.path, this.blocks);
@@ -571,6 +880,9 @@ final class BlockReader {
 
   /// How many tables were read.
   int tables = 0;
+
+  /// How many content controls were read, those that stay opaque too.
+  int controls = 0;
 }
 
 /// The bookmark marks and the [carriedMarkNames] marks inside the opaque

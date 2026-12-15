@@ -96,6 +96,10 @@ String _dump(DocumentPart part) {
                 'hl(${inline.anchor},${inline.inlines.length})'
                 '"${inline.text}"',
               );
+            case DocxInlineContentControl():
+              out.write(
+                'sdt(${inline.tag},${inline.inlines.length})"${inline.text}"',
+              );
             case DocxOpaqueInline():
               out.write(
                 'oi:${inline.namespaceUri}|${inline.localName}'
@@ -107,6 +111,8 @@ String _dump(DocumentPart part) {
         out.write(']');
       case DocxTable():
         out.write('tbl(${block.rows.length})');
+      case DocxBlockContentControl():
+        out.write('sdt(${block.tag},${block.blocks.length})"${block.text}"');
       case DocxOpaqueBlock():
         out.write('ob:${block.namespaceUri}|${block.localName}');
     }
@@ -185,7 +191,7 @@ void main() {
     expect(_attr(contentAttributesOf(run.content[1]), 'w:type'), isNull);
   });
 
-  test('tables are typed and sdt blocks are opaque blocks, in place', () {
+  test('tables and sdt blocks are typed, other blocks opaque, in place', () {
     final DocumentPart part = _read(
       '<w:p><w:r><w:t>before</w:t></w:r></w:p>'
       '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc>'
@@ -197,18 +203,20 @@ void main() {
     expect(part.blocks.map((DocxBlock b) => b.runtimeType), <Type>[
       DocxParagraph,
       DocxTable,
-      DocxOpaqueBlock,
+      DocxBlockContentControl,
       DocxOpaqueBlock,
       DocxParagraph,
     ]);
     final DocxTable table = part.blocks[1] as DocxTable;
     expect(table.rows.single.cells.single.text, 'cell');
-    final DocxOpaqueBlock sdt = part.blocks[2] as DocxOpaqueBlock;
-    expect(sdt.localName, 'sdt');
-    expect(sdt.namespaceUri, Ns.w);
-    expect(opaqueBlockXml(sdt).xml, startsWith('<w:sdt>'));
-    expect(opaqueBlockXml(sdt).xml, endsWith('</w:sdt>'));
-    expect((part.blocks[3] as DocxOpaqueBlock).localName, 'bookmarkStart');
+    final DocxBlockContentControl sdt =
+        part.blocks[2] as DocxBlockContentControl;
+    expect(sdt.type, DocxContentControlType.richText);
+    expect(sdt.blocks.single, isA<DocxParagraph>());
+    final DocxOpaqueBlock mark = part.blocks[3] as DocxOpaqueBlock;
+    expect(mark.localName, 'bookmarkStart');
+    expect(mark.namespaceUri, Ns.w);
+    expect(opaqueBlockXml(mark).xml, startsWith('<w:bookmarkStart '));
     expect(_p(part, 4).text, 'after');
   });
 
@@ -313,7 +321,7 @@ void main() {
       DocxOpaqueInline,
       DocxOpaqueInline,
       DocxHyperlink,
-      DocxOpaqueInline,
+      DocxInlineContentControl,
       DocxOpaqueInline,
       DocxOpaqueInline,
       DocxRun,
@@ -322,8 +330,9 @@ void main() {
       p.inlines.whereType<DocxOpaqueInline>().map(
         (DocxOpaqueInline i) => i.text,
       ),
-      <String>['2', '3', '5', '6\n', ''],
+      <String>['2', '3', '6\n', ''],
     );
+    expect(p.inlines[4].text, '5');
     final DocxHyperlink link = p.inlines[3] as DocxHyperlink;
     expect(link.anchor, 'a');
     expect(link.text, '4\t');

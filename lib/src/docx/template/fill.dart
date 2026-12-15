@@ -237,20 +237,9 @@ List<FoundTag> listTemplateTags(DocxDocument document) {
 /// block as the walk names it.
 BlockRegion storyRegion(TemplateStory story) {
   final List<DocxBlock> blocks = story.blocks;
-  int paragraphs = 0;
-  int tables = 0;
-  final Map<String, int> opaque = <String, int>{};
+  final BlockPaths paths = BlockPaths(story.prefix);
   return BlockRegion(story.story, blocks, 0, blocks.length, <String>[
-    for (final DocxBlock b in blocks)
-      switch (b) {
-        DocxParagraph() => '${story.prefix}/p[${paragraphs++}]',
-        DocxTable() => '${story.prefix}/tbl[${tables++}]',
-        DocxOpaqueBlock() => () {
-          final int n = opaque[b.localName] ?? 0;
-          opaque[b.localName] = n + 1;
-          return '${story.prefix}/${b.localName}[$n]';
-        }(),
-      },
+    for (final DocxBlock b in blocks) paths.next(b),
   ]);
 }
 

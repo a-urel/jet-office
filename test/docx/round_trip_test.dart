@@ -619,6 +619,7 @@ void main() {
               for (final DocxTableCell cell in row.cells)
                 ...pictures(cell.blocks),
           ],
+          DocxBlockContentControl() => pictures(b.blocks),
           DocxOpaqueBlock() => const <DocxPicture>[],
         },
     ];
@@ -747,6 +748,7 @@ void main() {
               for (final DocxTableCell cell in row.cells)
                 ...charts(cell.blocks),
           ],
+          DocxBlockContentControl() => charts(b.blocks),
           DocxOpaqueBlock() => const <DocxChartDrawing>[],
         },
     ];

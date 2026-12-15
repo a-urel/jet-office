@@ -344,6 +344,19 @@
   DOCX, chart and template fuzz runs, and `tool/write_c3_check.dart` for the
   owner's Word check (`docs/word-checks.md`, "C3", open).
 
+#### Phase 4, DOCX content controls, D7 (reading)
+
+- Content controls (`w:sdt`, decision 0030) read typed: `DocxContentControl`,
+  in its forms `DocxInlineContentControl` and `DocxBlockContentControl`, with
+  `type`, `title`, `tag`, `id`, `lock`, `isShowingPlaceholder`, `isBound`,
+  `text`, `items`, `isChecked` and `date`; `contentControls` of a body, a
+  header or a footer lists every one. What they hold is typed and edited as it
+  is elsewhere. What the model does not type in one is kept as written, and
+  copies get ids of their own. One around a table row or a cell stays opaque.
+- Two warning codes: `contentControlBindingRemoved` and
+  `templateValueNotInList`, which the setters and the template fill of D7's
+  next packages report.
+
 #### J5, a pie's label threshold in files
 
 - A pie's or doughnut's `ChartDataLabels.minShare` is written to XLSX and
@@ -373,6 +386,12 @@
 
 ### Changed
 
+- DOCX (D7): `DocxBlock` has a new subtype, `DocxBlockContentControl`, and
+  `DocxInline` one, `DocxInlineContentControl`; a content control that read as
+  `DocxOpaqueBlock` or `DocxOpaqueInline` before reads as one now, so an
+  exhaustive `switch` over either needs a case for it.
+- DOCX (D7): `DocxTableCell.text` includes the text of a block content control
+  in the cell, which it left out before.
 - DOCX (C3): `DocxRunContent` has a new subtype, `DocxChartDrawing`; a chart
   that read as `DocxOpaqueRunContent` before reads as one now, so an
   exhaustive `switch` over `DocxRunContent` needs a case for it.

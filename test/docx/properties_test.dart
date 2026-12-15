@@ -684,6 +684,108 @@ void main() {
       expect(write(s), contains('<w14:x/>'));
     });
   });
+
+  group('an extension child', () {
+    const String x = 'urn:ext';
+    // `x:mark` takes the place of `w:b`.
+    const ContainerSchema schema = ContainerSchema(
+      rPrOrder,
+      codecs: <String, PropertyCodec<Object>>{'i': _OnOffCodec('i')},
+      extensions: <String, ExtensionChild>{
+        'x:mark': ExtensionChild(x, _MarkCodec(), place: 'b'),
+      },
+    );
+    PropertyContainer read(String inner) =>
+        _read('<w:rPr xmlns:y="$x">$inner</w:rPr>', schema);
+
+    test('is viewed by namespace and local name, whatever its prefix', () {
+      final PropertyContainer c = read('<y:mark y:val="one"/>');
+      expect(c.viewOf('x:mark'), 'one');
+      expect(c.holds('x:mark'), isTrue);
+      expect(c.kept, isEmpty);
+      expect(read('<w:mark/>').holds('x:mark'), isFalse);
+    });
+
+    test('has no view with an attribute its codec does not know, or twice, '
+        'and stays', () {
+      for (final String inner in <String>[
+        '<y:mark y:val="one" y:other="1"/>',
+        '<y:mark y:val="one"/><y:mark y:val="two"/>',
+      ]) {
+        final PropertyContainer c = read(inner);
+        expect(c.viewOf('x:mark'), isNull);
+        expect(
+          _write(c, 'w:rPr', schema),
+          '<w:rPr xmlns:y="$x">$inner</w:rPr>',
+        );
+      }
+    });
+
+    test('is written at its place, with the prefix the file binds', () {
+      final PropertyContainer c = read('<w:sz/><y:mark y:val="one"/><w:b/>');
+      expect(
+        _write(c, 'w:rPr', schema, <String, Object?>{'x:mark': 'two'}),
+        '<w:rPr xmlns:y="$x"><w:b/><y:mark y:val="two"/><w:sz/></w:rPr>',
+      );
+      // Not set, it is kept, at its place too.
+      expect(
+        _write(c, 'w:rPr', schema),
+        '<w:rPr xmlns:y="$x"><y:mark y:val="one"/><w:b/><w:sz/></w:rPr>',
+      );
+    });
+
+    test('is declared where nothing binds its namespace', () {
+      final PropertyContainer c = _read('<w:rPr><w:sz/></w:rPr>', schema);
+      expect(
+        _write(c, 'w:rPr', schema, <String, Object?>{'x:mark': 'two'}),
+        '<w:rPr xmlns:x="$x"><x:mark x:val="two"/><w:sz/></w:rPr>',
+      );
+      // The usual prefix is taken by another namespace.
+      final PropertyContainer taken = _read(
+        '<w:rPr xmlns:x="urn:other"><x:a/></w:rPr>',
+        schema,
+      );
+      expect(
+        _write(taken, 'w:rPr', schema, <String, Object?>{'x:mark': 'two'}),
+        '<w:rPr xmlns:x="urn:other" xmlns:x_1="$x"><x:a/>'
+        '<x_1:mark x_1:val="two"/></w:rPr>',
+      );
+    });
+
+    test('is set, cleared and restored by its name on a property set', () {
+      final _ExtensionSet set = _ExtensionSet(
+        read('<y:mark y:val="one"/><w:sz/>'),
+        schema,
+      );
+      String written() {
+        final StringBuffer b = StringBuffer();
+        set.writeTo(XmlWriter(b), 'w:rPr', declaredAbove: _above);
+        return b.toString();
+      }
+
+      expect(set.valueOf('x:mark'), 'one');
+      final PropertyState before = set.stateOf('x:mark');
+      set.setValue('x:mark', 'two');
+      expect(set.valueOf('x:mark'), 'two');
+      expect(written(), contains('<y:mark y:val="two"/><w:sz/>'));
+      set.clearChild('x:mark');
+      expect(set.valueOf('x:mark'), isNull);
+      expect(written(), '<w:rPr xmlns:y="$x"><w:sz/></w:rPr>');
+      set.restore('x:mark', before);
+      expect(written(), contains('<y:mark y:val="one"/><w:sz/>'));
+      expect(() => set.setValue('y:mark', 'two'), throwsArgumentError);
+    });
+
+    test('a child of another namespace the schema does not name is kept after '
+        'the one before it', () {
+      final PropertyContainer c = read('<w:sz/><y:other/><w:b/>');
+      expect(
+        _write(c, 'w:rPr', schema),
+        '<w:rPr xmlns:y="$x"><w:b/><w:sz/><y:other/></w:rPr>',
+      );
+      expect(c.kept.map((OpaqueXml e) => e.localName), contains('other'));
+    });
+  });
 }
 
 /// Records each property set reported to it.
@@ -701,4 +803,28 @@ final class _Recorder implements DocxEditSink {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+/// `x:mark` of the extension tests: its `x:val`.
+final class _MarkCodec extends PropertyCodec<String> {
+  const _MarkCodec() : super('mark');
+
+  @override
+  Set<String> get attributes => const <String>{'val'};
+
+  @override
+  String? parse(PropertyElement e) => e.attributeIn('urn:ext', 'val');
+
+  @override
+  void write(
+    XmlWriter w,
+    String prefix,
+    String value,
+    PropertyElement? asRead,
+  ) => writeValElement(w, '$prefix:mark', value, prefix: prefix);
+}
+
+final class _ExtensionSet extends PropertySet {
+  _ExtensionSet(PropertyContainer source, ContainerSchema schema)
+    : super(source, schema, () => DocxEditSink.none);
 }

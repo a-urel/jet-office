@@ -54,6 +54,7 @@ final class ContainerSchema {
     this.codecs = const <String, PropertyCodec<Object>>{},
     this.nested = const <String, ContainerSchema>{},
     this.repeated = const <String, PropertyCodec<Object>>{},
+    this.extensions = const <String, ExtensionChild>{},
   });
 
   /// The local names of the children, in `w:`, in schema order.
@@ -72,6 +73,51 @@ final class ContainerSchema {
   /// headers and footers in turn), so those read keep their order among
   /// themselves, at the place of the first name of [order] that is repeated.
   final Map<String, PropertyCodec<Object>> repeated;
+
+  /// The typed children of other namespaces, by a name that tells them from
+  /// the children in `w:`: the namespace's usual prefix, a colon and the local
+  /// name, such as `w14:checkbox`. A child is matched by its namespace and
+  /// local name, whatever prefix the file gives it, and is then read, set,
+  /// cleared and written by that name as a child of [codecs] is. A child of
+  /// another namespace that is not here is kept as read.
+  final Map<String, ExtensionChild> extensions;
+
+  /// The codec of the typed child [name], in `w:` or in [extensions]; `null`
+  /// for a child without one.
+  PropertyCodec<Object>? codecOf(String name) =>
+      codecs[name] ?? extensions[name]?.codec;
+
+  /// The name by which the child `localName` of [namespaceUri] is known: the
+  /// local name in `w:`, the name in [extensions], or `null`.
+  String? _nameOf(String namespaceUri, String localName) {
+    if (namespaceUri == Ns.w) return localName;
+    for (final MapEntry<String, ExtensionChild> e in extensions.entries) {
+      if (e.value.namespaceUri == namespaceUri &&
+          e.value.codec.localName == localName) {
+        return e.key;
+      }
+    }
+    return null;
+  }
+}
+
+/// A typed child of a container in another namespace than `w:`, such as the
+/// `w14:checkbox` of a `w:sdtPr`.
+final class ExtensionChild {
+  /// The child of [namespaceUri] that [codec] types, named
+  /// `codec.localName`, written at the place [place] has in the order.
+  const ExtensionChild(this.namespaceUri, this.codec, {required this.place});
+
+  /// The child's namespace.
+  final String namespaceUri;
+
+  /// The codec of the child. It writes the child with a prefix bound to
+  /// [namespaceUri], and reads its attributes in that namespace.
+  final PropertyCodec<Object> codec;
+
+  /// The local name in `w:` whose place in the container's order the child
+  /// takes, after the children of that name.
+  final String place;
 }
 
 /// An entry of a repeated child's list that stays as read: the occurrence
@@ -122,11 +168,9 @@ abstract interface class NestedProperties {
 
 /// One child of a container as read.
 final class _Slot {
-  _Slot.kept(OpaqueXml this.kept, this.element)
-    : container = null,
-      localName = null;
+  _Slot.kept(OpaqueXml this.kept, this.element, this.name) : container = null;
 
-  _Slot.nested(String this.localName, PropertyContainer this.container)
+  _Slot.nested(String this.name, PropertyContainer this.container)
     : kept = null,
       element = null;
 
@@ -139,14 +183,9 @@ final class _Slot {
   /// The child read as a container of its own; `null` for a kept one.
   final PropertyContainer? container;
 
-  /// The local name of a nested container; `null` for a kept one.
-  final String? localName;
-
-  /// The child's local name.
-  String get name => kept?.localName ?? localName!;
-
-  /// Whether the child is in WordprocessingML.
-  bool get isW => kept == null || kept!.namespaceUri == Ns.w;
+  /// The name the schema knows the child by: its local name in `w:`, or its
+  /// name in [ContainerSchema.extensions]; `null` for any other child.
+  final String? name;
 }
 
 /// The children and attributes of a property container as read, with the
@@ -226,22 +265,22 @@ final class PropertyContainer {
         continue;
       }
       final String localName = r.localName;
-      if (r.namespaceUri != Ns.w) {
-        slots.add(_Slot.kept(OpaqueXml.capture(r), null));
+      final String? name = schema._nameOf(r.namespaceUri, localName);
+      if (name == null) {
+        slots.add(_Slot.kept(OpaqueXml.capture(r), null, null));
         continue;
       }
-      final ContainerSchema? nested = schema.nested[localName];
-      if (nested != null && nestedRead.add(localName)) {
-        slots.add(_Slot.nested(localName, PropertyContainer.read(r, nested)));
+      final ContainerSchema? nested = schema.nested[name];
+      if (nested != null && nestedRead.add(name)) {
+        slots.add(_Slot.nested(name, PropertyContainer.read(r, nested)));
         continue;
       }
-      if (schema.codecs.containsKey(localName) ||
-          schema.repeated.containsKey(localName)) {
+      if (schema.codecOf(name) != null || schema.repeated.containsKey(name)) {
         final PropertyElementBuilder element = PropertyElementBuilder();
         final OpaqueXml xml = OpaqueXml.capture(r, onEvent: element.add);
-        slots.add(_Slot.kept(xml, element.element));
+        slots.add(_Slot.kept(xml, element.element, name));
       } else {
-        slots.add(_Slot.kept(OpaqueXml.capture(r), null));
+        slots.add(_Slot.kept(OpaqueXml.capture(r), null, name));
       }
     }
     final String? innerText = slots.isEmpty && innerEnd > innerStart
@@ -263,19 +302,28 @@ final class PropertyContainer {
     ContainerSchema schema,
   ) {
     final Map<String, Object> views = <String, Object>{};
-    schema.codecs.forEach((String name, PropertyCodec<Object> codec) {
+    void view(String name, PropertyCodec<Object> codec, String namespaceUri) {
       PropertyElement? only;
       int count = 0;
       for (final _Slot s in slots) {
-        if (s.isW && s.name == name) {
+        if (s.name == name) {
           count++;
           only = s.element;
         }
       }
       if (count != 1 || only == null) return;
-      if (!codec.attributes.containsAll(only.wAttributeNames)) return;
-      final Object? view = codec.parse(only);
-      if (view != null) views[name] = view;
+      if (!codec.attributes.containsAll(only.attributeNamesIn(namespaceUri))) {
+        return;
+      }
+      final Object? value = codec.parse(only);
+      if (value != null) views[name] = value;
+    }
+
+    schema.codecs.forEach((String name, PropertyCodec<Object> codec) {
+      view(name, codec, Ns.w);
+    });
+    schema.extensions.forEach((String name, ExtensionChild child) {
+      view(name, child.codec, child.namespaceUri);
     });
     return Map<String, Object>.unmodifiable(views);
   }
@@ -289,7 +337,7 @@ final class PropertyContainer {
     schema.repeated.forEach((String name, PropertyCodec<Object> codec) {
       final List<Object?> list = <Object?>[];
       for (final _Slot s in slots) {
-        if (!s.isW || s.name != name) continue;
+        if (s.name != name) continue;
         final PropertyElement? e = s.element;
         list.add(
           e == null || !codec.attributes.containsAll(e.wAttributeNames)
@@ -325,7 +373,7 @@ final class PropertyContainer {
   /// had children.
   final String? _innerText;
 
-  /// This container with only its children in `w:` named in [names], and
+  /// This container with only the children the schema names in [names], and
   /// their views, without its attributes and the namespaces it declared: a
   /// copy for a new element. A kept child declares what it needs and lacks.
   PropertyContainer keeping(Set<String> names) {
@@ -335,7 +383,7 @@ final class PropertyContainer {
       const <KeptAttribute>[],
       <_Slot>[
         for (final _Slot s in _slots)
-          if (s.isW && names.contains(s.name)) s,
+          if (names.contains(s.name)) s,
       ],
       <String, Object>{
         for (final MapEntry<String, Object> e in _views.entries)
@@ -362,7 +410,7 @@ final class PropertyContainer {
   /// ones (those with a view) and the nested containers.
   List<OpaqueXml> get kept => <OpaqueXml>[
     for (final _Slot s in _slots)
-      if (s.kept != null && !(s.isW && _views.containsKey(s.name))) s.kept!,
+      if (s.kept != null && !_views.containsKey(s.name)) s.kept!,
   ];
 
   /// Whether the container keeps no attribute and no child.
@@ -384,22 +432,23 @@ final class PropertyContainer {
   List<PropertyElement?> repeatedElementsOf(String localName) =>
       <PropertyElement?>[
         for (final _Slot s in _slots)
-          if (s.isW && s.name == localName) s.element,
+          if (s.name == localName) s.element,
       ];
 
   /// The nested container [localName] read, or `null` when the container
   /// has none.
   PropertyContainer? nestedOf(String localName) {
     for (final _Slot s in _slots) {
-      if (s.container != null && s.localName == localName) return s.container;
+      if (s.container != null && s.name == localName) return s.container;
     }
     return null;
   }
 
-  /// Whether the container holds a child `w:<localName>`, typed or not.
+  /// Whether the container holds a child `w:<localName>`, or one of the
+  /// schema's extensions by its name there, typed or not.
   bool holds(String localName) {
     for (final _Slot s in _slots) {
-      if (s.isW && s.name == localName) return true;
+      if (s.name == localName) return true;
     }
     return false;
   }
@@ -409,7 +458,7 @@ final class PropertyContainer {
   /// `null` when the child goes.
   ValueRemoved? valueRemovedOf(String localName, ContainerSchema schema) {
     final PropertyElement? element = _elementOf(localName);
-    return element != null && schema.codecs[localName]!.keepsRest(element)
+    return element != null && schema.codecOf(localName)!.keepsRest(element)
         ? valueRemoved
         : null;
   }
@@ -417,7 +466,7 @@ final class PropertyContainer {
   /// The first child `w:<localName>` as its codec saw it, or `null`.
   PropertyElement? _elementOf(String localName) {
     for (final _Slot s in _slots) {
-      if (s.isW && s.name == localName && s.element != null) return s.element;
+      if (s.name == localName && s.element != null) return s.element;
     }
     return null;
   }
@@ -435,8 +484,8 @@ final class PropertyContainer {
   /// read of that name; nothing when it [NestedProperties.writesNothing]).
   /// The merge of the rest:
   ///
-  /// * A kept child in `w:` whose name is in the schema order is written at
-  ///   its slot; several of one name keep their input order, and so do
+  /// * A kept child in `w:` whose name is in the schema order, or one of the
+  ///   schema's [ContainerSchema.extensions], is written at its slot; several of one name keep their input order, and so do
   ///   repeated children of several names ([ContainerSchema.repeated]).
   /// * Any other kept child (another namespace, such as `w14:`, or a name
   ///   the schema lacks) follows the child that preceded it in the input,
@@ -450,6 +499,9 @@ final class PropertyContainer {
   /// WordprocessingML is used, or `w1` (`w2`, …) is declared on the
   /// container. A kept child or attribute declares the bindings it needs
   /// and lacks.
+  ///
+  /// An extension child set is written with a prefix bound to its namespace
+  /// there, or with its usual one, declared on the container.
   ///
   /// [attributes], when given, are written in place of the container's own
   /// [PropertyContainer.attributes]: how a new `w:style` gets its
@@ -485,15 +537,17 @@ final class PropertyContainer {
     repeated.forEach((String name, List<Object> entries) {
       checkRepeated(schema, name, entries, _repeated[name]?.length ?? 0);
     });
-    final Set<String> inOrder = schema.order.toSet();
-    bool inSchema(_Slot s) => s.isW && inOrder.contains(s.name);
+    final Set<String?> inOrder = <String?>{
+      ...schema.order,
+      ...schema.extensions.keys,
+    };
+    bool inSchema(_Slot s) => s.name != null && inOrder.contains(s.name);
     // Whether the slot is not written because a value or a nested
     // container takes its place (or removes it).
     bool replaced(_Slot s) =>
-        s.isW &&
-        (overrides.containsKey(s.name) ||
-            repeated.containsKey(s.name) ||
-            (s.container != null && nested.containsKey(s.name)));
+        overrides.containsKey(s.name) ||
+        repeated.containsKey(s.name) ||
+        (s.container != null && nested.containsKey(s.name));
     // Whether what takes the place of the name is written.
     bool replacementWritten(String name) => overrides.containsKey(name)
         ? overrides[name] != null
@@ -517,9 +571,9 @@ final class PropertyContainer {
             )
             .add(i);
       } else if (!replaced(s)) {
-        byName.putIfAbsent(_placeOf(s.name, schema), () => <int>[]).add(i);
+        byName.putIfAbsent(_placeOf(s.name!, schema), () => <int>[]).add(i);
       } else if (repeated.containsKey(s.name)) {
-        occurrences.putIfAbsent(s.name, () => <int>[]).add(i);
+        occurrences.putIfAbsent(s.name!, () => <int>[]).add(i);
       }
     }
 
@@ -528,12 +582,33 @@ final class PropertyContainer {
       prefix,
       declaredAbove,
     );
-    final Map<String, String> inner = mergeNamespaces(
-      declaredAbove,
-      declare == null
-          ? namespaces
-          : <String, String>{...namespaces, declare: Ns.w},
-    );
+    final Map<String, String> declared = <String, String>{?declare: Ns.w};
+    Map<String, String> inner = mergeNamespaces(declaredAbove, <String, String>{
+      ...namespaces,
+      ...declared,
+    });
+    // The prefix each extension child set is written with: one bound to its
+    // namespace inside the container, else its usual one, declared on it.
+    final Map<String, String> extensionPrefixes = <String, String>{};
+    for (final MapEntry<String, ExtensionChild> e
+        in schema.extensions.entries) {
+      if (overrides[e.key] == null) continue;
+      final String uri = e.value.namespaceUri;
+      String? bound;
+      for (final MapEntry<String, String> b in inner.entries) {
+        if (b.key.isNotEmpty && b.value == uri) bound ??= b.key;
+      }
+      if (bound == null) {
+        final String usual = e.key.substring(0, e.key.indexOf(':'));
+        bound = usual;
+        for (int i = 1; inner.containsKey(bound); i++) {
+          bound = '${usual}_$i';
+        }
+        declared[bound!] = uri;
+        inner = mergeNamespaces(inner, <String, String>{bound: uri});
+      }
+      extensionPrefixes[e.key] = bound;
+    }
     void writeSlot(int i) {
       final _Slot s = _slots[i];
       final PropertyContainer? container = s.container;
@@ -541,7 +616,7 @@ final class PropertyContainer {
         container.writeTo(
           w,
           '$p:${s.name}',
-          schema.nested[s.name]!,
+          schema.nested[s.name!]!,
           prefix: p,
           declaredAbove: inner,
         );
@@ -564,7 +639,9 @@ final class PropertyContainer {
 
     w.start(name);
     writeNamespaceDeclarations(w, namespaces);
-    if (declare != null) w.attribute('xmlns:$declare', Ns.w);
+    declared.forEach((String prefix, String uri) {
+      w.attribute('xmlns:$prefix', uri);
+    });
     writeKeptAttributes(w, attributes ?? this.attributes, declaredAbove: inner);
     bool wrote = false;
     writeFollowers(null);
@@ -596,13 +673,21 @@ final class PropertyContainer {
         wrote = true;
         writeFollowers(child);
       }
-      final List<int>? slots = byName[child];
-      if (slots == null) {
-        continue;
-      }
-      for (final int i in slots) {
+      for (final int i in byName[child] ?? const <int>[]) {
         writeSlot(i);
         writeFollowers(i);
+      }
+      for (final MapEntry<String, String> e in extensionPrefixes.entries) {
+        final ExtensionChild extension = schema.extensions[e.key]!;
+        if (extension.place != child) continue;
+        final Object value = overrides[e.key]!;
+        if (value is ValueRemoved) {
+          extension.codec.writeRest(w, e.value, _elementOf(e.key)!);
+        } else {
+          extension.codec.write(w, e.value, value, _elementOf(e.key));
+        }
+        wrote = true;
+        writeFollowers(e.key);
       }
     }
     final String? innerText = _innerText;
@@ -613,11 +698,12 @@ final class PropertyContainer {
   }
 
   /// The child of [schema] whose place in its order the kept child [name]
-  /// is written at: its own, or for a repeated child the first repeated one.
+  /// is written at: its own, for a repeated child the first repeated one, and
+  /// for an extension the place it takes.
   static String _placeOf(String name, ContainerSchema schema) =>
       schema.repeated.containsKey(name)
       ? schema.order.firstWhere(schema.repeated.containsKey)
-      : name;
+      : schema.extensions[name]?.place ?? name;
 
   /// The prefix to write WordprocessingML with inside the container, the
   /// container's qualified name with it, and a prefix to declare on the
@@ -666,7 +752,7 @@ final class PropertyContainer {
     for (int j = index - 1; j >= 0; j--) {
       final _Slot s = _slots[j];
       if (inSchema(s) && replaced(s)) {
-        if (replacementWritten(s.name)) {
+        if (replacementWritten(s.name!)) {
           return s.name;
         }
         continue;
@@ -686,8 +772,9 @@ void checkSettable(
   Object? value,
   String container,
 ) {
-  final PropertyCodec<Object>? codec = schema.codecs[name];
-  if (codec == null || !schema.order.contains(name)) {
+  final PropertyCodec<Object>? codec = schema.codecOf(name);
+  if (codec == null ||
+      !schema.order.contains(schema.extensions[name]?.place ?? name)) {
     throw ArgumentError.value(
       name,
       'name',

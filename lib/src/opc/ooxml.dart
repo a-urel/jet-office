@@ -16,7 +16,7 @@
 /// for the Excel 2010 conditional formats; [Ns.vmlExcel], the Excel VML
 /// namespace of notes, which Quds lacks; the `vmlDrawing` and `table`
 /// relationship types; and the comments, VML drawing and table content
-/// types. The WordprocessingML names ([Ns.w], [Ns.w14], [Ns.wp], [Ns.mc],
+/// types. The WordprocessingML names ([Ns.w], [Ns.w14], [Ns.w15], [Ns.wp], [Ns.mc],
 /// [Ns.wStrict], the settings, web settings, font table, theme, numbering,
 /// header, footer, footnotes and endnotes relationship types (a document's
 /// comments part has the worksheet's [RelType.comments] type), and the
@@ -110,6 +110,10 @@ abstract final class Ns {
   /// Word 2010 extensions (`w14:`, MS-DOCX).
   static const String w14 =
       'http://schemas.microsoft.com/office/word/2010/wordml';
+
+  /// Word 2013 extensions (`w15:`, MS-DOCX).
+  static const String w15 =
+      'http://schemas.microsoft.com/office/word/2012/wordml';
 
   /// WordprocessingML drawing (`wp:`), the inline and anchored pictures of a
   /// document.

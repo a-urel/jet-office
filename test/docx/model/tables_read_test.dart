@@ -64,6 +64,7 @@ List<String> _names(List<DocxBlock> blocks) => <String>[
     switch (b) {
       DocxParagraph() => 'p',
       DocxTable() => 'tbl',
+      DocxBlockContentControl() => 'sdt',
       DocxOpaqueBlock() => b.localName,
     },
 ];
@@ -129,15 +130,18 @@ void main() {
     );
     expect(table.rows.single.cells[0].blocks, isEmpty);
     expect(table.rows.single.cells[0].text, '');
-    expect(table.rows.single.cells[1].text, '');
+    expect(table.rows.single.cells[1].text, 'kept');
   });
 
-  test('a w:tbl inside a w:sdt stays opaque', () {
+  test('a w:tbl inside a w:sdt is typed in the control', () {
     final DocumentPart part = _read(
       '<w:sdt><w:sdtContent><w:tbl><w:tr>${_tc('a')}</w:tr></w:tbl>'
       '</w:sdtContent></w:sdt>',
     );
-    expect(part.blocks.single, isA<DocxOpaqueBlock>());
+    final DocxBlockContentControl control =
+        part.blocks.single as DocxBlockContentControl;
+    expect(control.blocks.single, isA<DocxTable>());
+    expect(control.text, 'a');
     final DocxTable table = _table(
       _read(
         '<w:tbl><w:tr><w:tc><w:sdt><w:sdtContent>'
@@ -146,6 +150,7 @@ void main() {
       ),
     );
     expect(_names(table.rows.single.cells.single.blocks), <String>['sdt', 'p']);
+    expect(table.rows.single.cells.single.text, 'a\n');
   });
 
   test('w:tr and w:tc out of place are opaque', () {

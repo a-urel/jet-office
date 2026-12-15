@@ -302,5 +302,45 @@ String formatDocxWarning(DocxWarning w, OfficeLocale locale) {
                 "${w.detail == null ? '' : '“$detail” adlı '}$count grafiğin "
                 'gömülü çalışma kitapları güncellenemedi; grafiklerin '
                 'verilerini tutan yenileri yazıldı, eskileri korunuyor.',
+    (DocxWarningCode.contentControlBindingRemoved, OfficeLocale.en) =>
+      count == 1
+          ? "The content control${w.detail == null ? '' : " '$detail'"} in "
+                '$part$locations was given content, so its binding to the '
+                "document's custom XML was removed."
+          : '$count content controls'
+                "${w.detail == null ? '' : " named '$detail'"} in "
+                '$part$locations were given content, so their bindings to '
+                "the document's custom XML were removed.",
+    (DocxWarningCode.contentControlBindingRemoved, OfficeLocale.de) =>
+      count == 1
+          ? "Das Inhaltssteuerelement${w.detail == null ? '' : ' „$detail“'} "
+                'in $part$locations hat einen neuen Inhalt; seine Bindung an '
+                'das benutzerdefinierte XML des Dokuments wurde entfernt.'
+          : '$count Inhaltssteuerelemente'
+                "${w.detail == null ? '' : ' namens „$detail“'} in "
+                '$part$locations haben einen neuen Inhalt; ihre Bindungen an '
+                'das benutzerdefinierte XML des Dokuments wurden entfernt.',
+    // Turkish keeps the noun singular after a numeral: "2 içerik denetimi".
+    (DocxWarningCode.contentControlBindingRemoved, OfficeLocale.tr) =>
+      count == 1
+          ? '$part$locations içindeki '
+                "${w.detail == null ? 'bir' : '“$detail” adlı'} içerik "
+                'denetimine yeni içerik verildi; belgenin özel XML verisine '
+                'olan bağlantısı kaldırıldı.'
+          : '$part$locations içindeki '
+                "${w.detail == null ? '' : '“$detail” adlı '}$count içerik "
+                'denetimine yeni içerik verildi; belgenin özel XML verisine '
+                'olan bağlantıları kaldırıldı.',
+    (DocxWarningCode.templateValueNotInList, OfficeLocale.en) =>
+      'The value given for the template tag $detail in $part$locations is '
+          "not an item of the content control's list; the control was left "
+          'as it is.',
+    (DocxWarningCode.templateValueNotInList, OfficeLocale.de) =>
+      'Der Wert für das Vorlagen-Tag $detail in $part$locations ist kein '
+          'Eintrag der Liste des Inhaltssteuerelements; das Steuerelement '
+          'blieb unverändert.',
+    (DocxWarningCode.templateValueNotInList, OfficeLocale.tr) =>
+      '$part$locations içindeki $detail şablon etiketi için verilen değer '
+          'içerik denetiminin listesinde yok; denetim olduğu gibi bırakıldı.',
   };
 }

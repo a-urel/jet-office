@@ -52,6 +52,9 @@ final class _CountingSink implements DocxEditSink {
   void atomically(void Function() body) => body();
 
   @override
+  String? styleNameOf(String id) => null;
+
+  @override
   String? ensureStyle(DocxBuiltInStyle style) => null;
 
   @override

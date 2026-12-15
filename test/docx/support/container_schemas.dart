@@ -9,6 +9,8 @@
 /// place.
 library;
 
+import 'package:jet_office/src/docx/content_control_codecs.dart';
+import 'package:jet_office/src/docx/model/content_controls.dart';
 import 'package:jet_office/src/docx/model/formatting.dart';
 import 'package:jet_office/src/docx/model/numbering_formats.dart';
 import 'package:jet_office/src/docx/model/section_formatting.dart';
@@ -38,6 +40,30 @@ typedef ContainerSchemaCase = ({
 
 /// The container schemas of the library.
 final List<ContainerSchemaCase> containerSchemaCases = <ContainerSchemaCase>[
+  (
+    name: 'sdtPr',
+    schema: contentControlPropertiesSchema,
+    samples: <String, Object>{
+      'alias': 'Title',
+      'tag': 'tag',
+      'id': -460735357,
+      'lock': DocxContentControlLock.control,
+      'showingPlcHdr': true,
+      'dataBinding': true,
+      'equation': true,
+      'comboBox': ContentControlList(const <DocxContentControlItem>[
+        DocxContentControlItem('One', value: '1'),
+      ]),
+      'date': ContentControlDate(fullDate: DateTime.utc(2026, 12, 15)),
+      'dropDownList': ContentControlList(const <DocxContentControlItem>[]),
+      'picture': true,
+      'richText': true,
+      'text': false,
+      'citation': true,
+      'group': true,
+      'bibliography': true,
+    },
+  ),
   (
     name: 'pPr',
     schema: paragraphPropertiesSchema,

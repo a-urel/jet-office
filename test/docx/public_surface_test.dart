@@ -179,6 +179,39 @@ void main() {
     }
   });
 
+  test('content controls are read only and expose no internals', () {
+    final DocxDocument doc = DocxDocument.open(
+      buildDocx(
+        document:
+            '<w:document xmlns:w="${Ns.w}"><w:body><w:sdt><w:sdtContent><w:p>'
+            '<w:sdt><w:sdtContent/></w:sdt></w:p></w:sdtContent></w:sdt>'
+            '</w:body></w:document>',
+      ),
+    );
+    final List<DocxContentControl> controls = doc.body.contentControls.toList();
+    expect(controls, hasLength(2));
+    for (final dynamic c in controls) {
+      _internalCalls(c, 'tag').forEach((String n, void Function() call) {
+        expect(call, throwsA(isA<NoSuchMethodError>()), reason: n);
+      });
+      for (final MapEntry<String, void Function()> e
+          in <String, void Function()>{
+            'data': () => c.data,
+            'properties': () => c.properties,
+            'tag': () => c.tag = 'a',
+            'title': () => c.title = 'a',
+            'text': () => c.text = 'a',
+            'lock': () => c.lock = DocxContentControlLock.unlocked,
+          }.entries) {
+        expect(e.value, throwsA(isA<NoSuchMethodError>()), reason: e.key);
+      }
+      final DocxContentControl control = c as DocxContentControl;
+      expect(control.type, DocxContentControlType.richText);
+      expect(control.lock, DocxContentControlLock.unlocked);
+      expect(control.items, isEmpty);
+    }
+  });
+
   test('tables, rows and cells are exported and expose no internals', () {
     final DocxDocument doc = DocxDocument.open(
       buildDocx(

@@ -60,6 +60,7 @@ const Set<String> _propertyElements = <String>{
   'trPr',
   'tcPr',
   'sectPr',
+  'sdtPr',
 };
 
 /// The styles and numbering parts of the DOCX file [docx] that it has,
@@ -391,7 +392,7 @@ int readTypedProperties(DocxDocument doc) {
 }
 
 /// Reads every typed property of the paragraphs of [blocks], and of those in
-/// the cells of its tables.
+/// the cells of its tables and in its content controls.
 int _blocks(List<DocxBlock> blocks) {
   int set = 0;
   for (final DocxBlock block in blocks) {
@@ -419,12 +420,29 @@ int _blocks(List<DocxBlock> blocks) {
             set += _cell(cell.properties) + _blocks(cell.blocks);
           }
         }
+      case DocxBlockContentControl():
+        set += _control(block) + _blocks(block.blocks);
       case DocxOpaqueBlock():
         break;
     }
   }
   return set;
 }
+
+/// Reads the typed members of [control].
+int _control(DocxContentControl control) => _count(<Object?>[
+  control.type,
+  control.title,
+  control.tag,
+  control.id,
+  control.lock,
+  control.isShowingPlaceholder,
+  control.isBound,
+  control.isChecked,
+  control.date,
+  control.text,
+  ...control.items,
+]);
 
 /// Reads the typed members of [inline] when it is a field, a hyperlink or a
 /// bookmark mark, and of the fields and hyperlinks it holds.
@@ -434,6 +452,9 @@ int _inline(DocxInline inline) => switch (inline) {
         inline.result.fold(0, (int n, DocxInline i) => n + _inline(i)),
   DocxHyperlink() =>
     _count(<Object?>[inline.url, inline.anchor, inline.tooltip, inline.text]) +
+        inline.inlines.fold(0, (int n, DocxInline i) => n + _inline(i)),
+  DocxInlineContentControl() =>
+    _control(inline) +
         inline.inlines.fold(0, (int n, DocxInline i) => n + _inline(i)),
   DocxBookmarkStart() => _count(<Object?>[inline.id, inline.name]),
   DocxBookmarkEnd() => _count(<Object?>[inline.id]),

@@ -30,9 +30,10 @@ String docxBodyText(DocxDocument doc) => <String>[
 ].join('\n');
 
 /// The text of [doc]'s body with its tables, for the fixtures: the blocks in
-/// order, joined by `\n`; a paragraph is its [DocxParagraph.text] and a table
-/// is a line for each row, the text of its cells joined by a tab, as
-/// LibreOffice's text export writes it. Other blocks are left out.
+/// order, joined by `\n`; a paragraph is its [DocxParagraph.text], a table is a
+/// line for each row, the text of its cells joined by a tab, as LibreOffice's
+/// text export writes it, and a content control is what it holds. Other
+/// blocks are left out.
 ///
 /// A cell's text is [DocxTableCell.text]. A cell that continues a vertical
 /// merge is an empty cell, and a row of merged cells has one cell for each
@@ -126,7 +127,9 @@ List<String> _blocksText(
       for (final DocxTableRow row in block.rows)
         <String>[
           for (final DocxTableCell cell in row.cells) cell.text,
-        ].join('\t'),
+        ].join('\t')
+    else if (block is DocxBlockContentControl)
+      ..._blocksText(block.blocks, paragraph: paragraph),
 ];
 
 String _paragraphText(DocxParagraph paragraph) => paragraph.text;

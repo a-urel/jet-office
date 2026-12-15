@@ -481,3 +481,32 @@ const List<String> settingsOrder = <String>[
   'decimalSymbol',
   'listSeparator',
 ];
+
+/// The children of `w:sdtPr` (`CT_SdtPr`): the properties of every content
+/// control, then the element that names its kind, of which the schema allows
+/// one.
+const List<String> sdtPrOrder = <String>[
+  'rPr',
+  'alias',
+  'tag',
+  'id',
+  'lock',
+  'placeholder',
+  'temporary',
+  'showingPlcHdr',
+  'dataBinding',
+  'label',
+  'tabIndex',
+  'equation',
+  'comboBox',
+  'date',
+  'docPartObj',
+  'docPartList',
+  'dropDownList',
+  'picture',
+  'richText',
+  'text',
+  'citation',
+  'group',
+  'bibliography',
+];

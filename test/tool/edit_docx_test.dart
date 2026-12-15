@@ -53,6 +53,7 @@ void main() {
       switch (b) {
         DocxParagraph() => '${b.style ?? '-'}:${b.text}',
         DocxTable() => 'table',
+        DocxBlockContentControl() => 'control:${b.text}',
         DocxOpaqueBlock() => 'opaque:${b.localName}',
       },
   ];

@@ -584,8 +584,8 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   root is not a properties part is never written from the model and is not
   compared; `encodedMainDifferences` and `encodedStoryDifferences` take the
   children of `w:pPr`,
-  `w:rPr`, `w:tblPr`, `w:trPr`, `w:tcPr` and `w:sectPr` in any order, as the
-  model writes them in schema order). CI
+  `w:rPr`, `w:tblPr`, `w:trPr`, `w:tcPr`, `w:sectPr` and `w:sdtPr` in any
+  order, as the model writes them in schema order). CI
   runs it on the fixtures, on LibreOffice's re-save and on the owner's Word
   files, then validates all three outputs with the Open XML SDK. As for
   workbooks, the `d1_corrupt.docx` document round-trips (exit 0)

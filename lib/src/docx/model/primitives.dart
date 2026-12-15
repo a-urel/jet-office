@@ -69,6 +69,10 @@ final class DocxEdits implements DocxEditSink {
   /// provides (it loads the styles); `null` keeps every id as given.
   String Function(String id, DocxStyleType type)? styleResolver;
 
+  /// What gives the name of a style by its id, or `null`, which the document
+  /// provides (it loads the styles); `null` knows none.
+  String? Function(String id)? styleNamer;
+
   /// What gives the id of a built-in style, adding it when the document lacks
   /// it, which the document provides; `null` adds none.
   String Function(DocxBuiltInStyle style)? styleEnsurer;
@@ -189,6 +193,9 @@ final class DocxEdits implements DocxEditSink {
     final String Function(String, DocxStyleType)? resolver = styleResolver;
     return _replaying || resolver == null ? id : resolver(id, type);
   }
+
+  @override
+  String? styleNameOf(String id) => styleNamer?.call(id);
 
   @override
   String? ensureStyle(DocxBuiltInStyle style) => styleEnsurer?.call(style);
@@ -423,11 +430,11 @@ void _checkDetached(DocxBlock block) {
   }
 }
 
-/// Throws what [block] throws going in [container]: a paragraph fits anywhere,
-/// at no cost.
+/// Throws what [block] throws going in [container]: a paragraph or an opaque
+/// block fits anywhere, at no cost.
 void _checkBlock(DocxBlock block, Object container) {
   _checkDetached(block);
-  if (block is DocxTable) {
+  if (block is DocxTable || block is DocxBlockContentControl) {
     checkFitsIn(block, container);
   }
 }

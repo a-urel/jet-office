@@ -271,6 +271,44 @@ void main() {
     }
   });
 
+  test('contentControlBindingRemoved names the control, one or many, in every '
+      'locale', () {
+    DocxWarning of(int count, String? detail) {
+      final DocxWarningCollector collector = DocxWarningCollector();
+      for (int i = 0; i < count; i++) {
+        collector.add(
+          DocxWarningCode.contentControlBindingRemoved,
+          part: '/word/document.xml',
+          location: 'body/sdt[$i]',
+          detail: detail,
+        );
+      }
+      return collector.warnings.single;
+    }
+
+    const Map<OfficeLocale, (String, String)> words =
+        <OfficeLocale, (String, String)>{
+          OfficeLocale.en: ('its binding', '2 content controls'),
+          OfficeLocale.de: ('seine Bindung', '2 Inhaltssteuerelemente'),
+          OfficeLocale.tr: ('bağlantısı', '2 içerik denetimine'),
+        };
+    for (final OfficeLocale locale in OfficeLocale.values) {
+      final (String one, String two) = words[locale]!;
+      for (final String? detail in <String?>['adres', null]) {
+        final String single = of(1, detail).message(locale);
+        final String many = of(2, detail).message(locale);
+        expect(single, contains(one), reason: '$locale');
+        expect(many, contains(two), reason: '$locale');
+        for (final String m in <String>[single, many]) {
+          expect(m, contains('/word/document.xml'));
+          expect(m, contains('body/sdt[0]'));
+          expect(m, isNot(contains('null')));
+          expect(m.contains('adres'), detail != null);
+        }
+      }
+    }
+  });
+
   test('chartInvalid names the chart and the part, one or many, in every '
       'locale', () {
     final DocxWarningCollector collector = DocxWarningCollector()
@@ -466,12 +504,12 @@ void main() {
     });
 
     test(
-      'fourteen template codes',
+      'fifteen template codes',
       () => expect(
         DocxWarningCode.values.where(
           (DocxWarningCode c) => c.name.startsWith('template'),
         ),
-        hasLength(14),
+        hasLength(15),
       ),
     );
   });

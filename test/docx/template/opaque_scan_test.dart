@@ -6,10 +6,11 @@ import 'dart:convert';
 
 import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/docx/docx_document.dart';
-import 'package:jet_office/src/docx/model/blocks.dart';
 import 'package:jet_office/src/docx/model/run_content.dart';
 import 'package:jet_office/src/docx/template/opaque_scan.dart';
 import 'package:jet_office/src/opc/ooxml.dart';
+import 'package:jet_office/src/opc/opaque_xml.dart';
+import 'package:jet_office/src/xml/xml_pull_reader.dart';
 import 'package:test/test.dart';
 
 import '../support/docx_builder.dart';
@@ -40,6 +41,21 @@ List<String> _scan(String runContent) {
   return _texts(placeholdersIn(opaqueRunContentXml(c as DocxOpaqueRunContent)));
 }
 
+/// What the scan finds in the first block of [doc], a content control.
+List<OpaqueFind> _controlScan(DocxDocument doc) =>
+    placeholdersInControl(doc.body.blocks.first as DocxBlockContentControl);
+
+/// [xml], an element, captured as it would be read.
+OpaqueXml _capture(String xml) {
+  final XmlPullReader r = XmlPullReader('<a $_decls>$xml</a>')
+    ..next()
+    ..next();
+  return OpaqueXml.capture(r);
+}
+
+const String _decls =
+    'xmlns:w="${Ns.w}" xmlns:r="${Ns.rel}" xmlns:mc="${Ns.mc}"';
+
 void main() {
   group('placeholdersIn', () {
     test('a tag split over two paragraphs of a text box is no tag', () {
@@ -59,8 +75,6 @@ void main() {
     });
 
     test('a MERGEFIELD instruction is found', () {
-      // A loose instruction run holds a typed DocxFieldInstruction, so the
-      // scan is tried on an opaque element that holds one.
       final DocxDocument doc = DocxDocument.open(
         buildDocx(
           document:
@@ -71,10 +85,7 @@ void main() {
               '</w:sdtContent></w:sdt></w:body></w:document>',
         ),
       );
-      final DocxOpaqueBlock block = doc.body.blocks.first as DocxOpaqueBlock;
-      expect(_texts(placeholdersIn(opaqueBlockXml(block))), <String>[
-        ' MERGEFIELD Ad ',
-      ]);
+      expect(_texts(_controlScan(doc)), <String>[' MERGEFIELD Ad ']);
     });
 
     test('a w:fldSimple MERGEFIELD instruction is found', () {
@@ -90,10 +101,7 @@ void main() {
               '</w:body></w:document>',
         ),
       );
-      final DocxOpaqueBlock block = doc.body.blocks.first as DocxOpaqueBlock;
-      expect(_texts(placeholdersIn(opaqueBlockXml(block))), <String>[
-        ' MERGEFIELD Soyad ',
-      ]);
+      expect(_texts(_controlScan(doc)), <String>[' MERGEFIELD Soyad ']);
     });
 
     test('the fallback of mc:AlternateContent is not scanned twice', () {
@@ -104,6 +112,65 @@ void main() {
           '</w:t></w:r></w:p></w:pict></mc:Fallback></mc:AlternateContent>';
       expect(_scan(alternate), <String>['{{a}}']);
     });
+  });
+
+  group('placeholdersInControl', () {
+    String t(String text) => '<w:r><w:t>$text</w:t></w:r>';
+    String instr(String text) =>
+        '<w:r><w:instrText xml:space="preserve">$text</w:instrText></w:r>';
+    String sdt(String content) =>
+        '<w:sdt><w:sdtPr/><w:sdtContent>$content</w:sdtContent></w:sdt>';
+    const String tbl = '<w:tbl><w:tblPr/><w:tblGrid/>';
+    final String field =
+        '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+        '${instr(' MERGE')}${instr('FIELD Ad ')}'
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>${t('{{r}}')}'
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+    final Map<String, String> contents = <String, String>{
+      'paragraphs': '<w:p>${t('{{a')}${t('}}')}</w:p><w:p>${t('{{b}}')}</w:p>',
+      'a tag over two paragraphs':
+          '<w:p>${t('{{a')}</w:p><w:p>${t('}}')}</w:p>',
+      'a nested control, a link and a tab':
+          '<w:p>${t('{{a')}${sdt(t('}}{{c}}'))}<w:hyperlink w:anchor="x">'
+          '${t('{{d')}</w:hyperlink><w:r><w:t>}}{{e</w:t><w:tab/>'
+          '<w:t>}}</w:t></w:r></w:p>',
+      'a control around blocks': '${sdt('<w:p>${t('{{a}}')}</w:p>')}<w:p/>',
+      'a field': '<w:p>$field</w:p>',
+      'a tracked insertion and deletion':
+          '<w:p><w:ins w:id="1">${t('{{a}}')}</w:ins><w:del w:id="2"><w:r>'
+          '<w:delText>{{no}}</w:delText></w:r></w:del></w:p>',
+      'a table with a kept row':
+          '$tbl<w:tr><w:tc><w:p>${t('{{a}}')}</w:p></w:tc>'
+          '${sdt('<w:tc><w:p>${t('{{cell}}')}</w:p></w:tc>')}</w:tr>'
+          '${sdt('<w:tr><w:tc><w:p>${t('{{row}}')}</w:p></w:tc></w:tr>')}'
+          '</w:tbl><w:p/>',
+      'a text box':
+          '<w:p>${t('{{a}}')}<w:r>${textBoxDrawing(<String>['{{box}}'])}'
+          '</w:r>${t('{{b}}')}</w:p>',
+      'pictures':
+          '<w:p>${placeholderRun(id: 2, cx: 100, cy: 100, rId: 'rId1', descr: '{{logo}}')}'
+          '${placeholderRun(id: 3, cx: 100, cy: 100, rId: 'rId1', name: '{{seal}}')}'
+          '</w:p>',
+    };
+    for (final MapEntry<String, String> e in contents.entries) {
+      test('finds what the scan of its XML finds: ${e.key}', () {
+        final String xml = sdt(e.value);
+        final DocxDocument doc = DocxDocument.open(
+          buildDocx(
+            document:
+                '<w:document $_decls><w:body>$xml<w:p/></w:body></w:document>',
+          ),
+        );
+        List<Object?> facts(List<OpaqueFind> finds) => <Object?>[
+          for (final OpaqueFind f in finds) f.toString(),
+        ];
+        final List<OpaqueFind> typed = _controlScan(doc);
+        final List<OpaqueFind> scanned = placeholdersIn(_capture(xml));
+        expect(_texts(typed), _texts(scanned));
+        expect(facts(typed), facts(scanned));
+        if (e.key != 'a tag over two paragraphs') expect(typed, isNotEmpty);
+      });
+    }
   });
 
   group('drawings', () {

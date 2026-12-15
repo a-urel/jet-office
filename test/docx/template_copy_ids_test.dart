@@ -412,14 +412,14 @@ void main() {
     );
   });
 
-  test('a drawing inside a copied opaque block gets a new id', () {
+  test('a drawing inside a copied content control gets a new id', () {
     final DocxDocument doc = _open(
       '<w:sdt><w:sdtPr><w:id w:val="3"/></w:sdtPr><w:sdtContent>'
       '<w:p>${_picture('7')}</w:p></w:sdtContent></w:sdt><w:p/>',
       header: '<w:p>${_picture('30')}</w:p>',
     );
     final DocxBlock sdt = doc.body.blocks.first;
-    expect(sdt, isA<DocxOpaqueBlock>());
+    expect(sdt, isA<DocxBlockContentControl>());
     final List<DocxBlock> copies = <DocxBlock>[
       ...copyBlocks(maxDepth: _depth, <DocxBlock>[sdt]).items,
       ...copyBlocks(maxDepth: _depth, <DocxBlock>[sdt]).items,

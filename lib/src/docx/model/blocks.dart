@@ -1,13 +1,14 @@
-/// The blocks of a body or a table cell: paragraphs, tables, and opaque blocks
-/// for everything else.
+/// The blocks of a body or a table cell: paragraphs, tables, content controls
+/// (`block_content_controls.dart`), and opaque blocks for everything else.
 ///
 /// Not ported from Quds; written for jet_office.
 ///
 /// A [DocxParagraph] holds its inlines and its properties (`w:pPr`, a
 /// [DocxParagraphProperties]). A [DocxTable] holds [DocxTableRow]s, a row
 /// [DocxTableCell]s and a cell blocks again, so a table nests in a cell. A
-/// [DocxOpaqueBlock] keeps an element the model does not type, such as a
-/// content control, as written.
+/// [DocxBlockContentControl] holds blocks too. A [DocxOpaqueBlock] keeps an
+/// element the model does not type, such as a bookmark between paragraphs, as
+/// written.
 ///
 /// `w:tbl` and `w:tr` may hold other children between rows and cells (`w:sdt`,
 /// `w:customXml`, bookmarks, `w:tblPrEx`). A table and a row keep them in a
@@ -36,6 +37,7 @@ import '../builtin_styles.dart' show DocxBuiltInStyle;
 import '../docx_document.dart' show DocxBody;
 import '../properties.dart';
 import '../units.dart';
+import 'content_controls.dart';
 import 'edit_sink.dart';
 import 'inlines.dart';
 import 'paragraph_properties.dart';
@@ -47,6 +49,8 @@ import 'styles.dart' show DocxStyleType;
 import 'table_formatting.dart';
 import 'table_properties.dart';
 import 'template_copies.dart';
+
+part 'block_content_controls.dart';
 
 /// How deep tables may nest in a part that is read: a table in a cell of a
 /// table is at nesting 2.
@@ -66,13 +70,17 @@ const int maxTableNesting = 256;
 /// what the API builds opens again under the default limits. A file may nest
 /// deeper, up to [maxTableNesting]; it reads and saves, and a row or a cell
 /// holding no table still goes in there, as it deepens nothing.
+///
+/// It is also how deep the API may nest content controls, counted apart: the
+/// block ones around and in a block ([checkFitsIn]), and the inline ones in
+/// an inline (`DocxParagraph.insertInline`).
 const int maxBuiltTableNesting = 80;
 
 /// What Word's Insert Table takes of a blank A4 page, in twips: what the
 /// columns of a new table share.
 const int _pageTextWidthTwips = 9062;
 
-/// One child of a body or of a table cell.
+/// One child of a body, of a table cell or of a content control among blocks.
 ///
 /// A block is in at most one container at a time: inserting one that is
 /// already in a story or a cell throws [StateError]; remove it there first.
@@ -156,8 +164,8 @@ final class DocxParagraph extends DocxBlock {
   /// The section this paragraph ends, or `null` for a paragraph with no
   /// section break (`w:sectPr` in its `w:pPr`).
   ///
-  /// A break in a table cell or in a header or footer is `null` here: it stays
-  /// as read and starts no section. A paragraph taken out of a body keeps its
+  /// A break in a table cell, in a content control or in a header or footer is
+  /// `null` here: it stays as read and starts no section. A paragraph taken out of a body keeps its
   /// break, and reads it, until it goes in one of those.
   DocxSection? get section {
     final Object? container = _container;
@@ -185,8 +193,8 @@ final class DocxParagraph extends DocxBlock {
   List<DocxInline> get inlines => _inlinesView;
 
   /// The paragraph's visible text: the [DocxInline.text] of each inline, in
-  /// order. A run gives its text, a field its result, a hyperlink the text of
-  /// its inlines and an opaque inline the visible text inside it, so inserted
+  /// order. A run gives its text, a field its result, a hyperlink and a content
+  /// control the text of its inlines and an opaque inline the visible text inside it, so inserted
   /// text counts and deleted text does not.
   String get text {
     final StringBuffer out = StringBuffer();
@@ -208,10 +216,11 @@ final class DocxParagraph extends DocxBlock {
   ///
   /// An [index] out of that range throws [RangeError]. An [inline] that is
   /// already in a paragraph, this one or another, throws [StateError]:
-  /// remove it there first. So does one of a [DocxField] or of a
-  /// [DocxHyperlink], which goes with its field or hyperlink. In a paragraph
-  /// of a document, the style set on a run, one of a field or a hyperlink
-  /// among them, is resolved against the document's styles
+  /// remove it there first. So does one of a [DocxField], a [DocxHyperlink] or
+  /// a [DocxInlineContentControl], which goes with what holds it. Content
+  /// controls nested past 80 deep in [inline] throw [ArgumentError]. In a
+  /// paragraph of a document, the style set on a run, one of a field or a
+  /// hyperlink among them, is resolved against the document's styles
   /// (`DocxRun.style` has the rules), in the same edit; a styles part that
   /// cannot be read throws a `DocxReadException` naming it, and nothing
   /// changes. The `w:rStyle` of a run read in another document counts as set;
@@ -219,6 +228,7 @@ final class DocxParagraph extends DocxBlock {
   void insertInline(int index, DocxInline inline) {
     RangeError.checkValueInInterval(index, 0, _inlines.length, 'index');
     _checkDetached(inline);
+    _checkControlNesting(inline);
     _sink.atomically(() {
       _inlines.insert(index, inline);
       setParagraphOf(inline, this);
@@ -377,6 +387,23 @@ final class DocxParagraph extends DocxBlock {
     }
     if (isInHyperlink(inline)) {
       throw StateError('The inline is in a hyperlink.');
+    }
+    if (isInInlineControl(inline)) {
+      throw StateError('The inline is in a content control.');
+    }
+  }
+
+  /// Throws [ArgumentError] when content controls nest past
+  /// [maxBuiltTableNesting] in [inline]. A copy for the template fill goes
+  /// where its source is, no deeper, so it always fits.
+  static void _checkControlNesting(DocxInline inline) {
+    if (isTemplateCopy(inline)) return;
+    if (controlNestingIn(inline) > maxBuiltTableNesting) {
+      throw ArgumentError.value(
+        inline,
+        'inline',
+        'must not nest content controls past $maxBuiltTableNesting',
+      );
     }
   }
 }
@@ -1265,8 +1292,8 @@ final class DocxTableCell {
   /// for a cell read with one, which needs no such copy.
   final List<DocxBlock>? _readUnclosed;
 
-  /// The cell's blocks, in order: paragraphs, tables and opaque blocks. The
-  /// list cannot be modified, and shows later edits; use [addParagraph],
+  /// The cell's blocks, in order: paragraphs, tables, content controls and
+  /// opaque blocks. The list cannot be modified, and shows later edits; use [addParagraph],
   /// [insertBlock], [removeBlockAt] and [replaceBlockAt].
   List<DocxBlock> get blocks => _blocksView;
 
@@ -1276,11 +1303,11 @@ final class DocxTableCell {
   DocxTableCellProperties get properties => _properties;
 
   /// The cell's text: the text of its paragraphs joined by `\n`. A nested
-  /// table adds the text of its cells, row by row, in their place; an opaque
-  /// block adds nothing.
+  /// table adds the text of its cells, row by row, in their place, and a
+  /// content control that of its blocks; an opaque block adds nothing.
   String get text {
     final List<String> lines = <String>[];
-    _addLines(lines);
+    _addLinesOf(_blocks, lines);
     return lines.join('\n');
   }
 
@@ -1417,21 +1444,25 @@ final class DocxTableCell {
     );
     _checkContinues(above, at.start, at.end);
   }
+}
 
-  void _addLines(List<String> lines) {
-    for (final DocxBlock block in _blocks) {
-      switch (block) {
-        case DocxParagraph():
-          lines.add(block.text);
-        case DocxTable():
-          for (final DocxTableRow row in block._rows) {
-            for (final DocxTableCell cell in row._cells) {
-              cell._addLines(lines);
-            }
+/// Adds to [lines] the text of each paragraph of [blocks], of their tables'
+/// cells and of their content controls, in document order.
+void _addLinesOf(List<DocxBlock> blocks, List<String> lines) {
+  for (final DocxBlock block in blocks) {
+    switch (block) {
+      case DocxParagraph():
+        lines.add(block.text);
+      case DocxTable():
+        for (final DocxTableRow row in block._rows) {
+          for (final DocxTableCell cell in row._cells) {
+            _addLinesOf(cell._blocks, lines);
           }
-        case DocxOpaqueBlock():
-          break;
-      }
+        }
+      case DocxBlockContentControl():
+        _addLinesOf(block._blocks, lines);
+      case DocxOpaqueBlock():
+        break;
     }
   }
 }
@@ -1442,7 +1473,8 @@ final class DocxOpaqueBlock extends DocxBlock {
 
   final OpaqueXml _xml;
 
-  /// The element's local name, such as `sdt` or `bookmarkStart`.
+  /// The element's local name, such as `bookmarkStart`, or `sdt` for a content
+  /// control the model does not type.
   String get localName => _xml.localName;
 
   /// The element's namespace URI, or the empty string.
@@ -1596,7 +1628,9 @@ CopyResult<DocxTableRow> copyRows(
 /// attributes, and copies of its inlines as `copyInlines` makes them; it
 /// counts as read where its source was. A table keeps its properties, its
 /// grid as it is now and its other children, and copies its rows as
-/// [copyRows] does, so a nested table is copied too. A copy leaves out every
+/// [copyRows] does, so a nested table is copied too. A content control keeps
+/// its properties and copies its blocks; its id reads `null`, as each save
+/// gives a copy one of its own. A copy leaves out every
 /// element of `copyDroppedNames`: an opaque block, or a kept child of a
 /// table or a row, that is one, and those inside a kept element
 /// (`withoutAnnotations`), besides what `copyInlines` leaves out of the
@@ -1605,7 +1639,8 @@ CopyResult<DocxTableRow> copyRows(
 /// `DocxReadLimits.maxDepth`; a deeper one throws a `DocxReadException`.
 ///
 /// A paragraph with a section break is never copied (plan T2, Ruling 14):
-/// [ArgumentError], before anything is copied.
+/// [ArgumentError], before anything is copied. One in a content control
+/// starts no section and is copied with its `w:sectPr`, as read.
 CopyResult<DocxBlock> copyBlocks(
   List<DocxBlock> blocks, {
   required int maxDepth,
@@ -1623,7 +1658,7 @@ List<DocxBlock> _copyBlockList(
 ) {
   for (final DocxBlock block in blocks) {
     visitBlocks(block, (DocxBlock b) {
-      if (b is DocxParagraph && b._section != null) {
+      if (b is DocxParagraph && b._section != null && !_isInControl(b)) {
         throw ArgumentError.value(
           blocks,
           'blocks',
@@ -1644,8 +1679,17 @@ DocxBlock? _copyBlock(DocxBlock block, Set<String> dropped, int maxDepth) {
         block._source,
         block._attributes,
       );
-      // A break read and taken away since stays away.
-      if (copy._section != null) setParagraphSection(copy, null);
+      // A break read and taken away since stays away; one in a content control
+      // stays as read ([_copyBlockList] refuses any other).
+      final DocxSection? section = copy._section;
+      if (section != null) {
+        if (block._section == null) {
+          setParagraphSection(copy, null);
+        } else {
+          final DocxEditSink? home = sectionHomeOf(block._section!);
+          if (home != null) setSectionHome(section, home);
+        }
+      }
       propertySetOfParagraphProperties(
         copy._properties,
       ).takeValuesSetOn(propertySetOfParagraphProperties(block._properties));
@@ -1673,6 +1717,20 @@ DocxBlock? _copyBlock(DocxBlock block, Set<String> dropped, int maxDepth) {
       ).takeValuesSetOn(propertySetOfTableProperties(block._properties));
       copy._readIn = block._readIn;
       return copy;
+    case DocxBlockContentControl():
+      final OpaqueXml? end = copiedEndProperties(
+        block._data,
+        dropped,
+        maxDepth,
+      );
+      return DocxBlockContentControl._read(
+        (DocxEditSink Function() sink) => ContentControlData.copyOf(
+          block._data,
+          endProperties: end,
+          sink: sink,
+        ),
+        _copyBlockList(block._blocks, dropped, maxDepth),
+      );
     case DocxOpaqueBlock():
       final OpaqueXml? xml = _withoutAnnotations(block._xml, dropped, maxDepth);
       return xml == null ? null : DocxOpaqueBlock._(xml);
@@ -1766,11 +1824,15 @@ void _walk(
       for (final DocxBlock block in item._blocks) {
         _walk(block, tables, visit);
       }
+    case DocxBlockContentControl():
+      for (final DocxBlock block in item._blocks) {
+        _walk(block, tables, visit);
+      }
   }
 }
 
-/// Calls [visit] with [block], then with every block in the cells of a table,
-/// nested tables included, in document order.
+/// Calls [visit] with [block], then with every block in the cells of a table
+/// or in a content control, nested ones included, in document order.
 ///
 /// Rows and cells inside a kept element are not part of the tree.
 void visitBlocks(DocxBlock block, void Function(DocxBlock block) visit) {
@@ -1789,7 +1851,7 @@ void _resolveRunStyle(DocxRun run, DocxEditSink sink) {
   properties.resolveStyleIdSet('rStyle', DocxStyleType.character);
 }
 
-/// Resolves the style set on each run of [inline], itself or those of a field,
+/// Resolves the style set on each run of [inline], itself or those it holds,
 /// as [_resolveRunStyle] does.
 void _resolveInlineStyles(DocxInline inline, DocxEditSink sink) {
   visitInlines(inline, (DocxInline held) {
@@ -1856,7 +1918,7 @@ void markReadIn(DocxParagraph paragraph, DocxEditSink sink) {
   }
 }
 
-/// Records that [block] and everything in its cells were read in the document
+/// Records that [block] and everything it holds were read in the document
 /// of [sink] ([markReadIn]), so what they name counts as set in any other.
 void markBlockReadIn(DocxBlock block, DocxEditSink sink) {
   visitBlocks(block, (DocxBlock b) {
@@ -1930,6 +1992,7 @@ void replaceInlineAt(DocxParagraph paragraph, int index, DocxInline inline) {
   final List<DocxInline> inlines = paragraph._inlines;
   RangeError.checkValidIndex(index, inlines, 'index');
   DocxParagraph._checkDetached(inline);
+  DocxParagraph._checkControlNesting(inline);
   final DocxInline previous = inlines[index];
   inlines[index] = inline;
   setParagraphOf(previous, null);
@@ -1950,24 +2013,31 @@ void attachSink(Object item, DocxEditSink sink) {
         node._sink = sink;
       case DocxTableCell():
         node._sink = sink;
+      case DocxBlockContentControl():
+        node._sink = sink;
     }
   });
 }
 
-/// Throws [ArgumentError] when [item] (a table, a row or a cell) cannot go in
-/// [container]: it holds [container], or it holds tables that, with those
-/// around [container], nest past [maxBuiltTableNesting]. An [item] that holds
-/// no table deepens nothing and always fits, even in a file nested past that.
+/// Throws [ArgumentError] when [item] (a table, a content control, a row or a
+/// cell) cannot go in [container]: it holds [container], or it holds tables
+/// that, with those around [container], nest past [maxBuiltTableNesting], or
+/// content controls that do. An [item] that holds no table and no control
+/// deepens nothing and always fits, even in a file nested past that. The
+/// controls of a copy for the template fill are not counted: it goes where
+/// its source is, no deeper.
 ///
 /// It walks up from [container] and through [item] only, once per edit, so an
 /// edit costs what is inserted and not what the document holds.
 void checkFitsIn(Object item, Object container) {
   int tables = 0;
+  int controls = 0;
   for (Object? at = container; at != null; at = parentOf(at)) {
     if (identical(at, item)) {
       throw ArgumentError.value(item, 'item', 'must not go inside itself');
     }
     if (at is DocxTable) tables++;
+    if (at is DocxBlockContentControl) controls++;
   }
   int deepest = 0;
   _walk(item, tables, (Object node, int around) {
@@ -1978,6 +2048,16 @@ void checkFitsIn(Object item, Object container) {
       item,
       'item',
       'must not nest tables past $maxBuiltTableNesting',
+    );
+  }
+  final int held = _blockControlNestingIn(item);
+  if (held > 0 &&
+      controls + held > maxBuiltTableNesting &&
+      !isTemplateCopy(item)) {
+    throw ArgumentError.value(
+      item,
+      'item',
+      'must not nest content controls past $maxBuiltTableNesting',
     );
   }
 }

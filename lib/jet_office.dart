@@ -210,6 +210,13 @@
 /// [DocxRunCharts.resizeChartAt] and [DocxRunCharts.removeChartAt] edit one.
 /// A floating picture and a `w:fldSimple` stay opaque.
 ///
+/// A content control (`w:sdt`, decision 0030) is a `DocxContentControl`: a
+/// [DocxBlockContentControl] among blocks or a [DocxInlineContentControl] among
+/// a paragraph's inlines, with its content typed as any other and its kind,
+/// title, tag, lock, items, date and checked state read from the file.
+/// [DocxStory.contentControls] lists those of a story. One around a table row
+/// or cell stays opaque.
+///
 /// [DocxDocument.styles] gives the document's [DocxStyles]: the
 /// [DocxDocumentDefaults] and each [DocxStyle] of the styles part, by
 /// id or by name, whose name, links and [DocxParagraphProperties] and
@@ -358,11 +365,18 @@ export 'src/docx/list_export.dart' show DocxListColumn, DocxListExport;
 export 'src/docx/model/blocks.dart'
     show
         DocxBlock,
+        DocxBlockContentControl,
         DocxOpaqueBlock,
         DocxParagraph,
         DocxTable,
         DocxTableCell,
         DocxTableRow;
+export 'src/docx/model/content_controls.dart'
+    show
+        DocxContentControl,
+        DocxContentControlItem,
+        DocxContentControlLock,
+        DocxContentControlType;
 export 'src/docx/model/formatting.dart'
     show
         DocxAlignment,
@@ -393,6 +407,7 @@ export 'src/docx/model/inlines.dart'
         DocxField,
         DocxHyperlink,
         DocxInline,
+        DocxInlineContentControl,
         DocxOpaqueInline,
         DocxRun,
         repairBookmarkName;

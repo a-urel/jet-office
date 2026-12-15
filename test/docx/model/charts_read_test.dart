@@ -143,6 +143,7 @@ List<DocxRunContent> _contentOf(List<DocxBlock> blocks) => <DocxRunContent>[
           for (final DocxTableCell cell in row.cells)
             ..._contentOf(cell.blocks),
       ],
+      DocxBlockContentControl() => _contentOf(block.blocks),
       DocxOpaqueBlock() => const <DocxRunContent>[],
     },
 ];

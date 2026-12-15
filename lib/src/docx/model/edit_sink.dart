@@ -87,6 +87,11 @@ abstract interface class DocxEditSink {
   /// document, added if it lacks it. Call it inside [atomically].
   String resolveStyleId(String id, DocxStyleType type);
 
+  /// The name of the document's style [id], or `null` when it defines none or
+  /// its styles cannot be read; always `null` for the sink of no document.
+  /// Nothing is added or changed.
+  String? styleNameOf(String id);
+
   /// The id of the built-in [style] in the document, added if it lacks it
   /// (`DocxStyles.ensure`); `null` for the sink of no document, which has no
   /// styles. Call it inside [atomically].
@@ -159,6 +164,9 @@ final class _NoEdits implements DocxEditSink {
 
   @override
   String resolveStyleId(String id, DocxStyleType type) => id;
+
+  @override
+  String? styleNameOf(String id) => null;
 
   @override
   String? ensureStyle(DocxBuiltInStyle style) => null;

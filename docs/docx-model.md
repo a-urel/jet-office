@@ -102,8 +102,8 @@ final DocxResult out = DocxListExport(
 - **Typed.** The body's paragraphs (`DocxParagraph`), their runs
   (`DocxRun`), the paragraph and run style, and a run's text, tabs, breaks and
   carriage returns (`DocxRunContent`).
-- **Opaque, kept as written.** Everything else: content controls, bookmarks,
-  tracked changes, hyperlinks, drawings, `w:fldSimple` and
+- **Opaque, kept as written.** Everything else: content controls (D7 types
+  them, see "Content controls"), bookmarks, tracked changes, hyperlinks, drawings, `w:fldSimple` and
   `mc:AlternateContent` (`DocxOpaqueBlock`, `DocxOpaqueInline`,
   `DocxOpaqueRunContent`). An opaque node can be removed, not changed.
 - **The final `w:sectPr`** of the body is held by the body, not by its
@@ -640,6 +640,32 @@ What the owner's `chart_reference.docx` settled (P4; `docs/word-checks.md`,
   17 digits, and its pie writes slice ids the typed form has no field for
   (`docs/drawingml-charts.md`, "Word's parts").
 
+## What D7 does
+
+D7 is the content controls (`w:sdt`, decision 0030). Its first package, P1,
+reads, keeps, writes and copies them; editing, creating and filling them are
+P2 and P3.
+
+- **Typed.** A control among a paragraph's inlines is a
+  `DocxInlineContentControl`, one among the blocks of a body, a header, a
+  footer or a cell a `DocxBlockContentControl`; both are a
+  `DocxContentControl`, with its type, title, tag, id, lock, placeholder
+  state, binding, text, list items, check and date. `inlines` and `blocks`
+  show what they hold, which is edited as it is elsewhere, and
+  `DocxBody.contentControls` (a header's and a footer's too) lists every one
+  in reading order.
+- **Kept.** The `w:sdtPr` is read by its schema and what the schema does not
+  type stays in place; the `w:sdtEndPr` and the attributes and namespaces of
+  `w:sdt` and `w:sdtContent` are written as read.
+- **Opaque still.** A control around a table row or a table cell, one that is
+  not the schema's form, and one inside an opaque element.
+- **The template fill is as it was.** A tag in a control is warned
+  `templateTagInContentControl` and left. One thing changed: the marks a
+  control in a merge field's old result holds stay after its value, as those
+  outside a control do.
+
+The rules, each with its test, are in "Content controls".
+
 ## Known gaps
 
 - **Visible text of some opaque inlines.** `mc:AlternateContent` and the text
@@ -699,9 +725,8 @@ What the owner's `chart_reference.docx` settled (P4; `docs/word-checks.md`,
   a `w:sdt` or a `w:customXml` is not in `rows`, and a cell there is not in
   `cells` (the template fill still reports a tag there, see "Known gaps of
   T1"); it is kept in place, and an insert or a removal leaves it where it
-  was (tests: `test/docx/model/tables_read_test.dart` "a w:tbl inside a
-  w:sdt stays opaque", `test/docx/model/tables_edit_test.dart` "the rows in
-  a content control are not counted"). A merge refuses a range with a
+  was (test: `test/docx/model/tables_edit_test.dart` "the rows in a content
+  control are not counted"). A merge refuses a range with a
   `w:sdt` or `w:customXml` between its rows.
 - **A style's table properties** (`w:tblPr`, `w:trPr`, `w:tcPr`,
   `w:tblStylePr`) are kept, as the D2 gap says; so is every child of a table,
@@ -1025,6 +1050,24 @@ What the owner's `chart_reference.docx` settled (P4; `docs/word-checks.md`,
 - No style or colour part is written for a new chart; Word draws it in its
   defaults.
 
+### Known gaps of D7
+
+- **Comments, processing instructions and white space between the elements of
+  a control** are not kept when its part is written again, as between a
+  paragraph's; a part nothing changed keeps its bytes.
+- **One list item that cannot be read** (no text and no value, an unknown
+  attribute) leaves `items` empty. The list is written as read.
+- **The fuzz corpus has no control yet**, and its walk reads no control's
+  properties; P4 adds both.
+- **A control around a row or a cell** stays a kept child of its table, as
+  "Known gaps of D3" says; Word writes one for a repeating section of rows.
+- **No setter yet.** Editing the text of a run in a control ends neither the
+  placeholder state nor the data binding, so Word shows the text as a prompt,
+  or the bound value in its place. P2's setters and P3's fill do both.
+- **A section break in a control** starts no section ("Known gaps of D4").
+- **A read picture or chart in a control** that goes to another document has
+  no image or chart there, as outside a control.
+
 ## Rules the model enforces
 
 A file the model cannot read at all throws a `DocxReadException` with a
@@ -1041,7 +1084,7 @@ dropped silently.
 | Default limits | the XLSX reader's: `maxEntries` 10,000; `maxEntryBytes` 256 MiB; `maxTotalBytes` 1 GiB; `maxCompressionRatio` 1,000; `maxDepth` 256; `maxTextLength` 1,048,576 characters | both formats refuse the same archive the same way | `test/docx/docx_package_test.dart` |
 | More entries than `maxEntries`; an entry past `maxEntryBytes`; entries past `maxTotalBytes`; a ratio past `maxCompressionRatio` | `limitExceeded` naming the limit, before anything is inflated | ZIP bomb | `test/docx/docx_package_test.dart` ("limits") |
 | XML nested past `maxDepth` | `limitExceeded` naming `maxDepth` and the part | stack and memory | `test/docx/docx_package_test.dart` ("limits") |
-| A `w:t` longer than `maxTextLength`, or an opaque inline whose visible text is | `limitExceeded` naming the limit and the paragraph as `body/p[i]`, `i` its zero-based index among the body's paragraphs (as in a warning's location: a table or content control before it does not count), or, in a table, as `body/tbl[i]/tr[j]/tc[k]/p[m]` (see "Tables"), on the first access to `body`; deleted text does not count | one text must not be as large as the file | `test/docx/docx_package_test.dart`, `test/docx/document_part_read_test.dart` ("maxTextLength"), `test/docx/docx_document_test.dart` |
+| A `w:t` longer than `maxTextLength`, or an opaque inline whose visible text is | `limitExceeded` naming the limit and the paragraph as `body/p[i]`, `i` its zero-based index among the body's paragraphs (as in a warning's location: a table or content control before it does not count), or, in a table, as `body/tbl[i]/tr[j]/tc[k]/p[m]` (see "Tables"), or, in a block control, as `body/sdt[i]/p[j]`, on the first access to `body`; deleted text does not count | one text must not be as large as the file | `test/docx/docx_package_test.dart`, `test/docx/document_part_read_test.dart` ("maxTextLength"), `test/docx/docx_document_test.dart` |
 | Bytes that are not a ZIP; a ZIP with a damaged directory | `notZip`; `corruptZip` | tell a wrong upload from a damaged one | `test/docx/docx_package_test.dart`, `test/docx/docx_document_test.dart` |
 | An entry whose CRC-32 does not match, or a damaged entry of a part never loaded | `corruptZip` naming the entry, at `open`, so a save cannot meet it | every entry is inflated once and checked when the document opens | `test/docx/docx_package_test.dart`, `test/docx/docx_document_test.dart` |
 | An encrypted ZIP entry, or an OLE file holding `EncryptedPackage` | `encrypted` | the model has no password | `test/docx/docx_package_test.dart` |
@@ -1066,11 +1109,12 @@ dropped silently.
 | Elements | matched by namespace URI and local name, never by prefix: `ns0:`, a default namespace and `w:` read the same; an element in another namespace with a `w` local name is not typed | a producer may choose any prefix | `test/docx/document_part_read_test.dart`, `test/docx/producer_variants_test.dart` |
 | `w:p`, its runs, text, tabs, breaks and carriage returns | typed in place | the model's job in D1 | `test/docx/document_part_read_test.dart` |
 | A `w:br` of type `textWrapping` | read as a line break, and its type is kept | the type is the file's | `test/docx/document_part_read_test.dart` |
-| A table | a `DocxTable`, in place, typed (see "Tables") | D3 | `test/docx/document_part_read_test.dart` ("tables are typed and sdt blocks are opaque blocks, in place") |
-| A content control, a bookmark or any other block | an opaque block, in place (a bookmark between blocks too: D5 types those in a paragraph) | never typed as a block | `test/docx/document_part_read_test.dart`, `test/docx/model/body_model_test.dart` |
+| A table | a `DocxTable`, in place, typed (see "Tables") | D3 | `test/docx/document_part_read_test.dart` ("tables and sdt blocks are typed, other blocks opaque, in place") |
+| A content control, `w:sdt` | `DocxBlockContentControl` among blocks, `DocxInlineContentControl` among inlines (see "Content controls") | D7 | `test/docx/document_part_read_test.dart`, `test/docx/model/content_controls_read_test.dart` |
+| A bookmark or any other block | an opaque block, in place (a bookmark between blocks too: D5 types those in a paragraph) | never typed as a block | `test/docx/document_part_read_test.dart`, `test/docx/model/body_model_test.dart` |
 | The final `w:sectPr` of the body | held by the body as its last section (see "Sections"); a `w:sectPr` in a paragraph's `w:pPr` is that paragraph's break; one that is not the last child of the body is a block | the last section belongs to the body | `test/docx/document_part_read_test.dart`, `test/docx/model/sections_test.dart` |
 | A `w:hyperlink`, `w:bookmarkStart` or `w:bookmarkEnd` child of a paragraph | `DocxHyperlink`, `DocxBookmarkStart`, `DocxBookmarkEnd` (see "Hyperlinks" and "Bookmarks") | D5 Rulings 8 and 10 | `test/docx/model/hyperlinks_read_test.dart`, `test/docx/model/bookmarks_test.dart` |
-| Any other child of a paragraph (tracked change, content control, smart tag, proofing mark) | an opaque inline, in place, with its visible text computed once | kept as written | `test/docx/document_part_read_test.dart`, `test/docx/model/body_model_test.dart` |
+| Any other child of a paragraph (tracked change, smart tag, proofing mark, a content control that is not typed) | an opaque inline, in place, with its visible text computed once | kept as written | `test/docx/document_part_read_test.dart`, `test/docx/model/body_model_test.dart` |
 | A `w:drawing` of one inline picture | `DocxPicture` (see "Pictures") | D5 Ruling 5 | `test/docx/model/pictures_read_test.dart` |
 | Any other child of a run (another drawing, `w:delInstrText`, a `w:fldChar` of no known type, `mc:AlternateContent`) | opaque run content, in place; it adds nothing to the run's text | kept as written | `test/docx/document_part_read_test.dart`, `test/docx/model/fields_read_test.dart` |
 | `w:fldChar` and `w:instrText` in a run | `DocxFieldMark` and `DocxFieldInstruction`, keeping the element as read; no text | D4 Ruling 3 | `test/docx/model/fields_read_test.dart` |
@@ -1104,7 +1148,7 @@ opaque inlines, in order.
 | Case | Behaviour | Why | Test |
 |---|---|---|---|
 | `w:ins`, `w:moveTo`, `w:hyperlink` (one inside an opaque inline; a typed one gives its inlines' text), `w:smartTag`, `w:customXml`, `w:fldSimple`, nested | contribute the text of their runs, in order | what a reader sees | `test/docx/model/body_model_test.dart` ("visible text of an opaque inline") |
-| `w:sdt` | contributes `w:sdtContent` only, never the placeholder in `w:sdtPr` | the properties are not content | `test/docx/model/body_model_test.dart` |
+| `w:sdt` inside an opaque inline (a typed one gives its inlines' text) | contributes `w:sdtContent` only, never the placeholder in `w:sdtPr` | the properties are not content | `test/docx/model/body_model_test.dart` |
 | `w:del`, `w:moveFrom`, and anything inside them (also within `w:ins` or `w:hyperlink`); `w:delText` and `w:delInstrText` outside a deletion | contribute nothing | deleted text is not shown | `test/docx/model/body_model_test.dart` |
 | `w:instrText`, drawings, and elements in another namespace | contribute nothing | not text | `test/docx/model/body_model_test.dart` |
 | `mc:AlternateContent` and text-box text | contribute `''` (a known gap) | not read in D1 | `test/docx/document_part_read_test.dart` |
@@ -1289,7 +1333,8 @@ paragraphs, so a table does not shift it. A nested table is `tc[k]/tbl[i]/…`.
 | Case | Behaviour | Why | Test |
 |---|---|---|---|
 | A table, row and cell | `w:tbl`, `w:tr` and `w:tc` are matched by namespace and local name; a table, a row and a cell read as `DocxTable`, `DocxTableRow` and `DocxTableCell`, a cell's blocks as paragraphs, tables and opaque blocks, and a nested table is a block of its cell | the model's job in D3 | `test/docx/model/tables_read_test.dart` ("a table reads rows, cells and paragraphs", "a nested table is a block of its cell") |
-| A `w:tbl` inside a `w:sdt`; a `w:tr` or `w:tc` where its parent does not allow one; an element of another namespace named `tbl`, `tr` or `tc` | not typed: kept as an opaque block (or kept child) in place | nothing is guessed | `test/docx/model/tables_read_test.dart` ("a w:tbl inside a w:sdt stays opaque", "w:tr and w:tc out of place are opaque", "an element of another namespace named tbl, tr or tc is not typed") |
+| A `w:tbl` inside a `w:sdt` | a `DocxTable` of the control; it counts in the nesting of tables as one beside the control | D7 | `test/docx/model/tables_read_test.dart` ("a w:tbl inside a w:sdt is typed in the control") |
+| A `w:tr` or `w:tc` where its parent does not allow one; an element of another namespace named `tbl`, `tr` or `tc` | not typed: kept as an opaque block (or kept child) in place | nothing is guessed | `test/docx/model/tables_read_test.dart` ("w:tr and w:tc out of place are opaque", "an element of another namespace named tbl, tr or tc is not typed") |
 | A `w:sectPr` in a cell; a table last in the body | a block of the cell; the table comes before the body's final `w:sectPr` | the final section is the body's | `test/docx/model/tables_read_test.dart` ("a w:sectPr in a cell is a block of the cell", "a table last in the body comes before the final sectPr") |
 | Bookmarks, `w:sdt` and `w:tblPrEx` between rows and cells; the attributes of `w:tbl`, `w:tr` and `w:tc` | kept in a private child list, in place; not shown by `rows` and `cells` | what the model does not show stays where it was | `test/docx/model/tables_read_test.dart` ("bookmarks, sdt and tblPrEx stay in place", "attributes of w:tbl, w:tr and w:tc are kept") |
 | `gridColumnsPt` | `null` with no `w:tblGrid`, empty for an empty one, `null` for an entry that is not a whole number of twips; only the direct `w:gridCol` children count, and a second `w:tblGrid` or one after a row is not read | a grid in a file may be anything | `test/docx/model/tables_read_test.dart` ("is null with no w:tblGrid", "is empty for an empty grid", "an entry that does not parse is null", "only the direct w:gridCol children count", "a second w:tblGrid, or one after a row, is not read") |
@@ -1624,7 +1669,7 @@ A list written by `DocxListExport` follows these rules. Tests are in
 | A merge field | complex field or `w:fldSimple`, filled by its whole name with the first result run's properties; text before and after kept; `\* MERGEFORMAT` silent; casing in the locale; an unsupported switch fills and warns | Word's own forms | `test/docx/template/fill_test.dart`, group "fillTemplate: merge fields" ("MERGEFORMAT is silent", "a date picture", "casing with the locale", "an unsupported switch fills and warns", "a w:fldSimple takes its inner run properties", "a merge field in a hyperlink is filled there"); `test/docx/template/merge_field_test.dart` (every group) |
 | A `\#` picture in the locale's separators | read with the fill locale's separators: with a decimal comma (`FormatLocale.trTR`), `.` and `,` swap outside quoted text before the picture becomes a format code, so Turkish Word's `#.##0,00` shows `1.234,56`; `#,##0.00` in `enUS` shows `1,234.56`. The listing reads pictures with `enUS` separators | Word writes the picture in its own language's separators | `test/docx/template/merge_field_test.dart` ("a number picture is read with the locale's separators"), `fill_test.dart` ("a number picture in the fill locale's separators"); the `t1_merge_fields` fixture's `Tutar` line |
 | A switch with no space before its argument | `\#0.00`, `\*Upper`, `\b"x"` take the rest of the word as the argument; any other word starting with `\` is unsupported and warned | Word reads them so | `test/docx/template/merge_field_test.dart` ("a switch written without a space takes its argument", "another word starting with a backslash is unsupported") |
-| Marks inside a merge field | copies of the bookmark marks, comment range, `w:proofErr`, permission and move range marks a field holds (in its instruction, its result, or inside a `w:fldSimple`) go right after its value, in a hyperlink too, and stay when the field is removed; `w:del` and `w:moveFrom` hold the old result and go with it. An undo puts the field back with its own marks | half a bookmark or comment range is a broken file to Word | `test/docx/template/fill_test.dart`, group "marks inside a field result stay" |
+| Marks inside a merge field | copies of the bookmark marks, comment range, `w:proofErr`, permission and move range marks a field holds (in its instruction, its result, inside a `w:fldSimple`, or in a content control there) go right after its value, in a hyperlink too, and stay when the field is removed; `w:del` and `w:moveFrom` hold the old result and go with it. An undo puts the field back with its own marks | half a bookmark or comment range is a broken file to Word | `test/docx/template/fill_test.dart`, group "marks inside a field result stay" |
 | A tag over a page boundary | `w:lastRenderedPageBreak` adds no position and no cut, so the tag fills; one outside the tag stays, one inside goes with the replaced text (Word computes it again) | Word writes one at every page start | `test/docx/template/paragraph_text_test.dart` ("a last rendered page break adds no position and no cut"), `fill_test.dart` ("a tag over a page boundary fills") |
 | `\#` and `%` | a `%` in a number picture is a literal, as Word does not multiply | Excel's `%` would | `test/docx/template/merge_field_test.dart` ("a percent sign is a literal, not Excel percent"); `values_test.dart` ("a percent literal shows as text") |
 | A `MERGEFIELD` in another field, or loose instruction runs | not typed, `templateFieldNotTyped` | a nested field's value is not ours to set | `test/docx/template/fill_test.dart` ("a MERGEFIELD inside an IF instruction is not typed", "loose instruction runs are not typed") |
@@ -1718,6 +1763,31 @@ in P4 ("What C3 does"); they are written in one place each:
 | `tool/fill_docx.dart` | accepts the chart parts a fill's copies add when a story's chart relationship names them (with their relationships parts, internal targets and content type overrides, and the `xlsx` default) and nothing else; a chart part the template had must not change | a repeated chart gets its own parts | `test/tool/fill_docx_test.dart` ("accepts the copies of c3_template", "reports a chart part added that no copied chart names", "reports a chart part the template had that changed") |
 | `tool/write_c3_check.dart <dir>` | writes the five C3 fixtures, `c3_edit_data.docx` (`c3_charts` with its first chart's values changed in place), `reference/` (the owner's `chart_reference.docx` saved unchanged, and edited: chart 1 replaced by a pie, chart 2 resized to 300 by 200 points, chart 3 removed, a chart added) and `owner/` (every other owner file with a chart added at its end); without the reference file it says so and exits 0; exit 2 on bad arguments, 1 on an error | the owner's Word check (`word-checks.md`, "C3") | `test/tool/write_c3_check_test.dart` |
 | The fuzz | the chart fuzz takes Word's four parts (`word_chart1` to `word_chart4`, views); the DOCX fuzz takes `c3_charts`, `c3_floating`, `c3_template_filled` and `charts_by_hand` (inline, anchored, cell, header and broken charts: a huge and a negative size, a part that is no chart, a workbook that is no ZIP, dangling, external, image and missing relationships), reads every chart and resizes, replaces and removes them in turn, adds one beside the picture it adds and checks it reads back typed; every corpus entry is stored at every depth, its embedded workbooks too, so the VM and Chrome get the same bytes (decision 0006); 1,900 cases a seed still mutate every part name. The template fuzz takes `c3_template`. `tool/src/docx_ids.dart` counts no chart part of a story whose relationships part is not well formed (its charts are opaque, and copies repeat them as read) | C3 reads untrusted files | `test/drawingml/chart/chart_fuzz_test.dart`; `test/docx/fuzz_test.dart` ("no corpus entry holds a deflated entry, at any depth", "charts_by_hand reads its charts, edits them and saves", "every part name is mutated in some corpus entry"); `test/docx/template/template_fuzz_test.dart`; `test/docx/template_copy_ids_test.dart` |
+
+### Content controls
+
+What D7's P1 does (decision 0030).
+
+| Case | Behaviour | Why | Test |
+|---|---|---|---|
+| The form | typed with at most one `w:sdtPr`, at most one `w:sdtEndPr` and exactly one `w:sdtContent`, in that order; anything else stays opaque | what the schema does not allow is not guessed at | `test/docx/model/content_controls_read_test.dart` ("a w:sdt stays opaque") |
+| Around a row or a cell | a kept child of its table; not in `contentControls` | `rows` and `cells` show only the table's own | `test/docx/model/content_controls_read_test.dart` ("around a row, around a cell and in a w:ins") |
+| Where a control shows | as one inline or one block; its content is never put among its siblings | an edit must know what it is in | `test/docx/model/content_controls_read_test.dart` ("is one block and one inline; the paragraph's text is unchanged") |
+| `type` | the one kind element of `w:sdtPr`, `w14:checkbox`, `w15:repeatingSection` and `w15:repeatingSectionItem` among them; none is `richText`, an unknown one or two are `other` | Word's own rule for none | `test/docx/content_control_codecs_test.dart` |
+| A value that cannot be read | `null` (`lock`: `unlocked`), and written as read; an unknown child keeps its place | kept as written | `test/docx/content_control_codecs_test.dart`, `test/docx/document_part_write_test.dart` ("a content control is written as read, in every form") |
+| Attributes and namespaces of `w:sdt` and `w:sdtContent` | written where they were; an attribute whose prefix is the one the part's elements have, bound to another namespace there, gets a free prefix | kept as written | `test/docx/document_part_write_test.dart` ("a control keeps the namespaces its elements declare", "a control that rebinds the prefix of the part for an attribute of its own stays a control") |
+| Text | a paragraph's text has an inline control's; `DocxTableCell.text` has the lines of a block control in the cell; a prompt counts | what a reader sees | `test/docx/model/content_controls_read_test.dart` ("a cell's text has its control's paragraphs") |
+| Locations | a block control is `sdt[n]` of its container, opaque `w:sdt` blocks counted too, and its blocks follow (`body/sdt[0]/p[1]`); an inline one is `sdt[n]` of its paragraph, every inline control counted in file order, those in a hyperlink, a field or a control and opaque ones too, but not one inside an opaque inline such as `w:ins`; a run counts among its paragraph's runs | one name per place | `test/docx/model/content_controls_read_test.dart` ("a text too long names the paragraph in the control", "the number of a run in a warning goes on through a control"), `test/docx/model/content_controls_write_test.dart` ("inline controls of a paragraph count in file order, held ones too", "an inline control that stays opaque counts in the locations, one in an opaque inline does not") |
+| Nesting | a file's controls count in `maxDepth`, and past the bound of nesting they stay opaque in the last typed one; the API nests at most 80, else `ArgumentError` with nothing changed; tables in controls count in `maxTableNesting` | the model walks itself | `test/docx/model/content_controls_read_test.dart` ("controls past the bound of nesting stay opaque in the last one", "a table in a control has its path, and counts in the nesting"), `test/docx/model/content_controls_walks_test.dart` ("controls nest at most 80 deep by the API") |
+| A `w:sectPr` in a control | stays as read and starts no section; `addSection` after a last control adds a paragraph for the break | sections belong to the body's paragraphs | `test/docx/model/content_controls_read_test.dart`, group "sections" |
+| Fields | the fields inside a control are grouped in it alone; a field around it holds it as one inline when its own marks pair, else stays runs | as a hyperlink, and as its opaque form was | `test/docx/model/content_controls_read_test.dart`, group "fields" |
+| Edits inside | one change each, undone and saved like any other | one log per document | `test/docx/model/content_controls_read_test.dart` ("a run inside is edited as one change, undone and saved") |
+| A picture, link, chart, bookmark or list number added inside | saved with its relationships, ids and warnings | every walk goes in | `test/docx/model/content_controls_walks_test.dart`, group "added in a control, saved and read back:" |
+| A control that goes to another document | its styles resolve there, and a missing one is warned at its path | Ruling 5 of D2 | `test/docx/model/content_controls_walks_test.dart` ("a style in a control resolves in the document it goes to") |
+| A copy | annotations inside are dropped from it as from any copy; each save gives it an id of its own and its `id` reads `null`; its binding and other properties stay; the original keeps its id | two controls must not share an id | `test/docx/model/content_controls_walks_test.dart`, group "a copy of a control" |
+| What a write starts with (internal, `beginContentControlWrite`) | `w:showingPlcHdr` goes, and so does the run style named `Placeholder Text` whatever its id, but for controls inside; `w:placeholder` stays; the bindings (`w:dataBinding`, `w15:dataBinding`) go; one undo takes all back | content must not look like a prompt, nor be replaced by the bound value | `test/docx/model/content_controls_write_test.dart` |
+| A binding a write removed | `contentControlBindingRemoved` at the control at every save of a document that holds it, with its tag, or its title; the custom XML is not changed | the link to the data is gone | `test/docx/model/content_controls_write_test.dart` ("loses its binding, warned at each save until undone", "a control taken out warns only when it is saved in a document") |
+| `templateValueNotInList` | defined with its messages; the fill reports it from P3 on | the code is shared by P2 and P3 | `test/architecture/warning_messages_test.dart` |
 
 ### Checks outside the unit tests
 

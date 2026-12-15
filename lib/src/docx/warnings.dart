@@ -163,6 +163,18 @@ enum DocxWarningCode {
   /// stays in the file. Every save of a document that holds the replaced
   /// chart reports it; [DocxWarning.detail] is the chart drawing's name.
   chartDataReplaced,
+
+  /// A content control bound to the document's custom XML was given content;
+  /// the binding was removed, or Word would show the bound value again. The
+  /// custom XML is not changed. Every save of a document that holds the
+  /// control reports it; [DocxWarning.detail] is the control's tag, its title
+  /// when it has no tag, or null when it has neither.
+  contentControlBindingRemoved,
+
+  /// The value given for a content control that is a list is not one of its
+  /// items; the control stays as it is and [DocxWarning.detail] is its tag as
+  /// written.
+  templateValueNotInList,
 }
 
 /// One data problem found while reading or writing a DOCX file, possibly
@@ -191,7 +203,9 @@ final class DocxWarning {
   /// name of the property's element; [DocxWarningCode.bookmarkNameRepaired]
   /// carries the name as given; [DocxWarningCode.chartInvalid],
   /// [DocxWarningCode.chartValueOmitted] and
-  /// [DocxWarningCode.chartDataReplaced] carry the chart drawing's name. Every `template` code carries the tag or
+  /// [DocxWarningCode.chartDataReplaced] carry the chart drawing's name;
+  /// [DocxWarningCode.contentControlBindingRemoved] carries the control's tag
+  /// or title. Every `template` code carries the tag or
   /// field instruction as written in the document, such as
   /// `{{musteri.unvan}}`. A part and code keep at most ten distinct details;
   /// the occurrences past them are counted in a warning whose detail is

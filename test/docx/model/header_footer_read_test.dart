@@ -417,7 +417,7 @@ void main() {
       final DocxParagraph item = blocks[1] as DocxParagraph;
       expect(item.text, 'Item');
       expect(item.properties.numbering, DocxNumberingRef(3, level: 1));
-      expect(blocks[2], isA<DocxOpaqueBlock>());
+      expect((blocks[2] as DocxBlockContentControl).text, 'Kept');
     });
 
     test('a break in a story starts no section', () {

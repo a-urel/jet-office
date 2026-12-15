@@ -222,6 +222,32 @@ List<RegionParagraph> scanRegion(
   return walk.out;
 }
 
+/// The template paths of the blocks of one container, given in order: each
+/// counted among those of its element's name, a content control whether or not
+/// it is typed.
+final class BlockPaths {
+  /// Creates the paths under that of the container, [container].
+  BlockPaths(this.container);
+
+  /// The template path of the container.
+  final String container;
+
+  final Map<String, int> _seen = <String, int>{};
+
+  /// The path of [block], the next one.
+  String next(DocxBlock block) {
+    final String name = switch (block) {
+      DocxParagraph() => 'p',
+      DocxTable() => 'tbl',
+      DocxBlockContentControl() => 'sdt',
+      DocxOpaqueBlock() => block.localName,
+    };
+    final int n = _seen[name] ?? 0;
+    _seen[name] = n + 1;
+    return '$container/$name[$n]';
+  }
+}
+
 final class _RegionWalk {
   _RegionWalk(this.maxDepth, this.locale, this.fields);
 
@@ -269,6 +295,11 @@ final class _RegionWalk {
             _opaque(child, _keptPath(path, child, kept), at, rowsOf: block);
           }
         }
+      case DocxBlockContentControl():
+        _unfillable(blockControlEntries(block, maxDepth), path, <SiteStep>[
+          ...prefix,
+          BlockStep(container, index),
+        ]);
       case DocxOpaqueBlock():
         _opaque(opaqueBlockXml(block), path, <SiteStep>[
           ...prefix,
@@ -309,8 +340,21 @@ final class _RegionWalk {
     String path,
     List<SiteStep> steps, {
     DocxTable? rowsOf,
+  }) => _unfillable(
+    opaqueBlockEntries(xml, maxDepth),
+    path,
+    steps,
+    rowsOf: rowsOf,
+  );
+
+  /// Adds [entries], those of a block at [path] none of which can be filled,
+  /// when there are any.
+  void _unfillable(
+    List<TemplateEntry> entries,
+    String path,
+    List<SiteStep> steps, {
+    DocxTable? rowsOf,
   }) {
-    final List<TemplateEntry> entries = opaqueBlockEntries(xml, maxDepth);
     if (entries.isEmpty) return;
     out.add((
       location: path,
@@ -328,22 +372,11 @@ final class _RegionWalk {
   void cell(DocxTable table, int r, int c, String path, List<SiteStep> prefix) {
     final DocxTableCell cell = table.rows[r].cells[c];
     final List<SiteStep> inCell = <SiteStep>[...prefix, CellStep(table, r, c)];
-    int paragraphs = 0;
-    int tables = 0;
-    final Map<String, int> opaque = <String, int>{};
+    final BlockPaths paths = BlockPaths(path);
     final List<DocxBlock> blocks = cell.blocks;
     for (int i = 0; i < blocks.length; i++) {
       final DocxBlock b = blocks[i];
-      final String at = switch (b) {
-        DocxParagraph() => '$path/p[${paragraphs++}]',
-        DocxTable() => '$path/tbl[${tables++}]',
-        DocxOpaqueBlock() => () {
-          final int n = opaque[b.localName] ?? 0;
-          opaque[b.localName] = n + 1;
-          return '$path/${b.localName}[$n]';
-        }(),
-      };
-      block(cell, b, i, at, inCell);
+      block(cell, b, i, paths.next(b), inCell);
     }
   }
 
@@ -456,7 +489,12 @@ Map<DocxRun, Object> _levels(List<DocxInline> inlines, Object owner) {
           out[inline] = level;
         case DocxHyperlink():
           walk(inline.inlines, inline);
-        default:
+        case DocxField() ||
+            DocxInlineContentControl() ||
+            DocxBookmarkStart() ||
+            DocxBookmarkEnd() ||
+            DocxOpaqueInline():
+          // No tag in one can be filled, so none has a site.
           break;
       }
     }
@@ -467,7 +505,8 @@ Map<DocxRun, Object> _levels(List<DocxInline> inlines, Object owner) {
 }
 
 /// Whether [inlines] or a hyperlink in them hold a field, typed or a
-/// `w:fldSimple`: a tag beside one is not alone (Ruling 8).
+/// `w:fldSimple`: a tag beside one is not alone (Ruling 8). One in a content
+/// control does not count: the control's text does.
 bool _holdsField(List<DocxInline> inlines) {
   for (final DocxInline inline in inlines) {
     switch (inline) {

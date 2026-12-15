@@ -25,6 +25,7 @@ List<String> _outline(DocxDocument doc) => <String>[
     switch (b) {
       DocxParagraph() => 'p:${b.text}',
       DocxTable() => 'table:${b.rows.length}',
+      DocxBlockContentControl() => 'control:${b.text}',
       DocxOpaqueBlock() => 'opaque:${b.localName}',
     },
 ];
@@ -72,7 +73,7 @@ void main() {
       final DocxDocument doc = DocxDocument.open(input);
       expect(_outline(doc), <String>[
         'p:Fiyat listesiÜrün ',
-        'opaque:sdt',
+        'control:İçindekiler',
         'p:Kalem: Defter\t12\nadet',
         'p:',
         'p:Son',
@@ -205,7 +206,7 @@ void main() {
         final DocxDocument doc = DocxDocument.open(richWordDocx());
         expect(_outline(doc), <String>[
           'p:Fiyat listesiÜrün ',
-          'opaque:sdt',
+          'control:İçindekiler',
           'p:Kalem: Defter\t12\nadet',
           'p:',
           'p:Son',
@@ -323,7 +324,7 @@ void main() {
       expect(_outline(reopened), <String>[
         'p:Başlık',
         'p:',
-        'opaque:sdt',
+        'control:İçindekiler',
         'p:Kalem: Defter\t12\nadet',
         'p:Son',
         'p:Toplam: 1.234,50 ₺',

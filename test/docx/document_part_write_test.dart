@@ -283,6 +283,116 @@ void main() {
       );
     });
 
+    test('a content control is written as read, in every form', () {
+      for (final String sdt in <String>[
+        '<w:sdt><w:sdtContent/></w:sdt>',
+        '<w:sdt><w:sdtPr/><w:sdtContent/></w:sdt>',
+        '<w:sdt><w:sdtPr/><w:sdtEndPr/><w:sdtContent/></w:sdt>',
+        '<w:sdt><w:sdtPr><w:rPr><w:b/></w:rPr><w:alias w:val="A &amp; B"/>'
+            '<w:tag w:val="t"/><w:id w:val="-5"/><w:lock w:val="sdtLocked"/>'
+            '<w:placeholder><w:docPart w:val="X"/></w:placeholder>'
+            '<w:showingPlcHdr/><w:dataBinding w:xpath="/a" '
+            'w:storeItemID="{0}"/><w:text w:multiLine="1"/></w:sdtPr>'
+            '<w:sdtEndPr><w:rPr><w:i/></w:rPr></w:sdtEndPr>'
+            '<w:sdtContent></w:sdtContent></w:sdt>',
+        '<w:sdt><w:sdtPr><w:date w:fullDate="2026-01-02T00:00:00Z">'
+            '<w:dateFormat w:val="d.M.yyyy"/><w:lid w:val="tr-TR"/>'
+            '</w:date></w:sdtPr><w:sdtContent/></w:sdt>',
+        '<w:sdt><w:sdtPr><w14:checkbox><w14:checked w14:val="1"/>'
+            '</w14:checkbox></w:sdtPr><w:sdtContent/></w:sdt>',
+        '<w:sdt><w:sdtPr><w:lock w:val="strange"/>'
+            '<w:dropDownList w:lastValue="1"><w:listItem w:displayText="One" '
+            'w:value="1"/></w:dropDownList></w:sdtPr><w:sdtContent/></w:sdt>',
+        '<w:sdt w14:a="1" w:rsid="2"><w:sdtPr w14:b="1"/>'
+            '<w:sdtContent w14:c="1"/></w:sdt>',
+        // Not a control of the schema, so opaque.
+        '<w:sdt/>',
+        '<w:sdt><w:sdtContent/><w:sdtContent/></w:sdt>',
+      ]) {
+        String filled(String content) => sdt
+            .replaceFirst(
+              '<w:sdtContent/>',
+              '<w:sdtContent>$content</w:sdtContent>',
+            )
+            .replaceFirst(
+              '<w:sdtContent></w:sdtContent>',
+              '<w:sdtContent>$content</w:sdtContent>',
+            );
+        const String run = '<w:r><w:t>x</w:t></w:r>';
+        expect(
+          _roundTrip(
+            _doc(
+              '$sdt${filled('<w:p>$run</w:p>')}<w:p>$sdt${filled(run)}'
+              '${filled(filled(run))}</w:p>',
+            ),
+          ),
+          isEmpty,
+          reason: sdt,
+        );
+      }
+    });
+
+    test('a control keeps the namespaces its elements declare', () {
+      const String xml =
+          '<d:document xmlns:d="${Ns.w}"><d:body>'
+          '<d:sdt xmlns:x="urn:x" x:a="1"><d:sdtPr><d:tag d:val="t"/>'
+          '<x:kind/></d:sdtPr><d:sdtContent xmlns:y="urn:y" y:b="2">'
+          '<d:p><d:r><d:t>a</d:t><x:own y:c="3"/></d:r>'
+          '<d:sdt><d:sdtContent xmlns:z="urn:z"><d:r><z:own/></d:r>'
+          '</d:sdtContent></d:sdt></d:p></d:sdtContent></d:sdt>'
+          '<e:sdt xmlns:e="${Ns.w}"><e:sdtPr><e:tag e:val="u"/></e:sdtPr>'
+          '<e:sdtContent xmlns:d="urn:d"><e:p><e:r><e:t>b</e:t>'
+          '<d:own/></e:r></e:p></e:sdtContent></e:sdt>'
+          '</d:body></d:document>';
+      expect(_roundTrip(xml), isEmpty);
+      final DocumentPart part = _read(xml);
+      expect(part.blocks.whereType<DocxBlockContentControl>(), hasLength(2));
+      expect(_unboundPrefixes(XmlDocument.parse(_encode(part))), isEmpty);
+    });
+
+    test('a control that rebinds the prefix of the part for an attribute of '
+        'its own stays a control', () {
+      for (final (String outer, String inner) in <(String, String)>[
+        ('xmlns:w="urn:o" w:at="1" w1:b="2" xmlns:w1="urn:p"', ''),
+        ('', 'xmlns:w="urn:o" w:at="1"'),
+      ]) {
+        final String xml = _doc(
+          '<q:sdt xmlns:q="${Ns.w}" $outer><q:sdtPr><q:tag q:val="t"/>'
+          '</q:sdtPr><q:sdtContent $inner><q:p><q:r><q:t>a</q:t><w:own/></q:r>'
+          '</q:p></q:sdtContent></q:sdt>',
+        );
+        expect(_roundTrip(xml), isEmpty);
+        expect(
+          _read(_encode(_read(xml))).blocks.single,
+          isA<DocxBlockContentControl>(),
+        );
+      }
+    });
+
+    test('a run set in a control is written in it', () {
+      final DocumentPart part = _read(
+        _doc(
+          '<w:sdt><w:sdtPr><w:tag w:val="t"/></w:sdtPr><w:sdtContent><w:p>'
+          '<w:r><w:t>a</w:t></w:r></w:p></w:sdtContent></w:sdt>',
+        ),
+      );
+      final DocxBlockContentControl control =
+          part.blocks.single as DocxBlockContentControl;
+      final DocxRun run =
+          (control.blocks.single as DocxParagraph).inlines.single as DocxRun;
+      run.text = 'b\u0001';
+      expect(
+        _encode(part),
+        contains(
+          '<w:sdt><w:sdtPr><w:tag w:val="t"/></w:sdtPr><w:sdtContent><w:p>'
+          '<w:r><w:t>b</w:t></w:r></w:p></w:sdtContent></w:sdt>',
+        ),
+      );
+      expect(_warnings(part), <String>[
+        'invalidCharactersRemoved $_part [body/sdt[0]/p[0]/r[0]] 1',
+      ]);
+    });
+
     group('a cell without a closing paragraph', () {
       test('a read cell without a closing paragraph is written as read', () {
         for (final String inner in <String>[

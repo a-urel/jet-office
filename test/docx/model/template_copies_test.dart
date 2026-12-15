@@ -10,7 +10,7 @@ import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/docx/docx_document.dart'
     show changeLogOf, documentTransaction;
 import 'package:jet_office/src/docx/model/blocks.dart'
-    show copyBlocks, copyRows, opaqueBlockXml;
+    show copyBlocks, copyRows;
 import 'package:jet_office/src/docx/model/inlines.dart'
     show copyInlines, opaqueInlineXml, paragraphOf, splitRunAt;
 import 'package:jet_office/src/docx/model/template_copies.dart'
@@ -374,7 +374,7 @@ void main() {
       expect(table.rows[1].cells.single.properties.gridSpan, 2);
     });
 
-    test('copyBlocks copies paragraphs, nested tables and opaque blocks', () {
+    test('copyBlocks copies paragraphs, nested tables and controls', () {
       final DocxDocument doc = _open(
         '<w:p><w:r><w:t>one</w:t></w:r></w:p>'
         '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>'
@@ -409,10 +409,17 @@ void main() {
         (nested.rows.single.cells.single.blocks.single as DocxParagraph).text,
         'inner',
       );
+      final DocxBlockContentControl control =
+          copy.items[2] as DocxBlockContentControl;
+      expect(identical(control, source[2]), isFalse);
       expect(
-        opaqueBlockXml(copy.items[2] as DocxOpaqueBlock).xml,
-        opaqueBlockXml(source[2] as DocxOpaqueBlock).xml,
+        identical(
+          control.blocks.single,
+          (source[2] as DocxBlockContentControl).blocks.single,
+        ),
+        isFalse,
       );
+      expect(control.text, 'sdt');
       expect(_bodyXml(doc.save().bytes), before);
 
       for (int i = 0; i < copy.items.length; i++) {

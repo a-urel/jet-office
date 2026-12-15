@@ -56,6 +56,7 @@ import 'builtin_styles.dart' show DocxBuiltInStyle;
 import 'document_part.dart';
 import 'docx_package.dart';
 import 'model/blocks.dart';
+import 'model/content_controls.dart' show DocxContentControl;
 import 'model/edit_sink.dart';
 import 'model/inlines.dart' show DocxBookmarkStart;
 import 'model/numbering.dart';
@@ -178,6 +179,13 @@ final class DocxDocument {
     : _warnings = _loadWarnings.warnings {
     _edits.styleResolver = (String id, DocxStyleType type) =>
         resolveStyleId(styles, id, type);
+    _edits.styleNamer = (String id) {
+      try {
+        return styles.byId(id)?.name;
+      } on DocxReadException {
+        return null;
+      }
+    };
     _edits.styleEnsurer = (DocxBuiltInStyle style) => styles.ensure(style);
     _edits.headerFooterResolver = _headerFooterOf;
     _edits.headerFooterOwner = _ownHeaderFooterOf;
@@ -1166,10 +1174,10 @@ final class _MainPart implements PartContent {
 /// The blocks of a story: the run of paragraphs and tables a part holds under
 /// its root, as `w:body` does in the main part.
 ///
-/// Paragraphs ([DocxParagraph]) and tables ([DocxTable]) are typed; every
-/// other block, such as a content control, is a [DocxOpaqueBlock] kept as
-/// written. A block is in at most one story at a time. Each edit is atomic: one
-/// that throws changes nothing.
+/// Paragraphs ([DocxParagraph]), tables ([DocxTable]) and content controls
+/// ([DocxBlockContentControl]) are typed; every other block is a
+/// [DocxOpaqueBlock] kept as written. A block is in at most one story at a
+/// time. Each edit is atomic: one that throws changes nothing.
 ///
 /// [DocxBody] is the story of the main part, and [DocxHeaderFooter] that of a
 /// header or footer part, which loads on the first access to [blocks] or edit
@@ -1211,6 +1219,16 @@ abstract base class DocxStory {
   /// edits; use [addParagraph], [insertBlock], [removeBlockAt] and
   /// [replaceBlockAt].
   List<DocxBlock> get blocks => _blocksView;
+
+  /// Every content control of the story that is typed, in reading order, each
+  /// before those it holds: among the blocks and the inlines of paragraphs,
+  /// in table cells, hyperlinks and fields too. A control around a table row
+  /// or cell is not typed and not here.
+  ///
+  /// The walk is made at each use, so it shows later edits; changing the story
+  /// while it runs is an error, as for any list.
+  Iterable<DocxContentControl> get contentControls =>
+      contentControlsIn(_blocks);
 
   /// Appends a new paragraph that holds [text] and returns it. The text is
   /// split and scrubbed as [DocxRun.text] is when set; the empty text gives
@@ -1302,7 +1320,8 @@ abstract base class DocxStory {
   /// [StateError]: remove it there first. The model neither moves nor copies
   /// a block implicitly. A table nested past 80 deep, which only a file can
   /// hold, throws [ArgumentError]: what the API builds opens again under the
-  /// default read limits. So does a paragraph with a section break of another
+  /// default read limits. So does one with content controls nested that deep,
+  /// and a paragraph with a section break of another
   /// document: the ids of its references mean nothing here. A paragraph with
   /// a section break, from anywhere, throws it going in a [DocxHeaderFooter],
   /// which has no sections. In a table cell such a break starts no section,
@@ -1362,9 +1381,9 @@ abstract base class DocxStory {
 
 /// The body of a document, the content of `w:body`: its blocks, in order.
 ///
-/// Paragraphs ([DocxParagraph]) and tables ([DocxTable]) are typed; every
-/// other block, such as a content control, is a [DocxOpaqueBlock] kept as
-/// written. The last section belongs to the body, not to its blocks
+/// Paragraphs ([DocxParagraph]), tables ([DocxTable]) and content controls
+/// ([DocxBlockContentControl]) are typed; every other block is a
+/// [DocxOpaqueBlock] kept as written. The last section belongs to the body, not to its blocks
 /// ([DocxDocument.sections]); the others are in the paragraphs that end them.
 ///
 /// A block is in at most one body at a time. Each edit is atomic: one that

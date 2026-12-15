@@ -409,10 +409,10 @@ final class _FieldEdit implements Change {
   void reapply() => _field._restore(_after);
 }
 
-/// Calls [visit] with [inline], or for a field or a hyperlink with every
-/// inline it holds, in file order: runs, bookmark marks and opaque inlines,
-/// never a field or a hyperlink. That order is the one the inlines were read
-/// in, whatever was typed as a field or a hyperlink.
+/// Calls [visit] with [inline], or for a field, a hyperlink or a content
+/// control with every inline it holds, in file order: runs, bookmark marks
+/// and opaque inlines, never one of those three. That order is the one the
+/// inlines were read in, whatever was typed around them.
 void visitInlines(DocxInline inline, void Function(DocxInline inline) visit) {
   final List<DocxInline>? held = heldInlinesOf(inline);
   if (held == null) {
@@ -425,11 +425,16 @@ void visitInlines(DocxInline inline, void Function(DocxInline inline) visit) {
 }
 
 /// Every inline [inline] holds, in file order, when it is a field (from its
-/// `begin` run to its `end` run) or a hyperlink; `null` for any other.
+/// `begin` run to its `end` run), a hyperlink or a content control; `null`
+/// for any other.
 List<DocxInline>? heldInlinesOf(DocxInline inline) => switch (inline) {
   DocxField() => inline._inlines,
   DocxHyperlink() => inline._inlines,
-  _ => null,
+  DocxInlineContentControl() => inline._inlines,
+  DocxRun() ||
+  DocxOpaqueInline() ||
+  DocxBookmarkStart() ||
+  DocxBookmarkEnd() => null,
 };
 
 /// Whether [inline] is held by a field, removed from a paragraph or not.
@@ -463,6 +468,9 @@ List<DocxInline> groupFields(List<DocxInline> inlines) {
         // As the opaque inline it was before D5: its own fields are grouped
         // inside it, and what crosses its edge breaks a field around it.
         pairs.opaque(link._holdsRuns, link._breaksFields);
+      case final DocxInlineContentControl control:
+        // As a hyperlink is: the opaque inline it was before D7.
+        pairs.opaque(control._holdsRuns, control._breaksFields);
       case DocxBookmarkStart() || DocxBookmarkEnd():
         // Holds no run and no mark: it sits anywhere in a field.
         break;
@@ -571,7 +579,8 @@ final class _FieldPairs {
     }
   }
 
-  /// Takes an inline that is no run: an opaque inline or a hyperlink, which
+  /// Takes an inline that is no run: an opaque inline, a hyperlink or a
+  /// content control, which
   /// [holdsRuns] when a run or a `w:fldSimple` is inside it and
   /// [breaksFields] when the field marks inside it do not pair.
   void opaque(bool holdsRuns, bool breaksFields) {

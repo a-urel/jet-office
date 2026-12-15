@@ -96,6 +96,24 @@ void main() {
     );
   });
 
+  test('the barrel exports the content control names of D7, and not what '
+      'holds their properties', () {
+    expect(exports['src/docx/model/content_controls.dart'], <String>{
+      'DocxContentControl',
+      'DocxContentControlItem',
+      'DocxContentControlLock',
+      'DocxContentControlType',
+    });
+    expect(
+      exports['src/docx/model/inlines.dart'],
+      contains('DocxInlineContentControl'),
+    );
+    expect(
+      exports['src/docx/model/blocks.dart'],
+      contains('DocxBlockContentControl'),
+    );
+  });
+
   test('the barrel exports the DOCX chart names of C3, and not the chart '
       'part handle', () {
     final Set<String> fromRunContent =
