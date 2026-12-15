@@ -59,8 +59,12 @@ for rounded ends, and 0017's "J4 and J5 keep their scope") and `0030`
 notes, comments, tracked changes; and D7, DOCX content controls as typed
 containers, six kinds created, a bound one unbound when written, filled by a
 template inside and by a `w:tag` in braces, those around rows and cells
-opaque; supersedes parts of `0010` and `0024` to `0027`) before any design
-change.
+opaque; supersedes parts of `0010` and `0024` to `0027`) and `0031`
+(`jet_core` and `jet_charts_core` go to pub.dev as `0.1.0` after E4, and every
+pubspec here will name them by version; an app takes them from pub.dev and the
+other two by git at one sha; a version number promises the layout and the
+formatted text; only the owner publishes; supersedes parts of `0013` and
+`0029`) before any design change.
 
 Phase 3, the workbook model, is complete at W6 (proof and release readiness):
 its names are fixed, so a rename of a public name of `XlsxWorkbook` is breaking
