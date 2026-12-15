@@ -1,8 +1,9 @@
 /// The curve of a smooth line, as a polyline.
 ///
 /// Excel's own smoothing is not documented. This is a Catmull-Rom spline
-/// through the points (each span a cubic Bezier), an estimate, not checked in
-/// Excel; the owner's comparison is E5 (`docs/excel-checks.md`).
+/// through the points (each span a cubic Bezier), an estimate that looks
+/// the same as Excel's on the gallery's `line_smooth` (the owner's check E4,
+/// `docs/excel-checks.md`).
 library;
 
 import 'geometry.dart';

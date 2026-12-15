@@ -1581,6 +1581,14 @@ The owner's result, filled by the owner only:
 
 | Date | Excel / Word version | File or step | Result | Notes |
 |---|---|---|---|---|
+| 2026-12-15 | Excel and Word for Mac 16.115.2 (26112215), `tr-TR` | 1, all four files | No repair prompt | `j5_charts.xlsx`, `j5_charts.docx`, `reference/chart_reference_j5.xlsx` and `reference/chart_reference_j5_edited.xlsx` |
+| 2026-12-15 | Excel and Word for Mac 16.115.2 (26112215), `tr-TR` | 2, `Pasta eşik` | As written | No label: Batı 5, Merkez 3 |
+| 2026-12-15 | Excel and Word for Mac 16.115.2 (26112215), `tr-TR` | 3, `Halka eşik` | As written | No label: Batı 8 and Merkez 2 in the inner ring (2025), Doğu 11 and Merkez 4 in the outer one (2026). Labels shown: 49, 29 and 12 % inside, 52, 25 and 10 % outside |
+| 2026-12-15 | Excel and Word for Mac 16.115.2 (26112215), `tr-TR` | 4, `j5_charts.docx` | As in Excel | Both charts |
+| 2026-12-15 | Excel and Word for Mac 16.115.2 (26112215), `tr-TR` | 5, `chart_reference_j5_edited.xlsx` | As written | No label: Doğu 12, Batı 5, Merkez 3; the column chart `Eklenen grafik` is there |
+| 2026-12-15 | Excel and Word for Mac 16.115.2 (26112215), `tr-TR` | 7, `Kanal` | Square bar ends | In Excel and in Word |
+
+Read from the owner's screenshots, with the owner, who opened every file.
 
 ## Open issues
 

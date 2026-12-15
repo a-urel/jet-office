@@ -17,11 +17,11 @@ theme's in `excel-checks.md`.
 | Area, the same groupings | Laid out | Scale checked (M17, M19, G03, G06, G09, G12) |
 | Pie | Laid out (J4) | Matched by E1 (`excel-checks.md`, "J4 values"): first slice at 12 o'clock, clockwise; one colour per category in palette order; a 1.5 pt outline in the background colour (Excel's white `lt1`); legend lists the categories at the bottom; a negative value drawn as its absolute value |
 | Donut | Laid out (J4) | Matched by E1 (charts 2 and 3): hole 75 % (`Chart.holeSizePercent`); the first series is the innermost ring. Centre text is this library's own |
-| Sparkline | Laid out (J4) | Estimate, not checked in Excel (the line's width is pending E5): 0.75 pt line, no axes, title, legend or text; Excel's sparkline is a cell feature, not a chart (`x14`), so the file side is the owner's gallery only |
+| Sparkline | Laid out (J4) | 0.75 pt line, the default of Excel's file format, though Excel draws it thicker on screen (E4; the owner kept 0.75 pt); no axes, title, legend or text; Excel's sparkline is a cell feature, not a chart (`x14`), so the file side is the owner's gallery only |
 | Scatter | Laid out (J4) | Matched by E1 (chart 4): markers only, no lines; both axis lines `BFBFBF` (`ChartTheme.scatterAxisLine`); grid lines on both axes when the chart sets `categoryAxis.gridLines`, as Excel's default has (the model leaves it off). Estimate: both axes automatic by `autoValueScale`; each series has its own x column |
-| Combination (per-series kind) | Laid out (J4) | Matched by E1 (chart 5) for columns then a line: the columns' gap 150 and no overlap (`combinationGapWidthPercent`), the line without markers (`combinationLineMarkers` off). Estimate: areas before columns, primary-axis series before secondary ones within a kind |
+| Combination (per-series kind) | Laid out (J4) | Matched by E1 (chart 5) for columns then a line: the columns' gap 150 and no overlap (`combinationGapWidthPercent`), the line without markers (`combinationLineMarkers` off); by E4, areas behind columns behind lines. Estimate: primary-axis series before secondary ones within a kind |
 | Secondary value axis | Laid out (J4) for column, line, area and combination charts | Matched by E3 (chart 1, a column and line combination): on the right, no grid lines. A bar chart has none, this library's limit |
-| Smooth lines | Laid out (J4), a line series' `smooth`; an area series' `smooth` curves its top on screen only (below) | Estimate, not checked in Excel (pending E5): a Catmull-Rom spline through the points; Excel's smoothing is not documented |
+| Smooth lines | Laid out (J4), a line series' `smooth`; an area series' `smooth` curves its top on screen only (below) | Looks the same as Excel's in `line_smooth` (E4): a Catmull-Rom spline through the points; Excel's smoothing is not documented, so other data may differ |
 | Unsupported (a file's chart this model does not know) | Placeholder: the title and `unsupportedName` | Excel draws it; this package cannot |
 
 ## Elements
@@ -217,8 +217,8 @@ theme's in `excel-checks.md`.
 
 An Excel value named here is "estimate, not checked in Excel" unless the
 owner's E1 (`chart_reference_j4.xlsx`, `test/fixtures/owner/charts/
-TALIMATLAR_J4.md`), E2 (the J4 gallery side by side) or E3 (the secondary
-axis and a numeric scatter), recorded in `excel-checks.md`, settled it; this page never states an Excel result the
+TALIMATLAR_J4.md`), E2 (the J4 gallery side by side), E3 (the secondary
+axis and a numeric scatter) or E4 (the J5 gallery), recorded in `excel-checks.md`, settled it; this page never states an Excel result the
 owner has not given.
 
 - **Pie labels inside a slice (E1, chart 7, 2026-11-10).** Excel writes a

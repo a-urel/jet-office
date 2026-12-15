@@ -26,8 +26,9 @@ labels with `minShare`, `ChartTheme.fromColors`, `ChartTooltip`'s `series` and
 `category`, and `ChartSummary`'s shares, centre text and x values;
 `docs/parity.md` lists their deliberate differences.
 
-Milestone J5 (decision 0029) is built; its Excel check E4 is open (the
-owner's steps are `packages/jet_charts_flutter/example/TALIMATLAR_J5.md`).
+Milestone J5 (decision 0029) is built; its Excel check E4 is recorded
+(2026-12-15, `docs/excel-checks.md`, "J5 values"; the owner's steps are
+`packages/jet_charts_flutter/example/TALIMATLAR_J5.md`).
 J5 added rounded bar ends on screen only (`ChartTheme.barCornerRadius`,
 `ChartCorners`, `RectPrimitive.cornerRadius` and `corners`) and made
 `sliceShares` public, so `jet_office` writes a pie's `minShare` as deleted
@@ -242,8 +243,9 @@ prints a note to read for public names that only tests with a `src/` import use.
   (`sliceLabelContrast` off; on by default for an app's themes,
   `docs/parity.md`). The negative slice and a two-series donut's ring order
   are confirmed (`docs/excel-checks.md`), the secondary axis and a numeric
-  scatter's axes by E3. Still unread: the smooth curve's shape and the
-  sparkline width; E5, in the J5 steps, asks them.
+  scatter's axes by E3, the smooth curve's look and the order of an area, a
+  column and a line group by E4. The sparkline's line stays at 0.75 pt, the
+  owner's ruling, though Excel draws it thicker.
 - J6: Excel's other scatter styles (lines with or without markers, smooth)
   and a bar chart's secondary axis (decision 0029).
 - Not done: gradient fills. Every other Excel chart kind

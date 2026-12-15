@@ -192,8 +192,8 @@ the same data (`combo_column_line` and `scatter_basic` of the C2 check's
   `chart_reference_j4.xlsx`). One series without a name has no legend in
   Excel, the known rule.
 
-Not exercised by E3, still not checked: an area group in a combination, a
-scatter chart's data labels, a doughnut's label position.
+Not exercised by E3, checked by E4 ("J5 values" below): an area group in a
+combination, a scatter chart's data labels, a doughnut's label position.
 
 ### E2: the J4 gallery
 
@@ -209,7 +209,7 @@ from the owner's `chart_reference_j5.xlsx` (the root's
 (`ChartTheme.barCornerRadius`; files keep them square). The owner's check
 E4 (`packages/jet_charts_flutter/example/TALIMATLAR_J5.md`, steps 6 and 8 to
 14) compares the J5 gallery charts (`column_rounded`, `bar_rounded_stacked`,
-`pie_threshold`, `scatter_labels`) and the looks no one has read yet (E5: the
+`pie_threshold`, `scatter_labels`) and the looks no one had read before (E5: the
 smooth curve's overshoot, the sparkline's width, the order of an area group
 in a combination, where a scatter chart's and a doughnut's labels sit) side
 by side with Excel for Mac, and the gallery's dashboard page. The result
@@ -218,3 +218,15 @@ goes here, from the owner only; the files of `build/j5` go in the root's
 
 | Date | Excel version | Step | Result | Notes |
 |---|---|---|---|---|
+| 2026-12-15 | 16.115.2 (26112215), `tr-TR` | 6, `pie_threshold`, `donut_center` | Same slices without a label | `pie_threshold`: Batı 5, Merkez 3; `donut_center`: Doğu 3, Merkez 3 |
+| 2026-12-15 | 16.115.2 (26112215), `tr-TR` | 8, `column_rounded`, `bar_rounded_stacked` | As designed | Square in Excel, rounded in the app: at the end away from zero, negative bars too, and in a stack only at its outer ends |
+| 2026-12-15 | 16.115.2 (26112215), `tr-TR` | 9, `line_smooth` | Same | The curve does not rise above the highest marker (Tue, 9) in either; both rise slightly after Thu |
+| 2026-12-15 | 16.115.2 (26112215), `tr-TR` | 10, `sparkline_line` | Differs, kept | Excel's line looks thicker, about 1.5 times the app's on a screenshot at 100 %. The workbook names no `lineWeight`, whose default is 0.75 pt, the app's width. The owner ruled that the app keeps 0.75 pt |
+| 2026-12-15 | 16.115.2 (26112215), `tr-TR` | 11, `combo_area_column_line` | Same order | The line in front, then the columns, the area behind |
+| 2026-12-15 | 16.115.2 (26112215), `tr-TR` | 12, `scatter_labels` | Differed, now follows Excel | Excel puts each label right of its marker, the app put it above. The owner ruled that the app follows Excel |
+| 2026-12-15 | 16.115.2 (26112215), `tr-TR` | 13, `donut_center`, `donut_two_series` | Same place | Labels in the middle of the ring. On the two thin rings Excel's labels overlap; the app hides all eight, by its own rule (`parity.md`) |
+| 2026-12-15 | 16.115.2 (26112215), `tr-TR` | 14, the Dashboard page | As designed | 14 charts, light and dark, each with `overlaps: 0`; `column_rounded` rounded; `pie_threshold` without labels on Batı and Merkez; the top line says `Font Inter not found: Flutter draws a fallback font.` |
+| 2026-12-15 | 16.115.2 (26112215), `tr-TR` | Line labels, a workbook without `c:dLblPos` | Differs, kept | In a line chart and in the line of a column and line combination Excel puts the labels right of the points, some of them over the line. The owner ruled that the app keeps them above and that files say so |
+| 2026-12-15 | 16.115.2 (26112215), `tr-TR` | Line labels, the same workbook with `c:dLblPos` `t` | As written | No repair prompt; every label above its point in both charts |
+
+Read from the owner's side by side screenshots, with the owner.

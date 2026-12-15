@@ -117,7 +117,7 @@ sha, a migration guide) is built; its Excel check E4
 (`tool/write_j5_check.dart`, the steps in
 `packages/jet_charts_flutter/example/TALIMATLAR_J5.md`, the results in
 `docs/excel-checks.md`, "J5", and the core's `docs/excel-checks.md`, "J5
-values") is open. An app depends on the packages by git, every listed jet
+values") is recorded (2026-12-15). An app depends on the packages by git, every listed jet
 package at the same full 40-character sha with its own `path:` (decision
 0029, point 8); `tool/consume_check.sh <sha>` resolves them together in a
 throwaway app and proves a tag is refused (`--pubspec <ref>` prints the

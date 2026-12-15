@@ -46,8 +46,9 @@ app's own lines under a tooltip's rows, in the box and the screen reader
 nodes; `lib/src/interaction.dart`) and `docs/app-themes.md` (how an app builds
 its themes; its code is `test/app_themes_doc_test.dart`).
 
-J5 (decision 0029) is built; its Excel check E4 is open
-(`example/TALIMATLAR_J5.md`, the owner's steps). It added rounded bar ends,
+J5 (decision 0029) is built; its Excel check E4 is recorded
+(`example/TALIMATLAR_J5.md`, the owner's steps; the results in the core's
+`docs/excel-checks.md`, "J5 values"). It added rounded bar ends,
 drawn as an `RRect` (`paintChartPrimitives`) and moved by
 `lerpChartPrimitives`; `JetChart.fontFamilyFallback`, and a new layout with a
 new text measurer when the system's fonts change; `JetChartDefaults`, the
