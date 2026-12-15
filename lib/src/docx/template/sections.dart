@@ -17,8 +17,8 @@ sealed class SiteStep {
   const SiteStep();
 }
 
-/// The [index]-th block of [container] (a story's block list owner or a
-/// cell).
+/// The [index]-th block of [container] (a story's block list owner, a
+/// cell or a content control).
 final class BlockStep extends SiteStep {
   /// Creates a block step.
   const BlockStep(this.container, this.index);
@@ -81,8 +81,8 @@ final class SectionTagSite {
   /// the paragraph's [BlockStep].
   final List<SiteStep> steps;
 
-  /// The inline list holding the tag: its paragraph or a hyperlink in it,
-  /// compared by identity.
+  /// The inline list holding the tag: its paragraph, or a hyperlink or an
+  /// inline content control in it, compared by identity.
   final Object level;
 
   /// Where the tag starts in its paragraph's text.

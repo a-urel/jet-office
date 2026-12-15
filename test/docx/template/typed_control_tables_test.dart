@@ -1,7 +1,8 @@
 // Tests what the template reports of a table inside a content control the
-// model types: the tags in its cells and in the controls around its rows and
-// cells, which stay opaque, are each reported once, at the control around the
-// table. Documents are built in memory, so the tests run on the web as well.
+// model types: a tag in its cells is filled, and those in the controls around
+// its rows and cells, which stay opaque, are each reported once, where they
+// stand in the table. Documents are built in memory, so the tests run on the
+// web as well.
 import 'dart:typed_data';
 
 import 'package:jet_office/jet_office.dart';
@@ -30,7 +31,7 @@ void main() {
     'd': <Object?>[<String, Object?>{}, <String, Object?>{}],
   };
 
-  test('each tag is listed and warned once, and stays', () {
+  test('the tag in a cell is filled, the others warned once and kept', () {
     final Uint8List bytes = templateDocx(body: '$control${_p('end')}');
     final DocxTemplate template = DocxTemplate(bytes);
     expect(
@@ -39,9 +40,9 @@ void main() {
           (t.text, t.problem, t.location),
       ],
       <(String, DocxWarningCode?, String?)>[
-        ('{{a}}', problem, 'body/sdt[0]'),
-        ('{{b}}', problem, 'body/sdt[0]'),
-        ('{{c}}', problem, 'body/sdt[0]'),
+        ('{{a}}', null, 'body/sdt[0]/tbl[0]/tr[0]/tc[0]/p[0]'),
+        ('{{b}}', problem, 'body/sdt[0]/tbl[0]/sdt[0]'),
+        ('{{c}}', problem, 'body/sdt[0]/tbl[0]/tr[1]/sdt[0]'),
       ],
     );
     final DocxResult filled = template.fill(data);
@@ -51,12 +52,15 @@ void main() {
           (w.detail, w.code, w.count),
       ],
       <(String?, DocxWarningCode, int)>[
-        ('{{a}}', problem, 1),
         ('{{b}}', problem, 1),
         ('{{c}}', problem, 1),
       ],
     );
-    expect(comparePackages(bytes, filled.bytes), isEmpty);
+    final Uint8List expected = templateDocx(
+      body:
+          '${control.replaceFirst(' xml:space="preserve">{{a}}', '>x')}${_p('end')}',
+    );
+    expect(comparePackages(expected, filled.bytes), isEmpty);
   });
 
   test('a repeated control warns once per copy', () {
@@ -69,7 +73,6 @@ void main() {
           (w.detail, w.code, w.count),
       ],
       <(String?, DocxWarningCode, int)>[
-        ('{{a}}', problem, 2),
         ('{{b}}', problem, 2),
         ('{{c}}', problem, 2),
       ],

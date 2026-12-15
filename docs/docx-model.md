@@ -351,9 +351,10 @@ final DocxResult result = DocxTemplate(bytes).fill(
   casing in the locale. A `\* MERGEFORMAT` or `\* CHARFORMAT` is ignored
   silently, as Word adds one to every field.
 - **Where.** The body, table cells (nested ones too), every header and footer
-  part, once each even when sections share it. Tags in a text box, a block
-  content control, a footnote, an endnote or a comments part are found and
-  warned, not changed.
+  part, once each even when sections share it, and the typed content controls
+  in them (since D7, see "What D7 does"). Tags in a text box, a content control
+  the model does not type, a footnote, an endnote or a comments part are found
+  and warned, not changed.
 - **Tags Word split.** A tag spread over runs (Word writes the first brace in
   its own run, or splits at a spell-check mark) is replaced as one: the value
   takes the run properties of the tag's first character, bookmarks, comment
@@ -492,10 +493,15 @@ final DocxResult result = DocxTemplate(bytes).fill(
 - **Removal (Ruling 11).** Removed content and both tags go. A paired mark
   (a bookmark by id; a comment range, a permission range or a move range by
   `w:id`) whose one half was removed loses its other half, found anywhere in
-  the story's inline lists (paragraphs, hyperlinks and fields), and the fill warns `templateRemovalDroppedAnnotation`
-  with the opening tag. A table whose rows all went is removed, and a cell, a
+  the story's inline lists (paragraphs, hyperlinks, fields and content
+  controls), and the fill warns `templateRemovalDroppedAnnotation`
+  with the opening tag. A table whose rows all went is removed, unless it keeps
+  a row in a content control or a `w:customXml`, which is not the section's:
+  the table then stays with that row. A cell, a
   header, a footer or the body left with no paragraph gets an empty one (a
-  cell also when its last block would not be a paragraph).
+  cell also when it would not end in a paragraph), and a block content
+  control left with no block, or with marks alone, gets one too. A paragraph in
+  a content control counts for what is around the control.
 - **A missing name (Ruling 12).** A section whose name the data lacks keeps
   both tags as written, shows its content once in the same scope and warns
   `templateValueMissing` once, with the opening tag; with `removeMissing` the
@@ -588,7 +594,7 @@ final DocxResult result = DocxTemplate(bytes).fill(
 | A text tag whose value is a picture | the run holding `{{` keeps its text before the tag and its properties and takes the picture after that text; the runs inside the tag go as for text. The picture is built as `addPicture` builds one: sized by `widthPt` and `heightPt`, else by the image's pixels at 96 dpi, scaled down to 1584 pt; no name (the save writes `Picture <id>`); the value's description. In a hyperlink, in an inline section's copy and as `{{.}}`, the same. A format on the tag is ignored without a warning. A merge field with a picture value warns `templateValueNotText` and stays | Ruling 12 | `test/docx/template/pictures_test.dart`, group "picture in a text tag" ("a tag becomes an inline picture in its start run after the text before", "a tag inside one run keeps the text after it", "size from widthPt and heightPt, else pixels at 96 dpi", "a format on a picture tag is ignored", "a tag in a hyperlink takes the picture inside the link", "{{.}} in a repeated block of pictures places each", "{{.}} in an inline section places each picture in its paragraph", "a merge field with a picture value stays, templateValueNotText") |
 | In copies | a placeholder in a repeated section is filled per copy from the copy's item; each copy's drawing gets the copy's fresh `wp:docPr` id, `pic:cNvPr` equal | Ruling 13 | `test/docx/template/pictures_test.dart` ("a repeated row fills each copy's placeholder from its item", "a {{.}} placeholder in a block over a list of images shows each", "a copy's anchored placeholder gets a fresh id"); `test/docx/model/pictures_replace_test.dart` ("a replaced picture in a copy gets a fresh docPr id, cNvPr equal") |
 | Counting | a placeholder counts against `maxTags` as a value tag does; one past it stays and warns `templateLimitExceeded` | Ruling 14 | `test/docx/template/pictures_test.dart` ("a placeholder past maxTags stays with templateLimitExceeded") |
-| Placeholders the fill cannot reach | the scan of opaque content also reads `wp:docPr/@descr` and `@name` of every drawing in a text box, `mc:AlternateContent`, a content control or a tracked insertion, and reports a tag there with that content's code (`templateTagNotTyped`, `templateTagInContentControl`, `templateTagInRevision`); the picture is not changed. An anchored drawing that is not one picture (two graphics, a chart, or one inside `mc:AlternateContent`) warns `templateTagNotTyped`; a placeholder in a field's result is `templateTagMalformed`, as a text tag there is | Ruling 15 | `test/docx/template/pictures_test.dart`, group "a placeholder the fill cannot reach" ("in a text box is reported, not filled", "in a content control is reported, not filled", "in a tracked insertion is reported, not filled", "in a field result is malformed"), "an anchor with two graphics or a chart, inline or anchored, is not filled and warns", "an anchor inside mc:AlternateContent is reported, not filled"; `test/docx/template/opaque_scan_test.dart` ("opaque scan reads descr and name of drawings") |
+| Placeholders the fill cannot reach | the scan of opaque content also reads `wp:docPr/@descr` and `@name` of every drawing in a text box, `mc:AlternateContent`, a content control the model does not type or a tracked insertion, and reports a tag there with that content's code (`templateTagNotTyped`, `templateTagInContentControl`, `templateTagInRevision`); the picture is not changed. An anchored drawing that is not one picture (two graphics, a chart, or one inside `mc:AlternateContent`) warns `templateTagNotTyped`; a placeholder in a field's result is `templateTagMalformed`, as a text tag there is | Ruling 15 | `test/docx/template/pictures_test.dart`, group "a placeholder the fill cannot reach" ("in a text box is reported, not filled", "in a content control the model does not type is reported, not filled", "in a tracked insertion is reported, not filled", "in a field result is malformed"), "an anchor with two graphics or a chart, inline or anchored, is not filled and warns", "an anchor inside mc:AlternateContent is reported, not filled"; `test/docx/template/opaque_scan_test.dart` ("opaque scan reads descr and name of drawings") |
 | Anchored placeholders | a floating picture (one `wp:anchor` showing one `pic:pic`, not inside `mc:AlternateContent`) is a placeholder by the same rule and filled the same way, except that its top-left anchor stays, so the picture shrinks toward its top-left corner; its wrapping, the wrap polygon included, stays; a drawing sized relative to the page keeps its size, as `stretch`. The public model gains no type (see "Pictures", "An anchored picture's image replaced") | Ruling 16; decision 0026, point 4 (the owner chose to swap anchored placeholders) | `test/docx/template/pictures_test.dart`, group "anchored" (every test, among them "stretch fills the box of a plain anchor exactly", "keepRatio keeps the side that would overflow, either one", "an anchor whose extent does not read takes the image's size", "a name that held the tag becomes Picture <id>, in a header"); `test/docx/template/template_test.dart` ("t3_anchored: floating placeholders show the data at their top-left") |
 | Stories | placeholders and picture values are filled in the body, cells, nested cells, headers and footers, as tags are; a placeholder in a footnote, endnote or comments part is found by the part scan and reported, not filled | Ruling 17 | `test/docx/template/pictures_test.dart` ("placeholders in a header, a cell, a nested cell and a hyperlink are filled"); `test/docx/template/opaque_scan_test.dart` ("the alt text of a drawing in a footnote is found") |
 | Deep data | `checkTemplateData` walks the data with a stack of its own, so data nested 100,000 deep is checked, and refused or taken, without a `StackOverflowError`; a path is built only for the message of the value it names. Nothing else changes | T3 plan Ruling 18: T1's check recursed, and very deep data overflowed the stack instead of throwing `ArgumentError` | `test/docx/template/values_test.dart` ("data nested 100,000 deep is checked without a stack overflow", "a shared structure is checked once, not once per path") |
@@ -643,8 +649,9 @@ What the owner's `chart_reference.docx` settled (P4; `docs/word-checks.md`,
 ## What D7 does
 
 D7 is the content controls (`w:sdt`, decision 0030). Its first package, P1,
-reads, keeps, writes and copies them; editing, creating and filling them are
-P2 and P3.
+reads, keeps, writes and copies them. Of P3 the template fill inside them is
+built (Tasks 3.2 and 3.3); editing and creating them (P2) and a control that is
+itself a placeholder by its tag (Task 3.4, after P2) are not.
 
 - **Typed.** A control among a paragraph's inlines is a
   `DocxInlineContentControl`, one among the blocks of a body, a header, a
@@ -659,10 +666,28 @@ P2 and P3.
   `w:sdt` and `w:sdtContent` are written as read.
 - **Opaque still.** A control around a table row or a table cell, one that is
   not the schema's form, and one inside an opaque element.
-- **The template fill is as it was.** A tag in a control is warned
-  `templateTagInContentControl` and left. One thing changed: the marks a
-  control in a merge field's old result holds stay after its value, as those
-  outside a control do.
+- **Filled inside.** Value tags, merge fields and picture placeholders in a
+  typed control are filled in place and the control stays, with its title, tag
+  and lock (a lock does not stop the fill). What was a prompt is one no more,
+  and a bound control loses its binding, warned
+  `contentControlBindingRemoved` at save; a control nothing was filled in stays
+  as read.
+- **An inline control is a level of its own**, as a hyperlink is: both tags of
+  an inline section stand in it or both outside, and a tag across its edge
+  stays and warns `templateTagInContentControl`.
+- **A block control is a container**, as a cell is, and a step of the path
+  (`body/sdt[0]/p[1]`): a block section inside repeats inside, with both tag
+  paragraphs in it, else `templateSectionMalformed`. A tag in it is not directly
+  in the cell around it, so it opens no section over rows; a tag in an inline
+  control of a cell does.
+- **Not filled.** A control around a row or a cell, and one the model does not
+  type, are opaque: a tag there warns `templateTagInContentControl` and stays.
+  The marks a control in a merge field's old result holds stay after its value,
+  as those outside a control do.
+
+- **Not settled.** A filled date control keeps the date its properties name
+  (`w:fullDate`), so `DocxContentControl.date` may differ from its text, and a
+  value of several lines in a plain text control does not make it `w:multiLine`.
 
 The rules, each with its test, are in "Content controls".
 
@@ -959,8 +984,9 @@ The rules, each with its test, are in "Content controls".
 - **Pictures came in T3** (see "What T3 does"): in T1 an `OfficeImage` in a
   value tag left the tag and warned `templateValueNotText`, and no picture
   was a placeholder.
-- **Content controls, tracked changes, text boxes, notes are not filled.** A
-  tag in a content control around blocks, inlines, rows or cells, in a tracked
+- **Some content controls, tracked changes, text boxes, notes are not filled.**
+  A tag in a content control around rows or cells or one the model does not type
+  (D7 fills the others), in a tracked
   insertion (the fill cannot put a value in a `w:ins` run without writing a
   revision), across a tab, in a `PAGE` result, in a text box (also one inside a
   `w:ins` or an inline `w:sdt`), a footnote, an endnote or a comments part is
@@ -1004,10 +1030,9 @@ The rules, each with its test, are in "Content controls".
 - **A file's own `<?jet-office-copy?>` processing instructions** inside
   copied content are removed from the copies (the writer marks copies with
   them while it renews ids).
-- **A removed section that holds every row of `rows`** takes the whole table
-  with it, also a row in a content control, which is not in `rows`, before,
-  between or after the section's rows. A tag in that control is still warned
-  as left as written.
+- **Many block sections in one cell or content control** take time that grows
+  with the square of their number (4,000 in one control: some seconds), as the
+  paths of its blocks are counted again for each; in the body they do not.
 - **A comment whose range and reference are both removed** stays in
   `comments.xml` with no anchor (point P-5 of the plan); whether Word for
   Mac accepts it is for the owner's T2 check.
@@ -1664,8 +1689,8 @@ A list written by `DocxListExport` follows these rules. Tests are in
 | One change set with sections | a fill with repeats and removals is undone whole | spec 9 | `test/docx/template/sections_fill_test.dart` ("a fill with sections is one change set, undone whole"); `expand_test.dart` ("a repeat is undone with its transaction") |
 | Merge fields in copies | filled from the item | Ruling 6 | `test/docx/template/sections_fill_test.dart` ("merge fields in a repeated row are filled from the item") |
 | The model's copies | `copyInlines`, `copyRows`, `copyBlocks` copy detached and marked, leaving annotations out; `splitRunAt` splits a run as one change | P1 of the T2 plan | `test/docx/model/template_copies_test.dart` |
-| A tag in a tracked insertion, a content control, across a tab, in a `PAGE` result, malformed | not filled, warned, left | filling would change a revision or a field the fill does not understand | `test/docx/template/fill_test.dart`, group "fillTemplate: tags that cannot be filled" ("inside w:ins", "inside an inline w:sdt", "across a tab", "in a PAGE result", "an unclosed tag") |
-| A tag in a content control or a `w:customXml` around rows or cells of a table | listed and warned as in one around blocks (`templateTagInContentControl`; `templateTagNotTyped` for a `w:customXml`), at `body/tbl[0]/sdt[0]` or `body/tbl[0]/tr[1]/sdt[0]`, the index counted per element name; never filled. One between rows belongs to the table, not to a rows section around it: it is listed outside that section and warned once however often the rows repeat, even when they go, as it stays in the file. One between cells goes with its row, so each copy of the row warns | the model keeps it outside `rows` and `cells`; a tag must not be lost silently | `test/docx/template/table_controls_test.dart` |
+| A tag in a tracked insertion, a content control the model does not type, across a tab, in a `PAGE` result, malformed | not filled, warned, left | filling would change a revision or a field the fill does not understand | `test/docx/template/fill_test.dart`, group "fillTemplate: tags that cannot be filled" ("inside w:ins", "inside an inline w:sdt the model does not type", "across a tab", "in a PAGE result", "an unclosed tag") |
+| A tag in a content control or a `w:customXml` around rows or cells of a table | listed and warned as in one around blocks (`templateTagInContentControl`; `templateTagNotTyped` for a `w:customXml`), at `body/tbl[0]/sdt[0]` or `body/tbl[0]/tr[1]/sdt[0]`, the index counted per element name; never filled. One between rows belongs to the table, not to a rows section around it: it is listed outside that section and warned once however often the rows repeat, even when they go, as it stays in the file, and so does the table when the section held all its other rows. One between cells goes with its row, so each copy of the row warns | the model keeps it outside `rows` and `cells`; a tag must not be lost silently | `test/docx/template/table_controls_test.dart`; `test/docx/template/sections_fill_test.dart`, group "a removed section that holds every ordinary row of a table" |
 | A merge field | complex field or `w:fldSimple`, filled by its whole name with the first result run's properties; text before and after kept; `\* MERGEFORMAT` silent; casing in the locale; an unsupported switch fills and warns | Word's own forms | `test/docx/template/fill_test.dart`, group "fillTemplate: merge fields" ("MERGEFORMAT is silent", "a date picture", "casing with the locale", "an unsupported switch fills and warns", "a w:fldSimple takes its inner run properties", "a merge field in a hyperlink is filled there"); `test/docx/template/merge_field_test.dart` (every group) |
 | A `\#` picture in the locale's separators | read with the fill locale's separators: with a decimal comma (`FormatLocale.trTR`), `.` and `,` swap outside quoted text before the picture becomes a format code, so Turkish Word's `#.##0,00` shows `1.234,56`; `#,##0.00` in `enUS` shows `1,234.56`. The listing reads pictures with `enUS` separators | Word writes the picture in its own language's separators | `test/docx/template/merge_field_test.dart` ("a number picture is read with the locale's separators"), `fill_test.dart` ("a number picture in the fill locale's separators"); the `t1_merge_fields` fixture's `Tutar` line |
 | A switch with no space before its argument | `\#0.00`, `\*Upper`, `\b"x"` take the rest of the word as the argument; any other word starting with `\` is unsupported and warned | Word reads them so | `test/docx/template/merge_field_test.dart` ("a switch written without a space takes its argument", "another word starting with a backslash is unsupported") |
@@ -1673,7 +1698,7 @@ A list written by `DocxListExport` follows these rules. Tests are in
 | A tag over a page boundary | `w:lastRenderedPageBreak` adds no position and no cut, so the tag fills; one outside the tag stays, one inside goes with the replaced text (Word computes it again) | Word writes one at every page start | `test/docx/template/paragraph_text_test.dart` ("a last rendered page break adds no position and no cut"), `fill_test.dart` ("a tag over a page boundary fills") |
 | `\#` and `%` | a `%` in a number picture is a literal, as Word does not multiply | Excel's `%` would | `test/docx/template/merge_field_test.dart` ("a percent sign is a literal, not Excel percent"); `values_test.dart` ("a percent literal shows as text") |
 | A `MERGEFIELD` in another field, or loose instruction runs | not typed, `templateFieldNotTyped` | a nested field's value is not ours to set | `test/docx/template/fill_test.dart` ("a MERGEFIELD inside an IF instruction is not typed", "loose instruction runs are not typed") |
-| Text boxes, content controls, footnotes, endnotes, comments | found (per paragraph, `MERGEFIELD` instructions too) and warned, never changed; a part that cannot be read is skipped without a warning, as the fill never writes it | an untrusted file's opaque content must not make the fill throw or lose a tag silently | `test/docx/template/opaque_scan_test.dart`; `fill_test.dart`, groups "fillTemplate: opaque content and parts" and "fillTemplate: untrusted opaque content" |
+| Text boxes, content controls the model does not type, footnotes, endnotes, comments | found (per paragraph, `MERGEFIELD` instructions too) and warned, never changed; a part that cannot be read is skipped without a warning, as the fill never writes it | an untrusted file's opaque content must not make the fill throw or lose a tag silently | `test/docx/template/opaque_scan_test.dart`; `fill_test.dart`, groups "fillTemplate: opaque content and parts" and "fillTemplate: untrusted opaque content" |
 | Listing | `tags` lists every tag in reading order with kind, name, format, depth, changing nothing, in a list that cannot be modified; a malformed tag has no name; opaque and part placeholders are listed as not typed; section tags are paired as a fill pairs them (depth from the pairing, `templateSectionMalformed` for a tag of no well-formed section) | the caller sees what a template asks for | `test/docx/template/template_test.dart` ("tags list kinds, names, formats and depth in reading order", "a malformed tag has the kind malformed and no name", "tags cannot be modified"); `fill_test.dart`, group "listTemplateTags" |
 | One transaction | a fill is one change set, undone whole; a data error records nothing; a header or footer that cannot be read throws `DocxReadException` and changes nothing; the library keeps no change set (tests take it from `fillTemplateWithChanges`) | the library keeps no undo stack, only the set's id | `test/docx/template/fill_test.dart` ("one fill is one change set, undone whole"); `template_test.dart` ("a header that cannot be read throws and changes nothing"); `test/docx/model/template_primitives_test.dart` ("documentTransaction", "a body that throws leaves the document as it was") |
 | Reopen per fill, bytes copied | two fills of one template are two documents; mutating the caller's list changes nothing | no state leaks between fills | `test/docx/template/template_test.dart` ("fill twice gives two documents with their own values", "template bytes are copied") |
@@ -1766,7 +1791,7 @@ in P4 ("What C3 does"); they are written in one place each:
 
 ### Content controls
 
-What D7's P1 does (decision 0030).
+What D7's P1 does, and the template fill in controls of its P3 (decision 0030).
 
 | Case | Behaviour | Why | Test |
 |---|---|---|---|
@@ -1787,7 +1812,12 @@ What D7's P1 does (decision 0030).
 | A copy | annotations inside are dropped from it as from any copy; each save gives it an id of its own and its `id` reads `null`; its binding and other properties stay; the original keeps its id | two controls must not share an id | `test/docx/model/content_controls_walks_test.dart`, group "a copy of a control" |
 | What a write starts with (internal, `beginContentControlWrite`) | `w:showingPlcHdr` goes, and so does the run style named `Placeholder Text` whatever its id, but for controls inside; `w:placeholder` stays; the bindings (`w:dataBinding`, `w15:dataBinding`) go; one undo takes all back | content must not look like a prompt, nor be replaced by the bound value | `test/docx/model/content_controls_write_test.dart` |
 | A binding a write removed | `contentControlBindingRemoved` at the control at every save of a document that holds it, with its tag, or its title; the custom XML is not changed | the link to the data is gone | `test/docx/model/content_controls_write_test.dart` ("loses its binding, warned at each save until undone", "a control taken out warns only when it is saved in a document") |
-| `templateValueNotInList` | defined with its messages; the fill reports it from P3 on | the code is shared by P2 and P3 | `test/architecture/warning_messages_test.dart` |
+| `templateValueNotInList` | defined with its messages; the fill reports it once controls are placeholders (Task 3.4) | the code is shared by P2 and P3 | `test/architecture/warning_messages_test.dart` |
+| A tag, merge field or picture placeholder in a typed control | filled in place, the control stays; each control around it starts a write (`beginContentControlWrite`): no prompt, no binding; a control nothing was written in stays as read | Ruling 18; a filled value must not look like a prompt | `test/docx/template/controls_fill_test.dart` |
+| A tag across the edge of an inline control | `templateTagInContentControl`, left | the value would have no one place | `test/docx/template/controls_fill_test.dart`; `test/docx/template/paragraph_text_test.dart` ("a typed inline content control is fillable, cut on both sides") |
+| A section in or around controls | copies get ids of their own and keep the binding of a control nothing was written in; a section in a block control repeats there; tags on two sides of its edge are `templateSectionMalformed` and nothing changes | Rulings 18 and 21 | `test/docx/template/sections_fill_test.dart`, group "content controls (D7)" |
+| A control a removed section emptied | gets an empty paragraph, also when only marks are left; one that keeps a block, even a table alone, gets none, but the cell, header or footer around it then gets one when it has none (a cell, at its end) | Word wants a block in `w:sdtContent` and a paragraph at a cell's end | `test/docx/template/sections_fill_test.dart` ("a removed section that empties a control leaves it a paragraph", "a removed section leaves a control its table alone", "a control left with marks alone gets a paragraph", "a header left with a table in a control gets a paragraph"; group "a cell keeps a paragraph at its end, past a control") |
+| Half a bookmark or comment range in a control | goes when a section removed its other half, and is left out of copies, as elsewhere | half a mark is a broken file to Word | `test/docx/template/sections_fill_test.dart` ("half a bookmark in a control goes with its other half", "a repeated control keeps its bookmark once and warns") |
 
 ### Checks outside the unit tests
 

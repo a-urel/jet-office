@@ -14,6 +14,7 @@ library;
 
 import '../../opc/ooxml.dart' show Ns;
 import '../../opc/opaque_xml.dart' show OpaqueXml;
+import '../../xml/xml_pull_reader.dart';
 import '../docx_document.dart';
 import '../model/blocks.dart';
 import '../model/inlines.dart';
@@ -82,10 +83,7 @@ int contentUnits(SectionPair pair) {
       final (Object _, int a, int b) = _blocksOf(pair);
       return b - a - 1;
     case SectionForm.inline:
-      final Object level = pair.open.level;
-      final List<DocxInline> list = level is DocxHyperlink
-          ? level.inlines
-          : (level as DocxParagraph).inlines;
+      final List<DocxInline> list = levelInlinesOf(pair.open.level)!;
       final TemplateEntry open = pair.open.payload! as TemplateEntry;
       final TemplateEntry close = pair.close.payload! as TemplateEntry;
       final TextPosition last = open.map!.positions[open.match!.end - 1];
@@ -249,10 +247,11 @@ RepeatResult repeatSection(
 }
 
 /// Removes [pair]'s content and both tags (Ruling 11) from [story]: a table
-/// whose rows all went is removed, and a container left with no paragraph
-/// gets an empty one. Returns whether the other half of a paired mark
-/// (a bookmark, a comment range, a permission range or a move range) whose
-/// one half was removed went too, found anywhere in [story].
+/// left with no row, typed or kept in a content control, is removed, and a
+/// container left with no paragraph gets an empty one. Returns whether the
+/// other half of a paired mark (a bookmark, a comment range, a permission range
+/// or a move range) whose one half was removed went too, found anywhere in
+/// [story].
 ///
 /// Content with a paragraph that carries a section break throws
 /// [ArgumentError] (check [sectionHoldsBreak] first).
@@ -283,25 +282,19 @@ bool removeSection(
       return marks.removeOrphans(story);
     case SectionForm.rows:
       final (DocxTable table, int a, int last) = _rowsOf(pair);
-      int b = last;
       final _Marks marks = _Marks(maxDepth);
-      for (int r = a; r <= b; r++) {
+      for (int r = a; r <= last; r++) {
         marks.addRow(table.rows[r]);
       }
-      if (b - a + 1 == table.rows.length) {
-        final (Object, int)? place = _tablePlace(pair);
-        if (place != null) {
-          final (Object container, int index) = place;
-          removeContainerBlockAt(container, index);
-          _ensureParagraph(container);
-          return marks.removeOrphans(story);
-        }
-        // A table that is the region itself always keeps a row (Ruling 21).
-        b--;
+      // A row the table keeps in a content control is not the section's: it
+      // stays, and the table with it.
+      if (last - a + 1 == table.rows.length && !_keepsRows(table, maxDepth)) {
+        final (Object container, int index) = _tablePlace(pair, table, story);
+        removeContainerBlockAt(container, index);
+        _ensureParagraph(container, story);
+        return marks.removeOrphans(story);
       }
-      for (int r = b; r >= a; r--) {
-        table.removeRowAt(r);
-      }
+      removeRowsIn(table, a, last + 1);
       return marks.removeOrphans(story);
     case SectionForm.blocks:
       final (Object container, int a, int b) = _blocksOf(pair);
@@ -403,49 +396,91 @@ int startOf(TemplateRegion region) => switch (region) {
   InlineRegion() => region.start,
 };
 
-/// The blocks of [container], a story or a table cell.
+/// The blocks of [container], a story, a table cell or a content control.
 List<DocxBlock> containerBlocks(Object container) => switch (container) {
   final DocxStory story => story.blocks,
   final DocxTableCell cell => cell.blocks,
+  final DocxBlockContentControl control => control.blocks,
   _ => throw ArgumentError.value(container, 'container', 'holds no blocks'),
 };
 
-/// Inserts [block] at [index] of [container], a story or a table cell.
+/// Inserts [block] at [index] of [container], a story, a table cell or a
+/// content control.
 void insertContainerBlock(Object container, int index, DocxBlock block) {
   switch (container) {
     case final DocxStory story:
       story.insertBlock(index, block);
     case final DocxTableCell cell:
       cell.insertBlock(index, block);
+    case final DocxBlockContentControl control:
+      insertBlockInControl(control, index, block);
     default:
       throw ArgumentError.value(container, 'container', 'holds no blocks');
   }
 }
 
-/// Removes the block at [index] of [container], a story or a table cell.
+/// Removes the block at [index] of [container], a story, a table cell or a
+/// content control.
 void removeContainerBlockAt(Object container, int index) {
   switch (container) {
     case final DocxStory story:
       story.removeBlockAt(index);
     case final DocxTableCell cell:
       cell.removeBlockAt(index);
+    case final DocxBlockContentControl control:
+      removeBlockInControl(control, index);
     default:
       throw ArgumentError.value(container, 'container', 'holds no blocks');
   }
 }
 
-/// Gives [container] an empty paragraph when it has none, and a cell one at
-/// its end when its last block is not a paragraph, as Word requires.
-void _ensureParagraph(Object container) {
-  final List<DocxBlock> blocks = containerBlocks(container);
-  final bool cell = container is DocxTableCell;
-  final bool needs = cell
-      ? blocks.isEmpty || blocks.last is! DocxParagraph
-      : !blocks.any((DocxBlock b) => b is DocxParagraph);
-  if (needs) {
-    insertContainerBlock(container, blocks.length, DocxParagraph());
+/// Gives [container] an empty paragraph when it has none, a cell one at its
+/// end when it does not end in a paragraph, as Word requires, and a content
+/// control one only when it is left empty or with marks alone: it may hold a
+/// table alone. A paragraph in a content control counts for what is around it,
+/// which is looked at too, out to the cell or [story].
+void _ensureParagraph(Object container, DocxStory story) {
+  Object at = container;
+  while (true) {
+    final List<DocxBlock> blocks = containerBlocks(at);
+    final bool needs = switch (at) {
+      DocxTableCell() => !_endsInParagraph(blocks),
+      DocxBlockContentControl() => blocks.every(_droppedBlock),
+      _ => !_holdsParagraph(blocks),
+    };
+    if (needs) insertContainerBlock(at, blocks.length, DocxParagraph());
+    if (at is! DocxBlockContentControl) return;
+    at = _containerOf(at, story);
   }
 }
+
+/// What holds [block] of [story]: a cell, a content control, or [story] itself,
+/// whose blocks may be owned by an object behind it.
+Object _containerOf(DocxBlock block, DocxStory story) {
+  final Object? container = blockContainerOf(block);
+  return container is DocxTableCell || container is DocxBlockContentControl
+      ? container!
+      : story;
+}
+
+/// Whether the last of [blocks] is a paragraph, or a content control that ends
+/// in one.
+bool _endsInParagraph(List<DocxBlock> blocks) {
+  List<DocxBlock> at = blocks;
+  while (at.isNotEmpty) {
+    final DocxBlock last = at.last;
+    if (last is! DocxBlockContentControl) return last is DocxParagraph;
+    at = last.blocks;
+  }
+  return false;
+}
+
+/// Whether one of [blocks] is a paragraph, or a content control that holds one.
+bool _holdsParagraph(List<DocxBlock> blocks) => blocks.any(
+  (DocxBlock b) =>
+      b is DocxParagraph ||
+      (b is DocxBlockContentControl && _holdsParagraph(b.blocks)),
+);
 
 /// Removes the blocks at [indexes] (from the last to the first) of
 /// [container], then the other halves of the marks they held; gives the
@@ -464,7 +499,7 @@ bool _removeBlocks(
   for (final int i in indexes) {
     removeContainerBlockAt(container, i);
   }
-  _ensureParagraph(container);
+  _ensureParagraph(container, story);
   return marks.removeOrphans(story);
 }
 
@@ -488,14 +523,43 @@ bool _droppedBlock(DocxBlock block) =>
   return (a.container, a.index, b.index);
 }
 
-/// The container of a rows pair's table and its index there, or `null`
-/// when the table is the region's own (its steps start at the table).
-(Object, int)? _tablePlace(SectionPair pair) {
+/// Whether [table] keeps an element that holds a row, such as a content control
+/// around one, which [DocxTable.rows] does not show. One that cannot be read
+/// counts, so nothing of it is lost.
+bool _keepsRows(DocxTable table, int maxDepth) {
+  for (final Object child in tableChildrenOf(table)) {
+    if (child is! OpaqueXml) continue;
+    try {
+      final XmlPullReader r = readerOfCaptured(child, maxDepth);
+      do {
+        if (r.eventType == XmlEventType.startElement &&
+            r.localName == 'tr' &&
+            r.namespaceUri == Ns.w) {
+          return true;
+        }
+      } while (r.next());
+    } on Exception {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// The container of [table], a rows pair's, and its index there: from the
+/// pair's steps, or looked for in [story] when the steps start at the table,
+/// as they do inside a section over its rows.
+(Object, int) _tablePlace(SectionPair pair, DocxTable table, DocxStory story) {
   final List<SiteStep> steps = pair.open.steps;
   final int cell = steps.length - 2;
-  if (cell < 1) return null;
-  final SiteStep step = steps[cell - 1];
-  return step is BlockStep ? (step.container, step.index) : null;
+  if (cell >= 1) {
+    final BlockStep step = steps[cell - 1] as BlockStep;
+    return (step.container, step.index);
+  }
+  final Object container = _containerOf(table, story);
+  return (
+    container,
+    containerBlocks(container).indexWhere((DocxBlock b) => identical(b, table)),
+  );
 }
 
 /// The template path of the table of a tag whose paragraph's template path
@@ -518,8 +582,8 @@ List<int> _templateRows(TemplateRegion region, DocxTable table, int a, int b) {
 }
 
 /// The template paths of blocks `[from, to)` of [container]: the region's
-/// own when it is the region's container, else counted in the cell as the
-/// walk counts them, under the cell of [openLocation].
+/// own when it is the region's container, else counted in the cell or content
+/// control as the walk counts them, under the parent path of [openLocation].
 List<String> _blockPaths(
   TemplateRegion region,
   Object container,
@@ -530,9 +594,12 @@ List<String> _blockPaths(
   if (region is BlockRegion && identical(region.container, container)) {
     return region.paths.sublist(from - region.start, to - region.start);
   }
-  final String cell = openLocation.substring(0, openLocation.lastIndexOf('/'));
+  final String parent = openLocation.substring(
+    0,
+    openLocation.lastIndexOf('/'),
+  );
   final List<DocxBlock> blocks = containerBlocks(container);
-  final BlockPaths paths = BlockPaths(cell);
+  final BlockPaths paths = BlockPaths(parent);
   final List<String> out = <String>[];
   for (int i = 0; i < to; i++) {
     final String at = paths.next(blocks[i]);
@@ -572,10 +639,7 @@ final class _Inline {
 /// Splits the runs of an inline pair at its tags' edges (Ruling 17), the
 /// closing tag first, so the opening tag's positions stay valid.
 _Inline _isolateInline(SectionPair pair) {
-  final Object level = pair.open.level;
-  final List<DocxInline> list = level is DocxHyperlink
-      ? level.inlines
-      : (level as DocxParagraph).inlines;
+  final List<DocxInline> list = levelInlinesOf(pair.open.level)!;
   final (DocxRun closeFirst, DocxRun closeLast) = _isolate(
     pair.close.payload! as TemplateEntry,
   );
@@ -666,7 +730,7 @@ List<TemplateRegion> _inlineRegions(
   final Object level = pair.open.level;
   final DocxParagraph paragraph = level is DocxParagraph
       ? level
-      : paragraphOf(level as DocxHyperlink)!;
+      : paragraphOf(level as DocxInline)!;
   if (content.isEmpty) {
     return <TemplateRegion>[
       for (int k = 0; k <= copies.length; k++)
@@ -700,8 +764,8 @@ const Map<String, (String, bool)> _markNames = <String, (String, bool)>{
 };
 
 /// The paired marks of removed content, and the removal of their other
-/// halves from a story (Ruling 11). A mark inside a content control is in
-/// neither: the fill leaves what a control holds as written.
+/// halves from a story (Ruling 11), inside content controls too; what is
+/// opaque, such as a control around a row, is in neither.
 final class _Marks {
   _Marks(this.maxDepth);
 
@@ -730,7 +794,7 @@ final class _Marks {
       case DocxTable():
         block.rows.forEach(addRow);
       case DocxBlockContentControl():
-        break;
+        block.blocks.forEach(addBlock);
     }
   }
 
@@ -740,16 +804,10 @@ final class _Marks {
     }
   }
 
-  /// The inlines whose marks count with [inline]'s own: those of a field or a
-  /// hyperlink.
-  static List<DocxInline> _heldOf(DocxInline inline) => switch (inline) {
-    DocxField() || DocxHyperlink() => heldInlinesOf(inline)!,
-    DocxInlineContentControl() ||
-    DocxRun() ||
-    DocxBookmarkStart() ||
-    DocxBookmarkEnd() ||
-    DocxOpaqueInline() => const <DocxInline>[],
-  };
+  /// The inlines whose marks count with [inline]'s own: those of a field, a
+  /// hyperlink or a content control.
+  static List<DocxInline> _heldOf(DocxInline inline) =>
+      heldInlinesOf(inline) ?? const <DocxInline>[];
 
   (String, bool)? _inlineMark(DocxInline inline) {
     switch (inline) {
@@ -821,7 +879,7 @@ final class _Marks {
               row.cells.forEach(walkBlocks);
             }
           case DocxBlockContentControl():
-            break;
+            walkBlocks(block);
           case DocxOpaqueBlock():
             // A mark between blocks stays: removing a block would move the
             // blocks the fill still has to reach by their index.

@@ -87,6 +87,10 @@ String tagInInsertion(String text) =>
     '<w:ins w:id="1" w:author="Ada" w:date="2026-01-01T00:00:00Z">'
     '${_run(text)}</w:ins>';
 
+/// [inner] in a `w:sdt` the model keeps opaque: its `w:sdtPr` comes last.
+String untypedSdt(String inner) =>
+    '<w:sdt><w:sdtContent>$inner</w:sdtContent><w:sdtPr/></w:sdt>';
+
 /// [text] in an inline content control, `w:sdt`.
 String tagInInlineSdt(String text) =>
     '<w:sdt><w:sdtPr><w:alias w:val="Field"/></w:sdtPr><w:sdtContent>'

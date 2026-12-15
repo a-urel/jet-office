@@ -3,22 +3,17 @@
 /// New in jet_office (decision 0024, spec section 6, Ruling 14);
 /// quds_office_engine has no template fill, so this is not ported from Quds.
 /// The fill cannot edit a text box, an anchored drawing, `mc:AlternateContent`,
-/// a content control, or the footnotes, endnotes and comments parts, but
-/// it must say what it left there. Text is joined per `w:p`, so a tag split
-/// over two paragraphs is no tag, as it would be none in the body. A
-/// drawing's alt text (`wp:docPr/@descr` and `@name`) that asks to be a
-/// picture placeholder is found too (T3 plan Ruling 15).
+/// a content control the model does not type, or the footnotes, endnotes and
+/// comments parts, but it must say what it left there. Text is joined per
+/// `w:p`, so a tag split over two paragraphs is no tag, as it would be none in
+/// the body. A drawing's alt text (`wp:docPr/@descr` and `@name`) that asks to
+/// be a picture placeholder is found too (T3 plan Ruling 15).
 library;
 
 import '../../opc/ooxml.dart' show Ns;
 import '../../opc/opaque_xml.dart';
 import '../../xml/xml_pull_reader.dart';
 import '../docx_package.dart';
-import '../model/blocks.dart';
-import '../model/content_controls.dart' show DocxContentControl;
-import '../model/inlines.dart';
-import '../model/run_content.dart';
-import '../properties.dart' show PropertyContainer;
 import '../story_reader.dart' show readerOfCaptured;
 import 'merge_field.dart';
 import 'pictures.dart';
@@ -189,106 +184,6 @@ final class _Scan {
           break;
       }
       if (open.isEmpty || !r.next()) break;
-    }
-  }
-}
-
-/// What [placeholdersIn] would find in the XML of the content control
-/// [control] whose content is typed, found in that content: the fill leaves
-/// what a control holds as written, as it did when the control was opaque.
-List<OpaqueFind> placeholdersInControl(
-  DocxContentControl control, {
-  int maxDepth = 256,
-  bool outsideParagraphs = true,
-}) {
-  final _Scan scan = _Scan();
-  final _TypedScan typed = _TypedScan(scan, maxDepth);
-  try {
-    switch (control) {
-      case DocxBlockContentControl():
-        typed.blocks(control.blocks);
-      case DocxInlineContentControl():
-        typed.inlines(control.inlines);
-    }
-  } on Exception {
-    return const <OpaqueFind>[];
-  }
-  return scan.finish(outsideParagraphs: outsideParagraphs);
-}
-
-/// The walk of typed content for a [_Scan]; what is opaque in it is read
-/// again, nested at most [maxDepth] deep.
-final class _TypedScan {
-  _TypedScan(this.scan, this.maxDepth);
-
-  final _Scan scan;
-  final int maxDepth;
-
-  void _xml(OpaqueXml xml) => scan.element(readerOfCaptured(xml, maxDepth));
-
-  void blocks(List<DocxBlock> blocks) {
-    for (final DocxBlock block in blocks) {
-      switch (block) {
-        case DocxParagraph():
-          scan.startParagraph();
-          inlines(block.inlines);
-          scan.endParagraph();
-        case DocxTable():
-          tableChildrenOf(block).forEach(_tableChild);
-        case DocxBlockContentControl():
-          this.blocks(block.blocks);
-        case DocxOpaqueBlock():
-          _xml(opaqueBlockXml(block));
-      }
-    }
-  }
-
-  void _tableChild(Object child) {
-    switch (child) {
-      case DocxTableRow():
-        rowChildrenOf(child).forEach(_tableChild);
-      case DocxTableCell():
-        blocks(child.blocks);
-      case OpaqueXml():
-        _xml(child);
-      case PropertyContainer() || TableGrid():
-        // Formatting, which holds no text.
-        break;
-      default:
-        throw StateError('A table holds no ${child.runtimeType}.');
-    }
-  }
-
-  void inlines(List<DocxInline> inlines) {
-    for (final DocxInline inline in inlines) {
-      switch (inline) {
-        case DocxRun():
-          inline.content.forEach(_content);
-        case DocxField() || DocxHyperlink() || DocxInlineContentControl():
-          this.inlines(heldInlinesOf(inline)!);
-        case DocxBookmarkStart() || DocxBookmarkEnd():
-          break;
-        case DocxOpaqueInline():
-          _xml(opaqueInlineXml(inline));
-      }
-    }
-  }
-
-  void _content(DocxRunContent content) {
-    switch (content) {
-      case DocxText():
-        scan.addText(content.text);
-      case DocxFieldInstruction():
-        scan.addInstruction(content.text);
-      case DocxPicture():
-        scan.addPicture(pictureAltText(content));
-      case DocxChartDrawing():
-        final OpaqueXml? xml = chartDrawingXml(content);
-        if (xml != null) _xml(xml);
-      case DocxOpaqueRunContent():
-        _xml(opaqueRunContentXml(content));
-      case DocxTab() || DocxBreak() || DocxCarriageReturn() || DocxFieldMark():
-        break;
     }
   }
 }

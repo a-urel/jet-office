@@ -92,44 +92,50 @@ base mixin _InlineContainer {
     return paragraph == null ? DocxEditSink.none : editSinkOf(paragraph);
   }
 
-  /// Gives the container [inlines] in place of its own, as one change applied
-  /// through its paragraph's sink.
-  void _edit(List<DocxInline> inlines) =>
-      _sink.apply(_ContainerEdit(this, List<DocxInline>.of(_inlines), inlines));
+  /// Puts [added] in place of the inlines `[start, end)`, as one change
+  /// applied through its paragraph's sink. The change holds only those that go
+  /// and come, not the whole list, which many edits of a long one would copy
+  /// each time.
+  void _splice(int start, int end, List<DocxInline> added) => _sink.apply(
+    _ContainerEdit(
+      this,
+      start,
+      _inlines.sublist(start, end),
+      List<DocxInline>.of(added),
+    ),
+  );
 
-  /// Puts [inlines] in the container, without reporting it. An inline that
-  /// goes leaves the paragraph but stays the container's, so it can go
-  /// nowhere else and a revert can put it back; one that comes is the
+  /// Puts [added] where [gone] is, from [start] on, without reporting it. An
+  /// inline that goes leaves the paragraph but stays the container's, so it
+  /// can go nowhere else and a revert can put it back; one that comes is the
   /// container's and in its paragraph.
-  void _restore(List<DocxInline> inlines) {
-    final Set<DocxInline> kept = Set<DocxInline>.identity()..addAll(inlines);
-    for (final DocxInline gone in _inlines) {
-      if (!kept.contains(gone)) setParagraphOf(gone, null);
+  void _swap(int start, List<DocxInline> gone, List<DocxInline> added) {
+    for (final DocxInline inline in gone) {
+      setParagraphOf(inline, null);
     }
-    _inlines
-      ..clear()
-      ..addAll(inlines);
-    for (final DocxInline inline in _inlines) {
+    _inlines.replaceRange(start, start + gone.length, added);
+    for (final DocxInline inline in added) {
       inline._container = this;
       setParagraphOf(inline, _paragraph);
     }
   }
 }
 
-/// An edit of a container's inlines (one removed or replaced by the template
-/// fill), from one list to another.
+/// An edit of a container's inlines (some removed, replaced or inserted by the
+/// template fill): those from [_start] on that go, and those that come.
 final class _ContainerEdit implements Change {
-  _ContainerEdit(this._holder, this._before, this._after);
+  _ContainerEdit(this._holder, this._start, this._before, this._after);
 
   final _InlineContainer _holder;
+  final int _start;
   final List<DocxInline> _before;
   final List<DocxInline> _after;
 
   @override
-  void revert() => _holder._restore(_before);
+  void revert() => _holder._swap(_start, _after, _before);
 
   @override
-  void reapply() => _holder._restore(_after);
+  void reapply() => _holder._swap(_start, _before, _after);
 }
 
 /// A run's content and the number of characters removed from the text that
@@ -553,7 +559,7 @@ void removeHeldInline(DocxInline inline) {
   if (holder == null) {
     paragraph.removeInlineAt(index);
   } else {
-    holder._edit(<DocxInline>[...holder._inlines]..removeAt(index));
+    holder._splice(index, index + 1, const <DocxInline>[]);
   }
 }
 
@@ -590,15 +596,16 @@ void replaceHeldInline(DocxInline inline, DocxInline replacement) {
       'must not be a hyperlink inside a hyperlink',
     );
   }
-  holder._edit(<DocxInline>[...holder._inlines]..[index] = replacement);
+  holder._splice(index, index + 1, <DocxInline>[replacement]);
 }
 
 /// Puts [replacements], in order, where [inline] is, in its paragraph, its
-/// hyperlink or its content control; with none, removes [inline]. In a paragraph the first takes
-/// [inline]'s place as [replaceHeldInline] does and each other is inserted
-/// after it (`DocxParagraph.insertInline`), one change each; in a hyperlink
-/// or a control it is one edit of the holder's inlines. Make it inside a transaction to
-/// undo it whole. [inline] is then in no paragraph.
+/// hyperlink or its content control; with none, removes [inline]. In a
+/// paragraph the first takes [inline]'s place as [replaceHeldInline] does and
+/// each other is inserted after it (`DocxParagraph.insertInline`), one change
+/// each; in a hyperlink or a control it is one edit of the holder's inlines.
+/// Make it inside a transaction to undo it whole. [inline] is then in no
+/// paragraph.
 ///
 /// Throws [StateError] for an [inline] in no paragraph or held by a
 /// [DocxField], and for a replacement that is held anywhere, and
@@ -624,10 +631,7 @@ void spliceHeldInline(DocxInline inline, List<DocxInline> replacements) {
     }
   }
   if (holder != null) {
-    holder._edit(
-      <DocxInline>[...holder._inlines]
-        ..replaceRange(index, index + 1, replacements),
-    );
+    holder._splice(index, index + 1, replacements);
     return;
   }
   if (replacements.isEmpty) {
@@ -647,9 +651,9 @@ void spliceHeldInline(DocxInline inline, List<DocxInline> replacements) {
 ///
 /// A copy leaves out every typed bookmark mark and every element of
 /// `copyDroppedNames`, wherever it is: an inline of the list, of a field, of
-/// a hyperlink or of a content control, run content, or an element inside a kept inline or run
-/// content (`withoutAnnotations`). A run left empty keeps its properties.
-/// The result's `dropped` names what was left out.
+/// a hyperlink or of a content control, run content, or an element inside a
+/// kept inline or run content (`withoutAnnotations`). A run left empty keeps
+/// its properties. The result's `dropped` names what was left out.
 ///
 /// A copied run keeps its `w:rPr` as read and the values set on it since,
 /// as [copyRunWithText] copies them, its `w:r` attributes and its removed
@@ -876,7 +880,7 @@ DocxRun splitRunAt(DocxRun run, int contentIndex, int offset) {
     if (holder == null) {
       paragraph.insertInline(index + 1, added);
     } else {
-      holder._edit(<DocxInline>[...holder._inlines]..insert(index + 1, added));
+      holder._splice(index + 1, index + 1, <DocxInline>[added]);
     }
   });
   return added;
@@ -995,6 +999,18 @@ bool isInHyperlink(DocxInline inline) => inline._container is DocxHyperlink;
 /// Whether [inline] is held by a content control.
 bool isInInlineControl(DocxInline inline) =>
     inline._container is DocxInlineContentControl;
+
+/// The content controls around [inline] in its paragraph, the innermost first,
+/// through the hyperlinks and fields between them; not [inline] itself.
+Iterable<DocxInlineContentControl> inlineControlsAround(
+  DocxInline inline,
+) sync* {
+  DocxInline? at = inline;
+  while (at != null) {
+    at = (at._container ?? at._field) as DocxInline?;
+    if (at is DocxInlineContentControl) yield at;
+  }
+}
 
 /// An opaque inline for the element [xml] captured.
 ///

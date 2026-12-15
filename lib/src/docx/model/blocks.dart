@@ -165,8 +165,8 @@ final class DocxParagraph extends DocxBlock {
   /// section break (`w:sectPr` in its `w:pPr`).
   ///
   /// A break in a table cell, in a content control or in a header or footer is
-  /// `null` here: it stays as read and starts no section. A paragraph taken out of a body keeps its
-  /// break, and reads it, until it goes in one of those.
+  /// `null` here: it stays as read and starts no section. A paragraph taken out
+  /// of a body keeps its break, and reads it, until it goes in one of those.
   DocxSection? get section {
     final Object? container = _container;
     return container == null || container is DocxBody ? _section : null;
@@ -194,8 +194,8 @@ final class DocxParagraph extends DocxBlock {
 
   /// The paragraph's visible text: the [DocxInline.text] of each inline, in
   /// order. A run gives its text, a field its result, a hyperlink and a content
-  /// control the text of its inlines and an opaque inline the visible text inside it, so inserted
-  /// text counts and deleted text does not.
+  /// control the text of its inlines and an opaque inline the visible text
+  /// inside it, so inserted text counts and deleted text does not.
   String get text {
     final StringBuffer out = StringBuffer();
     for (final DocxInline inline in _inlines) {
@@ -1293,8 +1293,8 @@ final class DocxTableCell {
   final List<DocxBlock>? _readUnclosed;
 
   /// The cell's blocks, in order: paragraphs, tables, content controls and
-  /// opaque blocks. The list cannot be modified, and shows later edits; use [addParagraph],
-  /// [insertBlock], [removeBlockAt] and [replaceBlockAt].
+  /// opaque blocks. The list cannot be modified, and shows later edits; use
+  /// [addParagraph], [insertBlock], [removeBlockAt] and [replaceBlockAt].
   List<DocxBlock> get blocks => _blocksView;
 
   /// The formatting of the cell: its `w:tcPr`.
@@ -1595,6 +1595,25 @@ void insertRowsAt(DocxTable table, int index, List<DocxTableRow> rows) {
     index,
     rows,
   );
+}
+
+/// Removes the rows `[start, end)` of [table] as [DocxTable.removeRowAt]
+/// removes one, for the template fill, which removes a section's rows. They may
+/// be all the table shows: the caller checks that it keeps another in an
+/// element it does not show ([tableChildrenOf]), as Word repairs a table
+/// without rows.
+void removeRowsIn(DocxTable table, int start, int end) {
+  RangeError.checkValidRange(start, end, table._rows.length, 'start', 'end');
+  for (int r = end - 1; r >= start; r--) {
+    primitives.removeChild(
+      table._sink,
+      table,
+      table._children,
+      table._rows,
+      r,
+      allowLast: true,
+    );
+  }
 }
 
 /// Copies of [rows], for a section of the template fill that repeats rows

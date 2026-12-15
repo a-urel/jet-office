@@ -353,6 +353,13 @@
   header or a footer lists every one. What they hold is typed and edited as it
   is elsewhere. What the model does not type in one is kept as written, and
   copies get ids of their own. One around a table row or a cell stays opaque.
+- The template fill works inside typed content controls: value tags, merge
+  fields and picture placeholders are filled and the control stays, sections
+  repeat and go inside and around them, and copies get ids of their own. A
+  filled prompt is no longer marked as one, and a bound control that was filled
+  loses its binding, with a `contentControlBindingRemoved` warning. A tag across
+  an inline control's edge, or in a control around a row or a cell, stays and
+  warns.
 - Two warning codes: `contentControlBindingRemoved` and
   `templateValueNotInList`, which the setters and the template fill of D7's
   next packages report.
@@ -386,6 +393,14 @@
 
 ### Changed
 
+- DOCX (D7): a template tag inside a typed content control is filled; before,
+  it stayed and warned `templateTagInContentControl`.
+- DOCX (D7): a section that is removed with every ordinary row of a table keeps
+  the table when a row of it is in a content control or a `w:customXml`; before,
+  that row went too.
+- DOCX: sections that together remove every row of a table inside a shown
+  section over those rows remove the table; before, its last row stayed with
+  its tags as written and no warning.
 - DOCX (D7): `DocxBlock` has a new subtype, `DocxBlockContentControl`, and
   `DocxInline` one, `DocxInlineContentControl`; a content control that read as
   `DocxOpaqueBlock` or `DocxOpaqueInline` before reads as one now, so an

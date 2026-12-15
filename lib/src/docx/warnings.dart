@@ -112,8 +112,10 @@ enum DocxWarningCode {
   /// was left as written; [DocxWarning.detail] is the tag as written.
   templateTagInRevision,
 
-  /// A tag, or a picture placeholder's tag, lies inside a content control
-  /// and was left as written; [DocxWarning.detail] is the tag as written.
+  /// A tag, or a picture placeholder's tag, lies inside a content control the
+  /// model does not type, such as one around a table row or cell, or a tag
+  /// crosses the edge of an inline one, and was left as written;
+  /// [DocxWarning.detail] is the tag as written.
   templateTagInContentControl,
 
   /// A tag lies where the model keeps content opaque (footnotes, endnotes,

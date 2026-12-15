@@ -188,16 +188,6 @@ List<TemplateEntry> opaqueBlockEntries(OpaqueXml xml, int maxDepth) {
   ];
 }
 
-/// The entries of the content control [control]: every tag and `MERGEFIELD`
-/// its content holds, none of which can be filled.
-List<TemplateEntry> blockControlEntries(
-  DocxBlockContentControl control,
-  int maxDepth,
-) => <TemplateEntry>[
-  for (final OpaqueFind f in placeholdersInControl(control, maxDepth: maxDepth))
-    opaqueEntry(f, DocxWarningCode.templateTagInContentControl),
-];
-
 /// The entry for [find], found in opaque content, which cannot be filled:
 /// [problem], or [textProblem] when given for a tag of the content's text.
 TemplateEntry opaqueEntry(
@@ -309,10 +299,10 @@ List<TemplateEntry> paragraphEntries(
   sections,
 );
 
-/// The entries of the inlines `[start, end)` of [inlines] (a paragraph's or
-/// a hyperlink's own list), as [paragraphEntries] gives a paragraph's; [map]
-/// is `inlineRangeTextOf(inlines, start, end)`, and each entry's offset is in
-/// it.
+/// The entries of the inlines `[start, end)` of [inlines] (a paragraph's, a
+/// hyperlink's or a content control's own list), as [paragraphEntries] gives a
+/// paragraph's; [map] is `inlineRangeTextOf(inlines, start, end)`, and each
+/// entry's offset is in it.
 ///
 /// Throws [RangeError] when the range is not inside [inlines].
 List<TemplateEntry> rangeEntries(
@@ -369,7 +359,10 @@ TemplateEntry _tagEntry(
       m.start,
       m.end,
     );
-    if (span.crossesBoundary) {
+    if (map.crossesControl(m.start, m.end)) {
+      // Ruling 18 of D7.
+      problem = DocxWarningCode.templateTagInContentControl;
+    } else if (span.crossesBoundary) {
       problem = DocxWarningCode.templateTagMalformed;
     } else {
       final bool section =
@@ -422,9 +415,9 @@ final class _InlineWalk {
   final ParagraphText map;
   int offset = 0;
 
-  /// Walks [inlines]: [direct] when they are the paragraph's or a
-  /// hyperlink's own (not inside a field), [counting] when their text is
-  /// the paragraph's visible text (not a field's instruction).
+  /// Walks [inlines]: [direct] when they are the paragraph's, a hyperlink's
+  /// or a content control's own (not inside a field), [counting] when their
+  /// text is the paragraph's visible text (not a field's instruction).
   void walk(
     List<DocxInline> inlines, {
     required bool direct,
@@ -441,15 +434,7 @@ final class _InlineWalk {
         case DocxBookmarkStart() || DocxBookmarkEnd():
           break;
         case DocxInlineContentControl():
-          _hidden(
-            placeholdersInControl(
-              inline,
-              maxDepth: maxDepth,
-              outsideParagraphs: inline.text.isEmpty,
-            ),
-            DocxWarningCode.templateTagInContentControl,
-          );
-          if (counting) offset += inline.text.length;
+          walk(inline.inlines, direct: direct, counting: counting);
         case DocxOpaqueInline():
           _opaque(inline, direct: direct, counting: counting);
       }

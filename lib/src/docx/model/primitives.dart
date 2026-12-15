@@ -379,16 +379,19 @@ void insertChildren<T extends Object>(
 /// children of [parent], through [sink]. The item is then in no parent.
 ///
 /// An [index] that is not one of an item throws [RangeError], and the only
-/// item throws [StateError]: a table keeps a row and a row a cell.
+/// item throws [StateError]: a table keeps a row and a row a cell. With
+/// [allowLast] the only item goes too, for a caller that knows [children] hold
+/// another the model does not show.
 void removeChild<T extends Object>(
   DocxEditSink sink,
   Object parent,
   List<Object> children,
   List<T> items,
-  int index,
-) {
+  int index, {
+  bool allowLast = false,
+}) {
   RangeError.checkValidIndex(index, items, 'index');
-  if (items.length == 1) {
+  if (items.length == 1 && !allowLast) {
     throw StateError(
       'The last row or cell cannot be removed; remove what holds it.',
     );

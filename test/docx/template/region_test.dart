@@ -81,16 +81,19 @@ void main() {
       'body/tbl[0]/tr[0]/tc[0]/p[0]',
       'body/tbl[0]/tr[0]/tc[0]/tbl[0]/tr[0]/tc[0]/p[0]',
       'body/tbl[0]/tr[0]/tc[0]/p[1]',
-      'body/sdt[0]',
+      'body/sdt[0]/p[0]',
       'body/p[0]',
     ]);
     final RegionParagraph sdt = scanned[3];
-    expect(sdt.paragraph, isNull);
-    expect(sdt.map, isNull);
-    expect(
-      sdt.entries.single.problem,
-      DocxWarningCode.templateTagInContentControl,
-    );
+    final DocxBlockContentControl control =
+        doc.body.blocks[1] as DocxBlockContentControl;
+    expect(sdt.paragraph, same(control.blocks.single));
+    expect(sdt.map!.text, '{{s}}');
+    expect(sdt.entries.single.problem, isNull);
+    final BlockStep step = sdt.steps.last as BlockStep;
+    expect(step.container, same(control));
+    expect(step.index, 0);
+    expect((sdt.steps.first as BlockStep).container, same(doc.body));
   });
 
   test('a block region checks its range and paths', () {

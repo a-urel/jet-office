@@ -131,8 +131,22 @@ void main() {
       expect(t.spanOf(1, 6), (region: Region.revision, crossesBoundary: false));
     });
 
-    test('inline content control is region contentControl', () {
-      final ParagraphText t = _text(tagInInlineSdt('{{x}}'));
+    test('a typed inline content control is fillable, cut on both sides', () {
+      final ParagraphText t = _text(
+        '${templateRun('a')}${tagInInlineSdt('{{x}}')}${templateRun('b')}',
+      );
+      expect(t.text, 'a{{x}}b');
+      expect(t.spanOf(1, 6), (region: Region.fillable, crossesBoundary: false));
+      expect(t.crossesControl(1, 6), isFalse);
+      expect(t.spanOf(0, 2).crossesBoundary, isTrue);
+      expect(t.crossesControl(0, 2), isTrue);
+      expect(t.spanOf(5, 7).crossesBoundary, isTrue);
+      expect(t.crossesControl(5, 7), isTrue);
+    });
+
+    test('a content control the model does not type is region '
+        'contentControl', () {
+      final ParagraphText t = _text(untypedSdt(templateRun('{{x}}')));
       expect(t.text, '{{x}}');
       expect(t.spanOf(0, 5), (
         region: Region.contentControl,
@@ -178,7 +192,7 @@ void main() {
 
     test('spanOf with several regions reports the first non-fillable', () {
       final ParagraphText t = _text(
-        '${tagInInsertion('x')}${tagInInlineSdt('y')}',
+        '${tagInInsertion('x')}${untypedSdt(templateRun('y'))}',
       );
       expect(t.spanOf(0, 2), (region: Region.revision, crossesBoundary: true));
       expect(t.spanOf(1, 2), (

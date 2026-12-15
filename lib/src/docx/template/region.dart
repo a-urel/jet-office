@@ -39,7 +39,7 @@ final class BlockRegion extends TemplateRegion {
     this.paths,
   );
 
-  /// The owner of [blocks] (a story's block list owner or a cell), the
+  /// The owner of [blocks] (a story, a cell or a content control), the
   /// container of the region's sites' first [BlockStep].
   final Object container;
 
@@ -85,7 +85,7 @@ final class RowRegion extends TemplateRegion {
 }
 
 /// Inlines `[start, end)` of [inlines], the list of [paragraph] or of a
-/// hyperlink in it; [path] the paragraph's template path.
+/// hyperlink or content control in it; [path] the paragraph's template path.
 final class InlineRegion extends TemplateRegion {
   /// Creates an inline region.
   const InlineRegion(
@@ -99,7 +99,8 @@ final class InlineRegion extends TemplateRegion {
   /// The paragraph.
   final DocxParagraph paragraph;
 
-  /// The inline list: the paragraph's own or a hyperlink's in it.
+  /// The inline list: the paragraph's own, or that of a hyperlink or content
+  /// control in it.
   final List<DocxInline> inlines;
 
   /// The first inline of the region.
@@ -296,7 +297,7 @@ final class _RegionWalk {
           }
         }
       case DocxBlockContentControl():
-        _unfillable(blockControlEntries(block, maxDepth), path, <SiteStep>[
+        _blocks(block, block.blocks, path, <SiteStep>[
           ...prefix,
           BlockStep(container, index),
         ]);
@@ -372,11 +373,21 @@ final class _RegionWalk {
   void cell(DocxTable table, int r, int c, String path, List<SiteStep> prefix) {
     final DocxTableCell cell = table.rows[r].cells[c];
     final List<SiteStep> inCell = <SiteStep>[...prefix, CellStep(table, r, c)];
+    _blocks(cell, cell.blocks, path, inCell);
+  }
+
+  /// Walks [blocks], all those of [container], a cell or a content control
+  /// whose template path is [path]; [steps] leads from the region to them.
+  void _blocks(
+    Object container,
+    List<DocxBlock> blocks,
+    String path,
+    List<SiteStep> steps,
+  ) {
     final BlockPaths paths = BlockPaths(path);
-    final List<DocxBlock> blocks = cell.blocks;
     for (int i = 0; i < blocks.length; i++) {
       final DocxBlock b = blocks[i];
-      block(cell, b, i, paths.next(b), inCell);
+      block(container, b, i, paths.next(b), steps);
     }
   }
 
@@ -461,16 +472,17 @@ final class _RegionWalk {
   }
 }
 
-/// The paragraph or the hyperlink in it whose own list is [inlines].
+/// The paragraph, or the hyperlink or content control in it, whose own list is
+/// [inlines].
 Object _ownerOf(DocxParagraph paragraph, List<DocxInline> inlines) {
   if (identical(inlines, paragraph.inlines)) return paragraph;
-  DocxHyperlink? find(List<DocxInline> list) {
+  DocxInline? find(List<DocxInline> list) {
     for (final DocxInline inline in list) {
-      if (inline is DocxHyperlink) {
-        if (identical(inline.inlines, inlines)) return inline;
-        final DocxHyperlink? inner = find(inline.inlines);
-        if (inner != null) return inner;
-      }
+      final List<DocxInline>? own = levelInlinesOf(inline);
+      if (own == null) continue;
+      if (identical(own, inlines)) return inline;
+      final DocxInline? inner = find(own);
+      if (inner != null) return inner;
     }
     return null;
   }
@@ -478,8 +490,18 @@ Object _ownerOf(DocxParagraph paragraph, List<DocxInline> inlines) {
   return find(paragraph.inlines) ?? paragraph;
 }
 
-/// Each run of [inlines] and of the hyperlinks in them, by the paragraph or
-/// hyperlink whose own list holds it: [owner] for [inlines]' own.
+/// The own list of [level], the owner of an inline list a section tag can
+/// stand in: a paragraph, a hyperlink or a content control; `null` for
+/// anything else.
+List<DocxInline>? levelInlinesOf(Object level) => switch (level) {
+  DocxParagraph() => level.inlines,
+  DocxHyperlink() => level.inlines,
+  DocxInlineContentControl() => level.inlines,
+  _ => null,
+};
+
+/// Each run of [inlines] and of the hyperlinks and content controls in them,
+/// by the level whose own list holds it: [owner] for [inlines]' own.
 Map<DocxRun, Object> _levels(List<DocxInline> inlines, Object owner) {
   final Map<DocxRun, Object> out = Map<DocxRun, Object>.identity();
   void walk(List<DocxInline> list, Object level) {
@@ -489,8 +511,9 @@ Map<DocxRun, Object> _levels(List<DocxInline> inlines, Object owner) {
           out[inline] = level;
         case DocxHyperlink():
           walk(inline.inlines, inline);
+        case DocxInlineContentControl():
+          walk(inline.inlines, inline);
         case DocxField() ||
-            DocxInlineContentControl() ||
             DocxBookmarkStart() ||
             DocxBookmarkEnd() ||
             DocxOpaqueInline():
@@ -504,16 +527,15 @@ Map<DocxRun, Object> _levels(List<DocxInline> inlines, Object owner) {
   return out;
 }
 
-/// Whether [inlines] or a hyperlink in them hold a field, typed or a
-/// `w:fldSimple`: a tag beside one is not alone (Ruling 8). One in a content
-/// control does not count: the control's text does.
+/// Whether [inlines], or a hyperlink or content control in them, hold a field,
+/// typed or a `w:fldSimple`: a tag beside one is not alone (Ruling 8).
 bool _holdsField(List<DocxInline> inlines) {
   for (final DocxInline inline in inlines) {
     switch (inline) {
       case DocxField():
         return true;
-      case DocxHyperlink():
-        if (_holdsField(inline.inlines)) return true;
+      case DocxHyperlink() || DocxInlineContentControl():
+        if (_holdsField(levelInlinesOf(inline)!)) return true;
       case DocxOpaqueInline()
           when inline.namespaceUri == Ns.w && inline.localName == 'fldSimple':
         return true;

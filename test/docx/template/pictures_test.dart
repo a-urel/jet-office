@@ -295,9 +295,8 @@ void main() {
             DocxWarningCode.templateTagNotTyped,
           ),
           (
-            'a content control',
-            '<w:sdt><w:sdtPr><w:alias w:val="Logo"/></w:sdtPr><w:sdtContent>'
-                '${_placeholder(descr: '{{logo}}')}</w:sdtContent></w:sdt>',
+            'a content control the model does not type',
+            untypedSdt(_placeholder(descr: '{{logo}}')),
             DocxWarningCode.templateTagInContentControl,
           ),
           (

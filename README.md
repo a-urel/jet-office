@@ -361,7 +361,7 @@ final DocxResult invoice = template.fill(<String, Object?>{
 ```
 
 What cannot be filled (a missing value, a malformed tag, a tag in a tracked
-change, a content control or a text box) stays as written and is reported in
+change, a content control around a table row or cell, or a text box) stays as written and is reported in
 the result's warnings; `template.tags` lists every tag before a fill.
 
 Charts are typed too: a chart in the body, a cell, a header or a footer reads
@@ -382,10 +382,10 @@ report.body
 Paragraphs, runs and their text, tabs and breaks, their formatting, the
 styles, the numbering, tables, sections, headers, footers, complex fields,
 inline pictures, charts, hyperlinks, bookmarks and the document properties
-are typed so far. Everything else in the file (content controls, tracked
-changes, floating pictures, notes) is kept as written, so the file comes
-back with only your changes. The file is untrusted input, as
-for XLSX: `DocxReadLimits`, and a file that cannot be read throws a
+are typed so far, and content controls are read typed. Everything else in the
+file (tracked changes, floating pictures, notes) is kept as written, so the
+file comes back with only your changes. The file is untrusted input, as for
+XLSX: `DocxReadLimits`, and a file that cannot be read throws a
 `DocxReadException`. [`docs/docx-model.md`](docs/docx-model.md) has the rules
 the model enforces and the known gaps; the owner's check in Word for Mac is
 recorded in [`docs/word-checks.md`](docs/word-checks.md).

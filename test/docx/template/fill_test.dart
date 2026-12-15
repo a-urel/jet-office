@@ -339,9 +339,9 @@ void main() {
       expect(_texts(_reopen(doc)), <String>['{{a}}']);
     });
 
-    test('inside an inline w:sdt', () {
+    test('inside an inline w:sdt the model does not type', () {
       final DocxDocument doc = _open(
-        templateDocument(<String>[tagInInlineSdt('{{a}}')]),
+        templateDocument(<String>[untypedSdt(templateRun('{{a}}'))]),
       );
       final List<DocxWarning> warnings = fillTemplate(doc, data, _en);
       _one(warnings, DocxWarningCode.templateTagInContentControl);
@@ -809,13 +809,11 @@ void main() {
       expect(now['word/footnotes.xml'], was['word/footnotes.xml']);
     });
 
-    test('a block content control is warned as one', () {
+    test('a block content control the model does not type is warned as '
+        'one', () {
       final DocxDocument doc = _open(
         buildDocx(
-          document: _documentXml(
-            '<w:sdt><w:sdtContent>${_p(_run('{{a}}'))}</w:sdtContent>'
-            '</w:sdt>${_p('')}',
-          ),
+          document: _documentXml('${untypedSdt(_p(_run('{{a}}')))}${_p('')}'),
         ),
       );
       final List<DocxWarning> warnings = fillTemplate(doc, <String, Object?>{

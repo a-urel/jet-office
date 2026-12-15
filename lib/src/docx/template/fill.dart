@@ -12,11 +12,15 @@
 /// section's value as the innermost scope. What cannot be filled stays as
 /// written and is reported in the fill's own warnings, never in
 /// [DocxDocument.warnings]: a tag that is malformed, inside a tracked
-/// change, a content control, a field result or opaque content (text boxes,
-/// the footnotes, endnotes and comments parts), a section tag that does not
-/// pair or stand where a section can, a value the data lacks or that is not
-/// text, a `MERGEFIELD` the model does not type, and a section or tag past a
-/// limit of the fill.
+/// change, a field result or opaque content (text boxes, content controls the
+/// model does not type, the footnotes, endnotes and comments parts), a section
+/// tag that does not pair or stand where a section can, a value the data lacks
+/// or that is not text, a `MERGEFIELD` the model does not type, and a section
+/// or tag past a limit of the fill.
+///
+/// A write in a typed content control, a filled tag or an expanded section,
+/// ends its placeholder state and its data binding, and those of every control
+/// around it (plan D7, Rulings 11 and 17); the control stays.
 ///
 /// The walk is `template_walk.dart`'s; the text scan of opaque content is
 /// `opaque_scan.dart`'s.
@@ -31,6 +35,7 @@ import '../../xml/xml_escape.dart' show ScrubResult, scrubXmlText;
 import '../docx_document.dart';
 import '../docx_package.dart';
 import '../model/blocks.dart';
+import '../model/content_controls.dart';
 import '../model/inlines.dart';
 import '../model/run_content.dart' show DocxPicture, DocxRunContent;
 import '../story_reader.dart' show marksInSimpleField;
@@ -460,6 +465,29 @@ final class _Decided {
 /// One edit of a paragraph, applied from the last offset to the first.
 typedef _Edit = ({int offset, void Function() apply});
 
+/// The content controls around [inline], the innermost first: those of its
+/// paragraph, then those of the blocks around it.
+List<DocxContentControl> _controlsAround(DocxInline inline) {
+  final DocxParagraph? paragraph = paragraphOf(inline);
+  return <DocxContentControl>[
+    ...inlineControlsAround(inline),
+    if (paragraph != null) ...blockControlsAround(paragraph),
+  ];
+}
+
+/// Makes [edit], which replaces [inline] or something in it, and readies the
+/// controls around it for content of their own. They are found first, as the
+/// edit may take [inline] out, and readied last, so a value that took a
+/// prompt's style loses it with the prompt.
+void _writeAt(DocxInline inline, void Function() edit) {
+  final List<DocxContentControl> controls = _controlsAround(inline);
+  edit();
+  controls.forEach(beginContentControlWrite);
+}
+
+/// The run where the tag of [e] starts.
+DocxRun _tagRun(TemplateEntry e) => e.map!.positions[e.match!.start].run!;
+
 /// One fill: the walk with the data, and its warnings.
 final class _Fill {
   _Fill(this.document, this.data, this.settings)
@@ -817,6 +845,13 @@ final class _Fill {
       location: location,
       detail: pair.open.text,
     );
+    // Before the copies are made, so a copy of a control a tag stands in has
+    // no prompt or binding either.
+    for (final SectionTagSite site in <SectionTagSite>[pair.open, pair.close]) {
+      _controlsAround(
+        _tagRun(site.payload! as TemplateEntry),
+      ).forEach(beginContentControlWrite);
+    }
     switch (d.effect) {
       case SectionEffect.remove:
         if (removeSection(pair, region, story.story, maxDepth)) {
@@ -914,7 +949,7 @@ final class _Fill {
         final DocxRunContent old = e.picture ?? e.anchored!.content;
         edits.add((
           offset: e.offset,
-          apply: () => swapRunContent(run, old, next),
+          apply: () => _writeAt(run, () => swapRunContent(run, old, next)),
         ));
       }
       return;
@@ -930,12 +965,15 @@ final class _Fill {
         if (picture != null) {
           edits.add((
             offset: e.offset,
-            apply: () => replaceSpan(
-              e.map!,
-              e.match!.start,
-              e.match!.end,
-              '',
-              inserted: <DocxRunContent>[picture],
+            apply: () => _writeAt(
+              _tagRun(e),
+              () => replaceSpan(
+                e.map!,
+                e.match!.start,
+                e.match!.end,
+                '',
+                inserted: <DocxRunContent>[picture],
+              ),
             ),
           ));
         }
@@ -945,7 +983,10 @@ final class _Fill {
       if (text != null) {
         edits.add((
           offset: e.offset,
-          apply: () => replaceSpan(e.map!, e.match!.start, e.match!.end, text),
+          apply: () => _writeAt(
+            _tagRun(e),
+            () => replaceSpan(e.map!, e.match!.start, e.match!.end, text),
+          ),
         ));
       }
       return;
@@ -965,10 +1006,13 @@ final class _Fill {
         final List<DocxInline> marks = field is DocxField
             ? fieldMarkCopies(field)
             : marksInSimpleField(field as DocxOpaqueInline, maxDepth);
-        spliceHeldInline(field, <DocxInline>[
-          if (text != null && text.isNotEmpty) _runFor(field, text),
-          ...marks,
-        ]);
+        _writeAt(
+          field,
+          () => spliceHeldInline(field, <DocxInline>[
+            if (text != null && text.isNotEmpty) _runFor(field, text),
+            ...marks,
+          ]),
+        );
       },
     ));
   }

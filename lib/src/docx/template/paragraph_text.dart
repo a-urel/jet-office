@@ -21,8 +21,8 @@ const String nonText = '\u{FFFC}';
 
 /// What a stretch of the paragraph's text is.
 enum Region {
-  /// Text of a run that is the paragraph's own or a typed hyperlink's: a tag
-  /// in it can be filled in place.
+  /// Text of a run that is the paragraph's own, or a typed hyperlink's or
+  /// content control's: a tag in it can be filled in place.
   fillable,
 
   /// The cached result of a field (instruction text never counts).
@@ -31,7 +31,7 @@ enum Region {
   /// Text inside a tracked insertion or a move (`w:ins`, `w:moveTo`).
   revision,
 
-  /// Text inside a content control (`w:sdt`).
+  /// Text inside a content control (`w:sdt`) the model does not type.
   contentControl,
 
   /// Visible text inside any other inline the model keeps opaque.
@@ -48,6 +48,7 @@ final class TextPosition {
     required this.offset,
     required this.segment,
     required this.region,
+    this.control,
   });
 
   /// The run holding the character, only for a [Region.fillable] position
@@ -68,6 +69,10 @@ final class TextPosition {
 
   /// What the position's text is.
   final Region region;
+
+  /// The innermost typed content control among the inlines around the
+  /// position, or `null` for none.
+  final DocxInlineContentControl? control;
 }
 
 /// The text of a paragraph a tag scan reads, and where each character is.
@@ -148,6 +153,21 @@ final class ParagraphText {
     }
     return (region: other ?? Region.fillable, crossesBoundary: true);
   }
+
+  /// Whether the span `[start, end)` of [text] is not in one typed inline
+  /// content control, or outside every one, as a whole: a tag there crosses
+  /// the edge of a control (plan D7, Ruling 18).
+  ///
+  /// Throws [RangeError] when the span is not inside [text].
+  bool crossesControl(int start, int end) {
+    RangeError.checkValidRange(start, end, text.length, 'start', 'end');
+    for (int i = start + 1; i < end; i++) {
+      if (!identical(positions[i].control, positions[start].control)) {
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 /// The inlines that add no text and do not end a segment: bookmark marks and
@@ -208,10 +228,10 @@ ParagraphText paragraphTextOf(DocxParagraph paragraph, {LooseFields? fields}) {
 }
 
 /// The searchable text of the inlines `[start, end)` of [inlines] (a
-/// paragraph's or a hyperlink's own list), mapped as [paragraphTextOf] maps a
-/// paragraph, so a section's copy of inline content is scanned alone (T2).
-/// Its first position is the range's first character; its runs are those
-/// of the range, so a tag found in it is filled in place.
+/// paragraph's, a hyperlink's or a content control's own list), mapped as
+/// [paragraphTextOf] maps a paragraph, so a section's copy of inline content is
+/// scanned alone (T2). Its first position is the range's first character; its
+/// runs are those of the range, so a tag found in it is filled in place.
 ///
 /// [fields] is as for [paragraphTextOf].
 ///
@@ -243,6 +263,9 @@ final class _Builder {
   final Set<int> commentReferences = <int>{};
   int _segment = 0;
 
+  /// The innermost content control the walk is in.
+  DocxInlineContentControl? _control;
+
   void _cut() => _segment++;
 
   void _add(String char, DocxRun? run, int index, int offset, Region region) {
@@ -254,6 +277,7 @@ final class _Builder {
         offset: offset,
         segment: _segment,
         region: region,
+        control: _control,
       ),
     );
   }
@@ -287,7 +311,12 @@ final class _Builder {
         case DocxBookmarkStart() || DocxBookmarkEnd():
           break;
         case DocxInlineContentControl():
-          _whole(inline.text, Region.contentControl);
+          final DocxInlineContentControl? around = _control;
+          _cut();
+          _control = inline;
+          walk(inline.inlines, region);
+          _control = around;
+          _cut();
         case DocxOpaqueInline():
           _opaque(inline);
       }

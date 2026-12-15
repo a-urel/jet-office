@@ -811,6 +811,413 @@ void main() {
     ]);
   });
 
+  group('content controls (D7)', () {
+    String sdt(String content, {String pr = ''}) =>
+        '<w:sdt><w:sdtPr>$pr</w:sdtPr><w:sdtContent>$content</w:sdtContent>'
+        '</w:sdt>';
+    String inline(String text, {String pr = ''}) =>
+        templateParagraph(sdt(templateRun(text), pr: pr));
+    const Map<String, Object?> data = <String, Object?>{
+      'l': <Object?>[
+        <String, Object?>{'a': 'a1', 'b': 'b1'},
+        <String, Object?>{'a': 'a2', 'b': 'b2'},
+        <String, Object?>{'a': 'a3', 'b': 'b3'},
+      ],
+      'no': false,
+      'yes': true,
+    };
+    List<String> texts(DocxDocument doc) => <String>[
+      for (final DocxContentControl c in DocxDocument.open(
+        doc.save().bytes,
+      ).body.contentControls)
+        c.text,
+    ];
+    List<int?> ids(DocxDocument doc) => <int?>[
+      for (final DocxContentControl c in DocxDocument.open(
+        doc.save().bytes,
+      ).body.contentControls)
+        c.id,
+    ];
+
+    test('a list of three in a row with two controls', () {
+      final r = _fill(
+        '${_tbl(<String>[
+          _tr(<String>[_tc(inline('{{#l}}{{a}}', pr: '<w:id w:val="5"/><w:showingPlcHdr/>')), _tc('${sdt(_p('{{b}}'), pr: '<w:id w:val="6"/>')}${_p('{{/l}}')}')]),
+        ], columns: 2)}${_p('end')}',
+        data,
+      );
+      expect(r.warnings, isEmpty);
+      expect(texts(r.doc), <String>['a1', 'b1', 'a2', 'b2', 'a3', 'b3']);
+      expect(ids(r.doc).toSet(), hasLength(6));
+      expect(ids(r.doc), isNot(contains(null)));
+      expect(_documentXml(r.doc), isNot(contains('showingPlcHdr')));
+    });
+
+    test('a section around controls copies them with ids of their own', () {
+      final r = _fill(
+        '${_p('{{#l}}')}${sdt('${_p('{{a}}')}${inline('{{b}}', pr: '<w:id w:val="6"/>')}', pr: '<w:id w:val="5"/>')}'
+        '${_p('{{/l}}')}${_p('end')}',
+        data,
+      );
+      expect(r.warnings, isEmpty);
+      expect(texts(r.doc), <String>[
+        'a1\nb1',
+        'b1',
+        'a2\nb2',
+        'b2',
+        'a3\nb3',
+        'b3',
+      ]);
+      expect(ids(r.doc).toSet(), hasLength(6));
+    });
+
+    test('a section inside a block control repeats there', () {
+      final r = _fill(
+        '${sdt('${_p('x')}${_p('{{#l}}')}${_p('{{a}}')}${_p('{{yok}}')}'
+        '${_p('{{/l}}')}${_p('y')}')}${_p('end')}',
+        data,
+      );
+      expect(texts(r.doc), <String>[
+        'x\na1\n{{yok}}\na2\n{{yok}}\na3\n{{yok}}\ny',
+      ]);
+      final DocxWarning missing = r.warnings.single;
+      expect(missing.code, DocxWarningCode.templateValueMissing);
+      expect(missing.count, 3);
+      expect(missing.locations.toSet(), <String>{'body/sdt[0]/p[3]'});
+    });
+
+    test('a nested section in a control in a repeated block', () {
+      final r = _fill(
+        '${_p('{{#l}}')}${sdt('${_p('{{#yes}}')}${_p('{{a}}')}'
+        '${_p('{{/yes}}')}${_p('{{#no}}')}${_p('{{b}}')}${_p('{{/no}}')}')}'
+        '${_p('{{/l}}')}${_p('end')}',
+        data,
+      );
+      expect(r.warnings, isEmpty);
+      expect(texts(r.doc), <String>['a1', 'a2', 'a3']);
+    });
+
+    test('rows of a table in a block control repeat and go there', () {
+      final r = _fill(
+        '${sdt(_tbl(<String>[
+          _tr(<String>[_tc(_p('{{#l}}{{a}}{{/l}}'))]),
+          _tr(<String>[_tc(_p('{{#l}}{{b}}')), _tc(_p('{{/l}}'))]),
+        ], columns: 2))}'
+        '${sdt(_tbl(<String>[
+          _tr(<String>[_tc(_p('{{#no}}x')), _tc(_p('{{/no}}'))]),
+        ], columns: 2))}${_p('end')}',
+        data,
+      );
+      expect(r.warnings, isEmpty);
+      expect(texts(r.doc), <String>['a1a2a3\nb1\n\nb2\n\nb3\n', '']);
+      final DocxBlockContentControl last =
+          r.doc.body.blocks[1] as DocxBlockContentControl;
+      expect(last.blocks.single, isA<DocxParagraph>());
+    });
+
+    for (final (String what, String body) in <(String, String)>[
+      (
+        'an opener outside and a closer inside',
+        '${_p('{{#yes}}')}${sdt('${_p('x')}${_p('{{/yes}}')}')}${_p('end')}',
+      ),
+      (
+        'an opener inside and a closer outside',
+        '${sdt('${_p('{{#yes}}')}${_p('x')}')}${_p('{{/yes}}')}${_p('end')}',
+      ),
+      (
+        'an opener in one control and a closer in the next',
+        '${sdt(_p('{{#yes}}'))}${sdt(_p('{{/yes}}'))}${_p('end')}',
+      ),
+    ]) {
+      test('$what is malformed', () {
+        final r = _fill(body, data);
+        expect(_codes(r.warnings), <DocxWarningCode>[
+          DocxWarningCode.templateSectionMalformed,
+          DocxWarningCode.templateSectionMalformed,
+        ]);
+        expect(comparePackages(_bytes(body), r.doc.save().bytes), isEmpty);
+      });
+    }
+
+    test('a removed section that empties a control leaves it a paragraph', () {
+      final r = _fill(
+        '${sdt('${_p('{{#no}}')}${_p('x')}${_p('{{/no}}')}')}${_p('end')}',
+        data,
+      );
+      expect(r.warnings, isEmpty);
+      final DocxBlockContentControl control =
+          r.doc.body.blocks.first as DocxBlockContentControl;
+      expect((control.blocks.single as DocxParagraph).text, '');
+      expect(
+        _documentXml(r.doc),
+        contains(RegExp(r'<w:sdtContent><w:p\s*/></w:sdtContent>')),
+      );
+    });
+
+    test('a removed section leaves a control its table alone', () {
+      final r = _fill(
+        '${sdt('${_p('{{#no}}')}${_p('x')}${_p('{{/no}}')}${_tbl(<String>[
+          _tr(<String>[_tc(_p('t'))]),
+        ])}')}${_p('end')}',
+        data,
+      );
+      final DocxBlockContentControl control =
+          r.doc.body.blocks.first as DocxBlockContentControl;
+      expect(control.blocks.single, isA<DocxTable>());
+    });
+
+    test('half a bookmark in a control goes with its other half', () {
+      const String start = '<w:bookmarkStart w:id="3" w:name="m"/>';
+      const String end = '<w:bookmarkEnd w:id="3"/>';
+      String marked(String mark) =>
+          templateParagraph('${templateRun('x')}$mark');
+      for (final String body in <String>[
+        // The removed half in a block and in an inline control.
+        '${_p('{{#no}}')}${sdt(marked(start))}${_p('{{/no}}')}${marked(end)}',
+        '${_p('{{#no}}')}${templateParagraph(sdt(start))}${_p('{{/no}}')}'
+            '${marked(end)}',
+        // The half that stays in a block and in an inline control.
+        '${_p('{{#no}}')}${marked(start)}${_p('{{/no}}')}${sdt(marked(end))}'
+            '${_p('end')}',
+        '${_p('{{#no}}')}${marked(start)}${_p('{{/no}}')}'
+            '${templateParagraph(sdt('${templateRun('x')}$end'))}',
+      ]) {
+        final r = _fill(body, data);
+        expect(_codes(r.warnings), <DocxWarningCode>[
+          DocxWarningCode.templateRemovalDroppedAnnotation,
+        ], reason: body);
+        expect(_documentXml(r.doc), isNot(contains('w:bookmark')));
+      }
+    });
+
+    test('a repeated control keeps its bookmark once and warns', () {
+      final r = _fill(
+        '${_p('{{#l}}')}${sdt(templateParagraph(bookmarkAround(templateRun('{{a}}'), id: 3, name: 'm')))}'
+        '${_p('{{/l}}')}${_p('end')}',
+        data,
+      );
+      expect(_codes(r.warnings), <DocxWarningCode>[
+        DocxWarningCode.templateRepeatDroppedAnnotation,
+      ]);
+      expect(texts(r.doc), <String>['a1', 'a2', 'a3']);
+      expect(
+        RegExp('<w:bookmarkStart').allMatches(_documentXml(r.doc)),
+        hasLength(1),
+      );
+    });
+
+    group('a cell keeps a paragraph at its end, past a control', () {
+      final String table = _tbl(<String>[
+        _tr(<String>[_tc(_p('t'))]),
+      ]);
+      final String section = '${_p('{{#no}}')}${_p('x')}${_p('{{/no}}')}';
+      for (final (String what, String content, int blocks)
+          in <(String, String, int)>[
+            ('a control left with a table', sdt('$table$section'), 2),
+            ('a control in a control', sdt(sdt('$table$section')), 2),
+            ('a control left with a paragraph', sdt('${_p('y')}$section'), 1),
+          ]) {
+        test(what, () {
+          final r = _fill(
+            '${_tbl(<String>[
+              _tr(<String>[_tc(content)]),
+            ])}${_p('end')}',
+            data,
+          );
+          final DocxDocument read = DocxDocument.open(r.doc.save().bytes);
+          final DocxTableCell cell =
+              (read.body.blocks.first as DocxTable).rows[0].cells[0];
+          expect(cell.blocks, hasLength(blocks));
+          if (blocks == 2) expect(cell.blocks.last, isA<DocxParagraph>());
+        });
+      }
+    });
+
+    test('a control left with marks alone gets a paragraph', () {
+      final r = _fill(
+        '${sdt('${_p('{{#no}}')}${_p('x')}${_p('{{/no}}')}'
+        '<w:bookmarkStart w:id="3" w:name="m"/><w:bookmarkEnd w:id="3"/>')}'
+        '${_p('end')}',
+        data,
+      );
+      final DocxBlockContentControl control =
+          r.doc.body.blocks.first as DocxBlockContentControl;
+      expect(control.blocks.whereType<DocxParagraph>(), hasLength(1));
+    });
+
+    test('a header left with a table in a control gets a paragraph', () {
+      final DocxDocument doc = DocxDocument.open(
+        _bytes(
+          _p('end'),
+          header: sdt(
+            '${_tbl(<String>[
+              _tr(<String>[_tc(_p('t'))]),
+            ])}${_p('{{#no}}')}${_p('x')}${_p('{{/no}}')}',
+          ),
+        ),
+      );
+      fillTemplate(doc, data, _turkish);
+      final DocxDocument read = DocxDocument.open(doc.save().bytes);
+      expect(read.sections.first.header.blocks.last, isA<DocxParagraph>());
+    });
+
+    test('many tags in an inline control fill about as fast as in the '
+        'paragraph itself', () {
+      // Each edit finds its inline in the list, in a control as in a
+      // paragraph, so neither is linear; copying the control's whole list for
+      // each edit made the control many times slower.
+      final String runs = <String>[
+        '{{#n}}',
+        '{{',
+        '.',
+        '}} ',
+        '{{/n}}',
+      ].map(templateRun).join();
+      final Map<String, Object?> data = <String, Object?>{
+        'n': List<Object?>.generate(4000, (int i) => i),
+      };
+      int fill(String content) {
+        final DocxDocument doc = DocxDocument.open(
+          _bytes(templateParagraph(content)),
+        );
+        final Stopwatch watch = Stopwatch()..start();
+        expect(fillTemplate(doc, data, _turkish), isEmpty);
+        return watch.elapsedMicroseconds;
+      }
+
+      // A first run compiles the code, which would hide a slow control. Then
+      // the shortest run of each counts, as another process may slow one.
+      fill(runs);
+      int? control;
+      int? paragraph;
+      double ratio = double.infinity;
+      for (int attempt = 0; attempt < 3 && ratio > 5; attempt++) {
+        final int p = fill(runs);
+        final int c = fill(sdt(runs));
+        paragraph = paragraph == null || p < paragraph ? p : paragraph;
+        control = control == null || c < control ? c : control;
+        ratio = control / paragraph;
+      }
+      expect(ratio, lessThanOrEqualTo(5));
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  });
+
+  for (final Object? shown in <Object?>[
+    true,
+    <Object?>[1, 2],
+  ]) {
+    test('sections that together remove every row of a table inside a section '
+        'over those rows remove the table ($shown)', () {
+      final Uint8List bytes = _bytes(
+        '${_p('a')}${_tbl(<String>[
+          _tr(<String>[_tc(_p('{{#o}}')), _tc(_p('{{#no}}x')), _tc(_p('{{/no}}'))]),
+          _tr(<String>[_tc(_p('{{#no2}}y')), _tc(_p('{{/no2}}')), _tc(_p('{{/o}}'))]),
+        ], columns: 3)}${_p('end {{v}}')}',
+      );
+      final DocxDocument doc = DocxDocument.open(bytes);
+      final Uint8List before = doc.save().bytes;
+      final filled = fillTemplateWithChanges(doc, <String, Object?>{
+        'o': shown,
+        'no': false,
+        'no2': false,
+        'v': 'v',
+      }, _turkish);
+      expect(filled.warnings, isEmpty);
+      expect(_lines(doc), <String>['a', 'end v']);
+      expect(_documentXml(doc), isNot(contains('<w:tbl>')));
+      changeLogOf(doc).revertSet(filled.changes);
+      expect(comparePackages(before, doc.save().bytes), isEmpty);
+    });
+  }
+
+  test('sections that together remove a header table inside a section over its '
+      'rows remove it, and the header keeps a paragraph', () {
+    final DocxDocument doc = DocxDocument.open(
+      _bytes(
+        _p('end'),
+        header: _tbl(<String>[
+          _tr(<String>[
+            _tc(_p('{{#o}}')),
+            _tc(_p('{{#no}}x')),
+            _tc(_p('{{/no}}')),
+          ]),
+          _tr(<String>[
+            _tc(_p('{{#n}}y')),
+            _tc(_p('{{/n}}')),
+            _tc(_p('{{/o}}')),
+          ]),
+        ], columns: 3),
+      ),
+    );
+    expect(
+      fillTemplate(doc, <String, Object?>{
+        'o': true,
+        'no': false,
+        'n': false,
+      }, _turkish),
+      isEmpty,
+    );
+    final DocxDocument read = DocxDocument.open(doc.save().bytes);
+    expect(read.sections.first.header.blocks.single, isA<DocxParagraph>());
+  });
+
+  group('a removed section that holds every ordinary row of a table', () {
+    String kept(String row) =>
+        '<w:sdt><w:sdtPr/><w:sdtContent>$row</w:sdtContent></w:sdt>';
+    final String row = _tr(<String>[_tc(_p('kept'))]);
+    final List<String> section = <String>[
+      _tr(<String>[_tc(_p('{{#no}}gone1'))]),
+      _tr(<String>[_tc(_p('gone2{{/no}}'))]),
+    ];
+    const Map<String, Object?> no = <String, Object?>{'no': false};
+
+    for (final (String what, List<String> rows) in <(String, List<String>)>[
+      ('after it', <String>[...section, kept(row)]),
+      ('before it', <String>[kept(row), ...section]),
+      ('between its rows', <String>[section[0], kept(row), section[1]]),
+      (
+        'in a w:customXml',
+        <String>[...section, '<w:customXml w:element="e">$row</w:customXml>'],
+      ),
+      ('in two controls', <String>[...section, kept(kept(row))]),
+    ]) {
+      test('leaves a row in a control $what', () {
+        final String body = '${_p('a')}${_tbl(rows)}${_p('end')}';
+        final r = _fill(body, no);
+        expect(r.warnings, isEmpty);
+        final String xml = _documentXml(r.doc);
+        expect(RegExp('<w:tr>').allMatches(xml), hasLength(1));
+        expect(xml, contains('kept'));
+        expect(xml, isNot(contains('gone')));
+        expect(_lines(r.doc), <String>['a', 'end']);
+      });
+    }
+
+    test('is undone whole', () {
+      final DocxDocument doc = DocxDocument.open(
+        _bytes('${_tbl(<String>[...section, kept(row)])}${_p('end')}'),
+      );
+      final Uint8List before = doc.save().bytes;
+      final changes = fillTemplateWithChanges(doc, no, _turkish).changes;
+      expect(comparePackages(before, doc.save().bytes), isNotEmpty);
+      changeLogOf(doc).revertSet(changes);
+      expect(comparePackages(before, doc.save().bytes), isEmpty);
+    });
+
+    test('removes the table when what else it holds is no row', () {
+      for (final String other in <String>[
+        '<w:bookmarkStart w:id="3" w:name="m"/><w:bookmarkEnd w:id="3"/>',
+        kept(''),
+      ]) {
+        final r = _fill(
+          '${_p('a')}${_tbl(<String>[...section, other])}${_p('end')}',
+          no,
+        );
+        expect(_documentXml(r.doc), isNot(contains('<w:tbl>')));
+      }
+    });
+  });
+
   test('listing pairs sections', () {
     const String restart = '<w:vMerge w:val="restart"/>';
     const String continues = '<w:vMerge/>';

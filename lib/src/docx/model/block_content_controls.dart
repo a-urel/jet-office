@@ -109,6 +109,34 @@ DocxBlockContentControl readBlockContentControl({
 ContentControlData blockContentControlDataOf(DocxBlockContentControl control) =>
     control._data;
 
+/// The content controls around [block], the innermost first, through the cells
+/// and tables between them; not [block] itself.
+Iterable<DocxBlockContentControl> blockControlsAround(DocxBlock block) sync* {
+  for (Object? at = block._container; at != null; at = parentOf(at)) {
+    if (at is DocxBlockContentControl) yield at;
+  }
+}
+
+/// Inserts [block] at [index] of the blocks of [control], as
+/// [DocxTableCell.insertBlock] does in a cell: for the template fill, which
+/// expands a section inside a control.
+void insertBlockInControl(
+  DocxBlockContentControl control,
+  int index,
+  DocxBlock block,
+) => primitives.insertBlock(
+  control._sink,
+  control,
+  control._blocks,
+  index,
+  block,
+);
+
+/// Removes the block at [index] of the blocks of [control]. It may be left
+/// with none, which Word does not write: the caller then inserts one.
+void removeBlockInControl(DocxBlockContentControl control, int index) =>
+    primitives.removeBlock(control._sink, control, control._blocks, index);
+
 /// Every content control of [blocks] in reading order, each before those it
 /// holds: the ones among blocks, in the cells of tables and among the inlines
 /// of paragraphs, in a hyperlink or a field too.
@@ -156,9 +184,4 @@ int _blockControlNestingIn(Object item) {
 }
 
 /// Whether [block] is in a content control, directly or in a table there.
-bool _isInControl(DocxBlock block) {
-  for (Object? at = block._container; at != null; at = parentOf(at)) {
-    if (at is DocxBlockContentControl) return true;
-  }
-  return false;
-}
+bool _isInControl(DocxBlock block) => blockControlsAround(block).isNotEmpty;
