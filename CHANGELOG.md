@@ -392,6 +392,15 @@
   template fill report, and `templateValueNotInList`, for a value a drop-down
   does not list.
 
+#### Phase 4, DOCX table of contents, D8 (creating and updating)
+
+- `DocxBody.insertTableOfContents` adds a table of contents of the document's
+  headings, with an optional title, inside the content control Word's gallery
+  uses (decision 0033).
+- `DocxTableOfContents.updateEntries` makes the entries of a table anew from the
+  headings. No page number is written: Word fills them in when it updates the
+  fields, which `DocxDocument.updateFieldsOnOpen` makes it ask for.
+
 #### Phase 4, DOCX table of contents, D8 (reading)
 
 - `DocxBody.tablesOfContents` lists the body's `TOC` fields as

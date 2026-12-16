@@ -387,7 +387,9 @@ report.body
 Paragraphs, runs and their text, tabs and breaks, their formatting, the
 styles, the numbering, tables, sections, headers, footers, complex fields,
 inline pictures, charts, hyperlinks, bookmarks, the document properties
-and content controls are typed so far. Everything else in the
+and content controls are typed so far. A table of contents can be added and its
+entries made anew from the headings; Word fills in the page numbers when it
+updates the fields. Everything else in the
 file (tracked changes, floating pictures, notes) is kept as written, so the
 file comes back with only your changes. The file is untrusted input, as for
 XLSX: `DocxReadLimits`, and a file that cannot be read throws a

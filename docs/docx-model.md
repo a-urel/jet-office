@@ -729,7 +729,7 @@ The rules, each with its test, are in "Content controls".
 
 ## What D8 does
 
-Decision 0032. Milestone P1, reading:
+Decisions 0032 and 0033. Milestone P1, reading:
 
 - **Tables of contents, as a view.** `DocxBody.tablesOfContents` lists the
   `TOC` fields of the body, those in cells and content controls among them, as
@@ -745,12 +745,27 @@ Decision 0032. Milestone P1, reading:
   of Word's gallery file. The space after `toc2` to `toc9` is `toc1`'s, as no
   file at hand has them without a design.
 
-Milestone P2, so far inside the library only (nothing public uses it yet): the
-headings a table would list, and the bookmark each entry would link to. Their
-rules are in "Tables of contents (D8)" below.
+Milestone P2, creating and updating:
 
-- **Not yet:** adding a table, making its entries anew, and refreshing one in a
-  template fill.
+- **`DocxBody.insertTableOfContents(index, title:, maxLevel:,
+  askWordToUpdate:)`** adds a table inside the content control Word puts around
+  one from its gallery (decision 0033), its entries made from the headings the
+  document has then. With `askWordToUpdate`, the default, it sets
+  `updateFieldsOnOpen`.
+- **`DocxTableOfContents.updateEntries()`** makes the entries anew, and changes
+  nothing when they are right already. It leaves `updateFieldsOnOpen` to the
+  caller.
+- **No page number is written.** Only Word knows the pages: until it updates the
+  field, a new entry ends in its dotted tab.
+- **The look is that of the styles.** A new table in a document without `toc`
+  styles is plain and indented by level, and its title looks like `heading 1`,
+  as Word's automatic designs have it. The bold and italic entries of the design
+  "Klasik" are not copied.
+- `tool/edit_docx.dart` updates every table it can and adds one.
+
+The rules are in "Tables of contents (D8)" below.
+
+- **Not yet:** refreshing a table in a template fill.
 
 ## Known gaps
 
@@ -1940,6 +1955,11 @@ What D7's P1 and P2 do, and the template fill in and of controls of its P3
 | Which paragraphs are headings | `\o`: a style named `heading N` in the range; `\u`: an outline level, the paragraph's own, else its style's, in the range; in reading order through cells and content controls; not in headers, in a contents table, or without visible text. A heading in a cell and one whose level comes from a custom style are listed, an empty one is not, as Word does in `contents_reference.docx` | style ids are localized, names are not | `test/docx/model/table_of_contents_edit_test.dart`, groups "which paragraphs are headings" and "around a contents table"; `table_of_contents_owner_test.dart` against Word's list |
 | The text of a heading | its visible text, each break and tab a space, no space around it, and without its list number; in a paragraph where a contents table begins or ends, the text outside that table. An old entry of a numbered heading is compared without what stands before its first tab | an entry is one line, and Word writes the number before a tab | group "the text of a heading" |
 | The bookmark of an entry | one that starts in the heading and an entry links to now, else the last `_Toc…` there, else a new one around the text, the smallest free name from `_Toc100000001` in every story of the model and of the file, without case; none is removed. One without an end, or whose name an earlier bookmark has, is not used | the same on every run; Word keeps the first bookmark of a name | group "bookmarks" |
+| A table that cannot be rebuilt | `canUpdate` is `false` too when a mark of the field stands in a hyperlink or a content control of a paragraph, when text stands on both sides of the field in one paragraph, when a paragraph of the table but the last holds a section break, and when a bookmark with one half in the table has it in a link, a cell or a control; `updateEntries` then throws `StateError` before anything changes | the entries would take something with them that is not theirs | `test/docx/model/table_of_contents_write_test.dart`, group "updateEntries" ("refuses what it cannot rebuild, and changes nothing") |
+| An entry that is made | a paragraph with the paragraph formatting of the first old entry of its level, else the style `toc N` (added when missing); in it the heading's text, a tab and a `PAGEREF` without a result, inside a link to the heading's bookmark when the instruction has `\h`. Runs get no formatting of their own | as Word writes one, checked against `contents_reference.docx`, less the page and the run formatting | `test/docx/model/table_of_contents_write_test.dart`; `test/docx/model/table_of_contents_owner_test.dart` ("the created XML equals the reference file's, …") |
+| The tab of the page numbers | one right tab with dots, 10 twips inside the width of the text: the page's of the section the table stands in, the column's (the first, when they differ) or the cell's less its margins; unknown there, the old tab stays | Word's own distance: 9062 of 9072 twips | `test/docx/model/table_of_contents_write_test.dart`, group "the tab of the page number", and group "updateEntries" |
+| What stays | the `begin` and `end` marks, the instruction, text before and after the field, a section break at its end, the title, the control, and a bookmark whose other half is outside the table. The paragraph of the `end` stays when it held no entry, as Word writes it; otherwise the last entry takes the `end`, as LibreOffice writes it | an update may lose nothing that is not an entry | the same file, group "updateEntries" |
+| A table without headings | one empty paragraph that holds the field | the next update finds it | the same file |
 
 ## Port map
 
