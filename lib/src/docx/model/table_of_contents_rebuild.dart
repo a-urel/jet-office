@@ -92,39 +92,78 @@ bool updateContents(
   List<DocxContentsEntry> entries,
 ) {
   final TocInstruction toc = parseTocInstruction(field.instruction)!;
-  final DocxStyles styles = source.styles();
   final List<ContentsHeading> headings = contentsHeadingsIn(
     source,
     toc,
-    styles,
+    source.styles(),
   );
   final ContentsBookmarks bookmarks = ContentsBookmarks(
     source,
     used: <String>{for (final DocxContentsEntry e in entries) ?e.anchor},
   );
-  if (_areRight(entries, headings, bookmarks, links: toc.links)) return false;
-  final _EntryBuilder builder = _EntryBuilder(source, field, toc, styles);
-  source.transaction(() {
-    final List<String> names = <String>[
-      // First, as a new bookmark may go in a paragraph the table shares.
-      for (final ContentsHeading heading in headings)
-        bookmarks.nameFor(heading),
-    ];
-    _rebuild(
-      field,
-      _Layout.of(field, source.maxDepth, ContentsPieces())!,
-      <(DocxParagraph, List<DocxInline>)>[
-        for (int i = 0; i < headings.length; i++)
-          builder.entry(headings[i], names[i]),
-      ],
-    );
-  });
+  if (areRightEntries(entries, headings, bookmarks, links: toc.links)) {
+    return false;
+  }
+  writeContents(source, <ContentsJob>[
+    (field: field, headings: headings),
+  ], bookmarks);
   return true;
+}
+
+/// A table whose entries are to be made anew: its field, and the headings it
+/// lists.
+typedef ContentsJob = ({ContentsField field, List<ContentsHeading> headings});
+
+/// Makes the entries of the tables of [jobs] anew, as one change, each entry
+/// with a link to its heading's bookmark in [bookmarks], which was read since
+/// the last edit, as the fields and the headings were.
+///
+/// [canRebuildContents] must be true of each field, and no two may share a
+/// paragraph.
+void writeContents(
+  ContentsSource source,
+  List<ContentsJob> jobs,
+  ContentsBookmarks bookmarks,
+) {
+  final DocxStyles styles = source.styles();
+  final _SectionBreaks breaks = _SectionBreaks(source);
+  final _Places places = _Places();
+  source.transaction(() {
+    // The bookmarks of all first, as a new one may go in a paragraph a table
+    // shares with a heading, and writing the table moves what is there.
+    final Map<List<ContentsHeading>, List<String>> names =
+        Map<List<ContentsHeading>, List<String>>.identity();
+    for (final ContentsJob job in jobs) {
+      names[job.headings] ??= <String>[
+        for (final ContentsHeading heading in job.headings)
+          bookmarks.nameFor(heading),
+      ];
+    }
+    for (final (:ContentsField field, :List<ContentsHeading> headings)
+        in jobs) {
+      final List<String> anchors = names[headings]!;
+      final _EntryBuilder builder = _EntryBuilder(
+        breaks,
+        field,
+        parseTocInstruction(field.instruction)!,
+        styles,
+      );
+      _rebuild(
+        field,
+        _Layout.of(field, source.maxDepth, ContentsPieces())!,
+        <(DocxParagraph, List<DocxInline>)>[
+          for (int i = 0; i < headings.length; i++)
+            builder.entry(headings[i], anchors[i]),
+        ],
+        places,
+      );
+    }
+  });
 }
 
 /// Whether [entries] show [headings], each with a link that leads there when
 /// [links] asks for one.
-bool _areRight(
+bool areRightEntries(
   List<DocxContentsEntry> entries,
   List<ContentsHeading> headings,
   ContentsBookmarks bookmarks, {
@@ -144,11 +183,11 @@ bool _areRight(
 /// Makes the paragraphs of new entries.
 final class _EntryBuilder {
   _EntryBuilder(
-    ContentsSource source,
+    _SectionBreaks breaks,
     ContentsField field,
     this._toc,
     this._styles,
-  ) : _tab = _tabPositionOf(source, field.blocks.first) {
+  ) : _tab = _tabPositionOf(breaks, field.blocks.first) {
     for (final DocxBlock top in field.blocks) {
       visitBlocks(top, (DocxBlock block) {
         if (block is! DocxParagraph) return;
@@ -210,11 +249,56 @@ final class _EntryBuilder {
       ?.positionPt;
 }
 
+/// The sections the blocks of the body stood in when this was made, read once
+/// for all tables, of which there may be thousands.
+final class _SectionBreaks {
+  _SectionBreaks(this._source) {
+    DocxParagraph? end;
+    for (final DocxBlock block in _source.blocks.reversed) {
+      if (block is DocxParagraph && paragraphHasBreak(block)) end = block;
+      if (end != null) _ends[block] = end;
+    }
+  }
+
+  final ContentsSource _source;
+
+  /// The paragraph that ends the section of each block; those of the last
+  /// section have none.
+  final Map<DocxBlock, DocxParagraph> _ends =
+      Map<DocxBlock, DocxParagraph>.identity();
+
+  DocxSection sectionOf(DocxBlock block) =>
+      _ends[block]?.section ?? _source.finalSection();
+}
+
+/// Finds blocks in their containers. It looks from the place of the last one
+/// found, outwards, as tables are written in order and a search from the start
+/// each time would take time with the square of their number.
+final class _Places {
+  final Map<Object, int> _last = Map<Object, int>.identity();
+
+  /// The index of [block] in [container], which holds it.
+  int indexOf(Object container, DocxBlock block) {
+    final List<DocxBlock> blocks = containerBlocks(container);
+    final int from = _last[container] ?? 0;
+    for (int d = 0; ; d++) {
+      for (final int i in <int>[from + d, if (d > 0) from - d]) {
+        if (i >= 0 && i < blocks.length && identical(blocks[i], block)) {
+          return _last[container] = i;
+        }
+      }
+      if (from + d >= blocks.length && from - d < 0) {
+        throw StateError('the block is not in its container');
+      }
+    }
+  }
+}
+
 /// Where the tab of the page numbers goes in a table that begins in [block], in
 /// points: just inside the edge of the text, which is that of the cell, of the
 /// column (the first, when they differ) or of the page. `null` when the file
 /// does not say how wide that is.
-double? _tabPositionOf(ContentsSource source, DocxBlock block) {
+double? _tabPositionOf(_SectionBreaks breaks, DocxBlock block) {
   DocxBlock top = block;
   double? width;
   for (
@@ -228,20 +312,7 @@ double? _tabPositionOf(ContentsSource source, DocxBlock block) {
     }
     top = at! as DocxBlock;
   }
-  final List<DocxBlock> blocks = source.blocks;
-  DocxSection section = source.finalSection();
-  for (
-    int i = blocks.indexWhere((DocxBlock b) => identical(b, top));
-    i < blocks.length;
-    i++
-  ) {
-    final DocxBlock at = blocks[i];
-    if (at is DocxParagraph && paragraphHasBreak(at)) {
-      section = at.section!;
-      break;
-    }
-  }
-  width = _columnWidthOf(section);
+  width = _columnWidthOf(breaks.sectionOf(top));
   return width == null || width <= _tabInsetPt ? null : width - _tabInsetPt;
 }
 
@@ -593,6 +664,7 @@ void _rebuild(
   ContentsField field,
   _Layout at,
   List<(DocxParagraph, List<DocxInline>)> entries,
+  _Places places,
 ) {
   final DocxParagraph first = at.first;
   final DocxParagraph last = at.last;
@@ -647,14 +719,13 @@ void _rebuild(
   }
 
   final Object container = parentOf(first)!;
-  int index = containerBlocks(
-    container,
-  ).indexWhere((DocxBlock b) => identical(b, first));
+  int index = places.indexOf(container, first);
   if (keepsFirst) index++;
-  for (int i = 0; i < entries.length; i++) {
-    // In the document first, so that an undo takes the inlines out again.
-    final (DocxParagraph paragraph, List<DocxInline> inlines) = entries[i];
-    insertContainerBlock(container, index + i, paragraph);
+  // In the document first, so that an undo takes the inlines out again.
+  insertContainerBlocks(container, index, <DocxBlock>[
+    for (final (DocxParagraph paragraph, _) in entries) paragraph,
+  ]);
+  for (final (DocxParagraph paragraph, List<DocxInline> inlines) in entries) {
     _insertAll(paragraph, 0, inlines);
   }
   if (entries.isNotEmpty) {
@@ -676,12 +747,7 @@ void _rebuild(
         (keepsLast && identical(block, last))) {
       continue;
     }
-    removeContainerBlockAt(
-      container,
-      containerBlocks(
-        container,
-      ).indexWhere((DocxBlock b) => identical(b, block)),
-    );
+    removeContainerBlockAt(container, places.indexOf(container, block));
   }
   if (at.keptBlocks.isEmpty) return;
   // Out of the document now: the starts go where the entries begin, the ends
@@ -691,11 +757,7 @@ void _rebuild(
       : entries.isEmpty
       ? first
       : entries.last.$1;
-  int after =
-      containerBlocks(
-        container,
-      ).indexWhere((DocxBlock b) => identical(b, tail)) +
-      1;
+  int after = places.indexOf(container, tail) + 1;
   for (final DocxOpaqueBlock mark in at.keptBlocks) {
     if (mark.localName == 'bookmarkStart') {
       insertContainerBlock(container, index++, mark);

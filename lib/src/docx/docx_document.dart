@@ -100,6 +100,19 @@ part 'model/header_footer.dart';
 /// edit fail).
 DocxEdits editsOf(DocxDocument document) => document._edits;
 
+/// Inserts [blocks] in order at [index] of the blocks of [story], as one edit;
+/// the rest is as for [DocxStory.insertBlock].
+void insertBlocksInStory(DocxStory story, int index, List<DocxBlock> blocks) {
+  blocks.forEach(story._checkBlock);
+  primitives.insertBlocks(
+    story._edits,
+    story._container,
+    story._blocks,
+    index,
+    blocks,
+  );
+}
+
 /// The change log of [document], for tests.
 ChangeLog changeLogOf(DocxDocument document) => document._edits.log;
 

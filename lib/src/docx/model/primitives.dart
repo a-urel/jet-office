@@ -253,6 +253,28 @@ void insertBlock(
   });
 }
 
+/// Inserts [added] in order at [index] of [blocks], the blocks of [container],
+/// through [sink], as one edit: [insertBlock] for many at once, which moves
+/// the blocks after them once, so the entries of a table of contents go in a
+/// long body in linear time. The rest is as for [insertBlock].
+void insertBlocks(
+  DocxEditSink sink,
+  Object container,
+  List<DocxBlock> blocks,
+  int index,
+  List<DocxBlock> added,
+) {
+  RangeError.checkValueInInterval(index, 0, blocks.length, 'index');
+  for (final DocxBlock block in added) {
+    _checkBlock(block, container);
+  }
+  if (added.isEmpty) return;
+  sink.atomically(() {
+    sink.apply(_ListSplice<DocxBlock>(sink, container, blocks, index, added));
+    added.forEach(resolveStylesIn);
+  });
+}
+
 /// Removes the block at [index] of [blocks], the blocks of [container],
 /// through [sink]. The block is then in no container.
 ///
@@ -521,38 +543,38 @@ final class _ListEdit<T extends Object> implements Change {
   }
 }
 
-/// The one change of [insertChildren]: [_added] inserted at [_index] of
-/// [_items] and at [_position] of [_children].
+/// The one change of [insertChildren] and [insertBlocks]: [_added] inserted at
+/// [_index] of [_items] and, for children, at [_position] of [_children].
 final class _ListSplice<T extends Object> implements Change {
   _ListSplice(
     this._sink,
     this._parent,
     this._items,
     this._index,
-    List<T> added,
+    List<T> added, [
     this._children,
-    this._position,
-  ) : _added = List<T>.of(added);
+    this._position = 0,
+  ]) : _added = List<T>.of(added);
 
   final DocxEditSink _sink;
   final Object _parent;
   final List<T> _items;
   final int _index;
   final List<T> _added;
-  final List<Object> _children;
+  final List<Object>? _children;
   final int _position;
 
   @override
   void revert() {
     _items.removeRange(_index, _index + _added.length);
-    _children.removeRange(_position, _position + _added.length);
+    _children?.removeRange(_position, _position + _added.length);
     _added.forEach(_detach);
   }
 
   @override
   void reapply() {
     _items.insertAll(_index, _added);
-    _children.insertAll(_position, _added);
+    _children?.insertAll(_position, _added);
     for (final T item in _added) {
       _attach(_sink, _parent, item);
     }

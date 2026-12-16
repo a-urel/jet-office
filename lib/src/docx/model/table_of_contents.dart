@@ -84,13 +84,7 @@ final class DocxTableOfContents {
   ///   on both sides of it in one paragraph, or a bookmark that only begins or
   ///   only ends in the table does so inside a link, a cell or a control;
   /// * the styles part cannot be read.
-  bool get canUpdate {
-    final ContentsField field = _index.fieldOf(_begin);
-    final TocInstruction toc = parseTocInstruction(field.instruction)!;
-    if (!toc.isKnown || !field.instructionReads) return false;
-    if (_isLocked(_begin, _index.source.maxDepth)) return false;
-    return _index._canRebuild(field) && !_index.hidesHeading(toc, entries);
-  }
+  bool get canUpdate => _index.canUpdate(_index.fieldOf(_begin));
 
   /// Makes the entries anew from the headings of the document, and returns
   /// whether that changed anything.
@@ -252,8 +246,22 @@ final class ContentsIndex {
         ));
   }
 
-  bool _canRebuild(ContentsField field) =>
-      canRebuildContents(field, source.maxDepth, _pieces);
+  /// The fields of the tables, in reading order; they hold until the next edit.
+  List<ContentsField> fields() {
+    _refresh();
+    return _fields.values.toList();
+  }
+
+  /// Whether the entries of [field], one of [fields], could be made anew
+  /// ([DocxTableOfContents.canUpdate]).
+  bool canUpdate(ContentsField field) {
+    final TocInstruction toc = parseTocInstruction(field.instruction)!;
+    return toc.isKnown &&
+        field.instructionReads &&
+        !_isLocked(field.begin, source.maxDepth) &&
+        canRebuildContents(field, source.maxDepth, _pieces) &&
+        !hidesHeading(toc, entriesOf(field.begin));
+  }
 
   /// The entries of the field [begin] starts; throws as [fieldOf] does.
   List<DocxContentsEntry> entriesOf(DocxFieldMark begin) {

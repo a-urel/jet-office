@@ -792,6 +792,8 @@ DocxRun _copyRun(DocxRun source, Set<String> dropped, int maxDepth) {
         content.add(copyOfPicture(c));
       case DocxChartDrawing():
         content.add(copyOfChartDrawing(c));
+      case DocxFieldMark():
+        content.add(copyOfFieldMark(c));
       case DocxOpaqueRunContent():
         final OpaqueXml xml = opaqueRunContentXml(c);
         if (isDroppedByCopy(xml.namespaceUri, xml.localName)) {

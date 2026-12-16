@@ -306,6 +306,15 @@ DocxFieldMark newFieldMark(DocxFieldMarkType type) =>
 DocxFieldInstruction newFieldInstruction(String text) =>
     DocxFieldInstruction._built(text);
 
+/// A new mark, otherwise as [mark] is. A table of contents is found by its
+/// `begin` mark, so a copy of a field must not share the marks.
+DocxFieldMark copyOfFieldMark(DocxFieldMark mark) {
+  final OpaqueXml? xml = mark._xml;
+  return xml == null
+      ? DocxFieldMark._built(mark.type)
+      : DocxFieldMark._read(mark.type, xml);
+}
+
 /// The `w:fldChar` [mark] keeps for the writer, or `null` for a built mark.
 OpaqueXml? fieldMarkXml(DocxFieldMark mark) => mark._xml;
 

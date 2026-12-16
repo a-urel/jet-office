@@ -252,6 +252,28 @@ void insertBlockInControl(
   block,
 );
 
+/// Inserts [blocks] in order at [index] of the blocks of [control], as one
+/// edit; the rest is as for [insertBlockInControl].
+void insertBlocksInControl(
+  DocxBlockContentControl control,
+  int index,
+  List<DocxBlock> blocks,
+) => primitives.insertBlocks(
+  control._sink,
+  control,
+  control._blocks,
+  index,
+  blocks,
+);
+
+/// Inserts [blocks] in order at [index] of the blocks of [cell], as one edit;
+/// the rest is as for [DocxTableCell.insertBlock].
+void insertBlocksInCell(
+  DocxTableCell cell,
+  int index,
+  List<DocxBlock> blocks,
+) => primitives.insertBlocks(cell._sink, cell, cell._blocks, index, blocks);
+
 /// Removes the block at [index] of the blocks of [control]. One left with none
 /// is written with an empty paragraph ([controlNeedsParagraph]).
 void removeBlockInControl(DocxBlockContentControl control, int index) =>

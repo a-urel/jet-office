@@ -7,6 +7,8 @@ import 'dart:typed_data';
 
 import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/docx/docx_document.dart' show changeLogOf;
+import 'package:jet_office/src/docx/model/blocks.dart' show copyBlocks;
+import 'package:jet_office/src/docx/model/template_copies.dart' show CopyResult;
 import 'package:jet_office/src/opc/change_log.dart';
 import 'package:jet_office/src/opc/ooxml.dart' show Ns;
 import 'package:test/test.dart';
@@ -167,6 +169,25 @@ DocxDocument _updated(
 }
 
 void main() {
+  test('a copy of a table is a table of its own', () {
+    // The copies a section makes shared the `begin` mark, which is what a table
+    // is found by, so only the last of them was seen.
+    final DocxDocument doc = DocxDocument.open(_docx(_stale));
+    final CopyResult<DocxBlock> copy = copyBlocks(
+      doc.body.blocks.sublist(0, 2),
+      maxDepth: 256,
+    );
+    for (int i = 0; i < copy.items.length; i++) {
+      doc.body.insertBlock(2 + i, copy.items[i]);
+    }
+    final List<DocxTableOfContents> tables = doc.body.tablesOfContents;
+    expect(tables, hasLength(2));
+    expect(tables.first == tables.last, isFalse);
+    expect(tables.last.updateEntries(), isTrue);
+    expect(_entries(tables.first), <String>['1|Eski|7']);
+    expect(_entries(tables.last), <String>['1|Kapsam|', '2|Süre|']);
+  });
+
   group('insertTableOfContents', () {
     test('a created table, saved and reopened, has its entries', () {
       final Uint8List input = _docx(

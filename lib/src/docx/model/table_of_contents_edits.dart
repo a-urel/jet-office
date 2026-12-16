@@ -91,22 +91,123 @@ List<ContentsHeading> contentsHeadingsIn(
   TocInstruction toc,
   DocxStyles styles,
 ) {
-  final _HeadingFinder finder = _HeadingFinder(
-    toc,
-    styles,
+  final List<ContentsHeading> found = <ContentsHeading>[];
+  _readOutside(
+    source,
+    reads: (DocxParagraph p) => _levelOf(p, toc, styles) != null,
+    take: (_Outside read) {
+      final DocxParagraph p = read.paragraph;
+      final int? level = _levelOf(p, toc, styles);
+      if (level == null) return;
+      final DocxNumberingRef? list =
+          p.properties.numbering ?? numberingOfStyle(styles, p.style);
+      found.add(
+        ContentsHeading._(
+          p,
+          level,
+          read.text,
+          read.bookmarks,
+          read.start,
+          read.end,
+          isNumbered: list != null && list.numId != 0,
+        ),
+      );
+    },
+  );
+  return found;
+}
+
+int? _levelOf(DocxParagraph p, TocInstruction toc, DocxStyles styles) =>
+    contentsLevelOf(toc, styles, p.style, p.properties.outlineLevel);
+
+/// A paragraph that shows text outside every contents table, and that text
+/// ([ContentsHeading.text]).
+typedef ContentsParagraph = ({DocxParagraph paragraph, String text});
+
+/// Every [ContentsParagraph] of [source], in reading order: those a heading
+/// can be among. It asks nothing of the styles.
+List<ContentsParagraph> contentsParagraphsIn(ContentsSource source) {
+  final List<ContentsParagraph> found = <ContentsParagraph>[];
+  _readOutside(
+    source,
+    reads: (_) => true,
+    take: (_Outside read) =>
+        found.add((paragraph: read.paragraph, text: read.text)),
+  );
+  return found;
+}
+
+/// Those of [paragraphs] a table of contents with the instruction [toc] lists.
+List<ContentsParagraph> headingsAmong(
+  List<ContentsParagraph> paragraphs,
+  TocInstruction toc,
+  DocxStyles styles,
+) => <ContentsParagraph>[
+  for (final ContentsParagraph p in paragraphs)
+    if (_levelOf(p.paragraph, toc, styles) != null) p,
+];
+
+/// What was read of a paragraph outside the contents tables: the text, the
+/// bookmarks that start there and the inlines a new bookmark goes around.
+typedef _Outside = ({
+  DocxParagraph paragraph,
+  String text,
+  List<DocxBookmarkStart> bookmarks,
+  int start,
+  int end,
+});
+
+/// Calls [take] with each paragraph of [source] that [reads] says to read and
+/// that shows text outside the contents tables, in reading order. One a table
+/// begins or ends in is read whatever [reads] says.
+void _readOutside(
+  ContentsSource source, {
+  required bool Function(DocxParagraph paragraph) reads,
+  required void Function(_Outside read) take,
+}) {
+  final _OutsideReader reader = _OutsideReader(
     contentsFieldsIn(source.blocks, source.maxDepth),
+    reads,
+    take,
   );
   for (final DocxBlock top in source.blocks) {
     visitBlocks(top, (DocxBlock block) {
-      if (block is DocxParagraph) finder.paragraph(block);
+      if (block is DocxParagraph) reader.paragraph(block);
     });
   }
-  return finder.found;
 }
 
-/// Reads the paragraphs of a body in order and keeps the headings.
-final class _HeadingFinder {
-  _HeadingFinder(this._toc, this._styles, List<ContentsField> fields) {
+/// The headings of one document for each of its contents tables, read once for
+/// all that list the same kinds and levels. It holds until the document
+/// changes.
+final class ContentsHeadings {
+  /// The headings of the document of a source, whose styles are given.
+  ContentsHeadings(this._source, this._styles);
+
+  final ContentsSource _source;
+  final DocxStyles _styles;
+
+  final Map<(bool, bool, int, int), List<ContentsHeading>> _read =
+      <(bool, bool, int, int), List<ContentsHeading>>{};
+
+  /// What [contentsHeadingsIn] gives for [toc]; the same list for every
+  /// instruction that asks for the same.
+  List<ContentsHeading> of(TocInstruction toc) =>
+      _read[(
+        toc.headingStyles,
+        toc.outlineLevels,
+        toc.firstLevel,
+        toc.lastLevel,
+      )] ??= contentsHeadingsIn(
+        _source,
+        toc,
+        _styles,
+      );
+}
+
+/// Reads the paragraphs of a body in order, for [_readOutside].
+final class _OutsideReader {
+  _OutsideReader(List<ContentsField> fields, this._reads, this._take) {
     for (final ContentsField field in fields) {
       _ends[field.begin] = field.end;
       _edges
@@ -115,8 +216,8 @@ final class _HeadingFinder {
     }
   }
 
-  final TocInstruction _toc;
-  final DocxStyles _styles;
+  final bool Function(DocxParagraph paragraph) _reads;
+  final void Function(_Outside read) _take;
 
   /// The `end` mark of each contents table, by its `begin`.
   final Map<DocxFieldMark, DocxFieldMark> _ends =
@@ -127,8 +228,6 @@ final class _HeadingFinder {
 
   /// The `end` of the contents table the walk is in, or `null` outside one.
   DocxFieldMark? _until;
-
-  final List<ContentsHeading> found = <ContentsHeading>[];
 
   // What the paragraph being read gave.
   final StringBuffer _text = StringBuffer();
@@ -142,37 +241,20 @@ final class _HeadingFinder {
   void paragraph(DocxParagraph paragraph) {
     final bool edge = _edges.contains(paragraph);
     if (!edge && _until != null) return;
-    final int? level = contentsLevelOf(
-      _toc,
-      _styles,
-      paragraph.style,
-      paragraph.properties.outlineLevel,
-    );
-    // An edge is read whatever its style is: it moves the walk in or out.
-    if (level == null && !edge) return;
+    // An edge is always read: it moves the walk in or out.
+    if (!edge && !_reads(paragraph)) return;
     _text.clear();
     _bookmarks.clear();
     final (int, int) place = _read(paragraph.inlines);
     final String text = _onOneLine(_text.toString());
-    if (level == null || text.isEmpty) return;
-    found.add(
-      ContentsHeading._(
-        paragraph,
-        level,
-        text,
-        List<DocxBookmarkStart>.of(_bookmarks),
-        place.$1,
-        place.$2,
-        isNumbered: _isNumbered(paragraph),
-      ),
-    );
-  }
-
-  bool _isNumbered(DocxParagraph paragraph) {
-    final DocxNumberingRef? list =
-        paragraph.properties.numbering ??
-        numberingOfStyle(_styles, paragraph.style);
-    return list != null && list.numId != 0;
+    if (text.isEmpty) return;
+    _take((
+      paragraph: paragraph,
+      text: text,
+      bookmarks: List<DocxBookmarkStart>.of(_bookmarks),
+      start: place.$1,
+      end: place.$2,
+    ));
   }
 
   /// Reads [inlines], those of a paragraph, and returns where a new bookmark
@@ -328,7 +410,7 @@ final class ContentsBookmarks {
       },
       kept: (OpaqueXml xml) => _visitKept(
         readerOfCaptured(xml, _source.maxDepth),
-        onStart: (String name) => _taken.add(name.toLowerCase()),
+        onStart: (String name, int? _) => _taken.add(name.toLowerCase()),
         onEnd: _endedIds.add,
       ),
     );
@@ -344,10 +426,66 @@ Set<String> bookmarkNamesIn(List<DocxBlock> blocks, int maxDepth) {
     typed: (DocxInline mark) {
       if (mark is DocxBookmarkStart) names.add(mark.name);
     },
-    kept: (OpaqueXml xml) =>
-        _visitKept(readerOfCaptured(xml, maxDepth), onStart: names.add),
+    kept: (OpaqueXml xml) => _visitKept(
+      readerOfCaptured(xml, maxDepth),
+      onStart: (String name, int? _) => names.add(name),
+    ),
   );
   return names;
+}
+
+/// Whether every bookmark mark of [units], blocks, table rows or inlines of a
+/// document read with the depth limit [maxDepth], is one Word made for a
+/// contents table (`_Toc…`): a start by its name, an end by the start it
+/// belongs to, which must be in [units] too.
+bool onlyContentsBookmarksIn(Iterable<Object> units, int maxDepth) {
+  bool only = true;
+  final Set<int> ids = <int>{};
+  final Set<DocxBookmarkStart> starts = Set<DocxBookmarkStart>.identity();
+  final List<(DocxBookmarkStart?, int?)> ends = <(DocxBookmarkStart?, int?)>[];
+  void started(String name, int? id) {
+    if (!name.toLowerCase().startsWith('_toc')) only = false;
+    if (id != null) ids.add(id);
+  }
+
+  void typed(DocxInline mark) {
+    if (mark is DocxBookmarkStart) {
+      starts.add(mark);
+      started(mark.name, mark.id);
+    } else if (mark is DocxBookmarkEnd) {
+      ends.add((mark.start, mark.id));
+    }
+  }
+
+  void kept(OpaqueXml xml) => _visitKept(
+    readerOfCaptured(xml, maxDepth),
+    onStart: started,
+    onEnd: (int id) => ends.add((null, id)),
+  );
+
+  for (final Object unit in units) {
+    switch (unit) {
+      case DocxBlock():
+        _visitBookmarks(<DocxBlock>[unit], typed: typed, kept: kept);
+      case DocxTableRow():
+        for (final Object child in rowChildrenOf(unit)) {
+          if (child is OpaqueXml) {
+            kept(child);
+          } else if (child is DocxTableCell) {
+            _visitBookmarks(child.blocks, typed: typed, kept: kept);
+          }
+        }
+      case DocxInline():
+        _visitInlineBookmarks(<DocxInline>[unit], typed: typed, kept: kept);
+      default:
+        throw ArgumentError.value(unit, 'units', 'holds no bookmarks');
+    }
+  }
+  return only &&
+      ends.every(
+        ((DocxBookmarkStart?, int?) end) =>
+            starts.contains(end.$1) || ids.contains(end.$2),
+      );
 }
 
 /// Calls [typed] with every bookmark mark of [blocks], and [kept] with every
@@ -357,11 +495,27 @@ void _visitBookmarks(
   required void Function(DocxInline mark) typed,
   required void Function(OpaqueXml xml) kept,
 }) {
+  visitKeptXml(blocks, (OpaqueXml xml) {
+    if (xml.xml.contains('bookmark')) kept(xml);
+  });
+  for (final DocxBlock top in blocks) {
+    visitBlocks(top, (DocxBlock block) {
+      if (block is! DocxParagraph) return;
+      _visitInlineBookmarks(block.inlines, typed: typed, kept: kept);
+    });
+  }
+}
+
+/// [_visitBookmarks] for [inlines].
+void _visitInlineBookmarks(
+  List<DocxInline> inlines, {
+  required void Function(DocxInline mark) typed,
+  required void Function(OpaqueXml xml) kept,
+}) {
   void keep(OpaqueXml xml) {
     if (xml.xml.contains('bookmark')) kept(xml);
   }
 
-  visitKeptXml(blocks, keep);
   void inline(DocxInline inline) {
     switch (inline) {
       case DocxBookmarkStart() || DocxBookmarkEnd():
@@ -379,21 +533,17 @@ void _visitBookmarks(
     }
   }
 
-  for (final DocxBlock top in blocks) {
-    visitBlocks(top, (DocxBlock block) {
-      if (block is! DocxParagraph) return;
-      for (final DocxInline held in block.inlines) {
-        visitInlines(held, inline);
-      }
-    });
+  for (final DocxInline held in inlines) {
+    visitInlines(held, inline);
   }
 }
 
-/// Calls [onStart] with the name of each bookmark start in the element [r] is
-/// on, and [onEnd] with the id of each end.
+/// Calls [onStart] with the name (empty when it has none) and the id of each
+/// bookmark start in the element [r] is on, and [onEnd] with the id of each
+/// end.
 void _visitKept(
   XmlPullReader r, {
-  required void Function(String name) onStart,
+  required void Function(String name, int? id) onStart,
   void Function(int id)? onEnd,
 }) {
   do {
@@ -401,8 +551,10 @@ void _visitKept(
       continue;
     }
     if (r.localName == 'bookmarkStart') {
-      final String? name = r.getAttribute('name', namespaceUri: Ns.w);
-      if (name != null) onStart(name);
+      onStart(
+        r.getAttribute('name', namespaceUri: Ns.w) ?? '',
+        parseOfficeId(r.getAttribute('id', namespaceUri: Ns.w)),
+      );
     } else if (r.localName == 'bookmarkEnd') {
       final int? id = parseOfficeId(r.getAttribute('id', namespaceUri: Ns.w));
       if (id != null) onEnd?.call(id);
