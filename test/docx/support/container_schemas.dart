@@ -280,6 +280,6 @@ final List<ContainerSchemaCase> containerSchemaCases = <ContainerSchemaCase>[
   (
     name: 'settings',
     schema: settingsSchema,
-    samples: <String, Object>{'evenAndOddHeaders': true},
+    samples: <String, Object>{'evenAndOddHeaders': true, 'updateFields': true},
   ),
 ];

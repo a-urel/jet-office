@@ -556,6 +556,25 @@ void main() {
       expect(_children(doc.save().bytes), <String>['updateFields']);
     });
 
+    test('it is written between its neighbours in the schema', () {
+      // The Open XML SDK refuses the part with the child before the first of
+      // these two or after the second (CT_Settings, ECMA-376 Part 1, 17.15).
+      final DocxDocument doc = DocxDocument.open(
+        _docx(
+          _settings(
+            '<w:alwaysMergeEmptyNamespace/><w:hdrShapeDefaults/>'
+            '<w:footnotePr/>',
+          ),
+        ),
+      )..updateFieldsOnOpen = true;
+      expect(_children(doc.save().bytes), <String>[
+        'alwaysMergeEmptyNamespace',
+        'updateFields',
+        'hdrShapeDefaults',
+        'footnotePr',
+      ]);
+    });
+
     test('a root that cannot take the child throws, naming it', () {
       final DocxDocument doc = DocxDocument.open(
         _docx('<settings xmlns="${Ns.w}"/>'),
