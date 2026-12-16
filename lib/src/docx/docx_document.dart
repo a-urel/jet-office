@@ -59,7 +59,8 @@ import 'model/blocks.dart';
 import 'model/content_controls.dart' show DocxContentControl;
 import 'model/edit_sink.dart';
 import 'model/inlines.dart' show DocxBookmarkStart;
-import 'model/new_content_controls.dart' show buildBlockContentControl;
+import 'model/new_content_controls.dart'
+    show buildBlockContentControl, buildContentsControl;
 import 'model/numbering.dart';
 import 'model/primitives.dart' as primitives;
 import 'model/primitives.dart' show DocxEdits;
@@ -67,6 +68,7 @@ import 'model/run_content.dart'
     show
         DocxChartPart,
         DocxChartWorkbook,
+        DocxFieldMark,
         DocxRunContent,
         chartPackageRelationshipType;
 import 'model/section_formatting.dart' show DocxSectionStart;
@@ -74,6 +76,7 @@ import 'model/sections.dart';
 import 'model/styles.dart';
 import 'model/table_of_contents.dart';
 import 'model/table_of_contents_edits.dart' show bookmarkNamesIn;
+import 'model/table_of_contents_rebuild.dart' show newContentsParagraph;
 import 'numbering_part.dart';
 import 'numbering_schemas.dart' show maxListLevel;
 import 'properties_source.dart';
@@ -134,6 +137,8 @@ ContentsSource contentsSourceOf(DocxDocument document) => (
         document._package.limits.maxDepth,
       ),
   },
+  finalSection: () => document._part!.finalSection,
+  transaction: document._edits.transaction,
 );
 
 /// A saved file of [bytes] with [warnings], as [DocxDocument.save] gives it,
@@ -1487,6 +1492,65 @@ final class DocxBody extends DocxStory {
   /// The body is read once for all tables and everything asked of them, and
   /// again after an edit. The list cannot be modified.
   List<DocxTableOfContents> get tablesOfContents => _contents.tables();
+
+  /// Adds a table of contents at [index], from 0 to the number of blocks, and
+  /// returns it: an entry for each heading of the levels 1 to [maxLevel]
+  /// (`TOC \o "1-3" \h \z \u`), below [title] when one is given.
+  ///
+  /// The entries are made from the headings the document has now, as
+  /// [DocxTableOfContents.updateEntries] makes them, so add the table last:
+  ///
+  /// ```dart
+  /// final DocxDocument doc = DocxDocument();
+  /// doc.body.addParagraph('Scope').style = 'Heading1';
+  /// doc.body.addParagraph('Terms').style = 'Heading1';
+  /// doc.body.insertTableOfContents(0, title: 'Contents');
+  /// ```
+  ///
+  /// They show **no page number**, as only Word knows the pages. With
+  /// [askWordToUpdate] this sets [DocxDocument.updateFieldsOnOpen], and Word
+  /// asks, when it opens the file, whether to update the fields, which fills
+  /// the numbers in. Other applications show the entries without them.
+  ///
+  /// The table stands in the content control Word puts around one from its
+  /// gallery, title included. The title takes the built-in style
+  /// `TOC Heading` and the entries `toc 1` to `toc 9`; those the document
+  /// lacks are added. The add is one transaction.
+  ///
+  /// An [index] or a [maxLevel] (1 to 9) out of range throws [RangeError], and
+  /// an [index] inside another table of contents [ArgumentError]. A part of
+  /// the document that cannot be read (the styles, the settings) throws a
+  /// [DocxReadException]. Nothing changes then.
+  DocxTableOfContents insertTableOfContents(
+    int index, {
+    String? title,
+    int maxLevel = 3,
+    bool askWordToUpdate = true,
+  }) {
+    RangeError.checkValueInInterval(index, 0, _blocks.length, 'index');
+    RangeError.checkValueInInterval(maxLevel, 1, 9, 'maxLevel');
+    if (_contents.surrounds(index)) {
+      throw ArgumentError.value(
+        index,
+        'index',
+        'must not be inside a table of contents',
+      );
+    }
+    final (DocxParagraph field, DocxFieldMark begin) = newContentsParagraph(
+      'TOC \\o "1-$maxLevel" \\h \\z \\u',
+    );
+    late final DocxTableOfContents table;
+    _edits.transaction(() {
+      final DocxParagraph? heading = title == null
+          ? null
+          : (DocxParagraph.text(title)
+              ..style = _document.styles.ensure(DocxBuiltInStyle.tocHeading));
+      insertBlock(index, buildContentsControl(<DocxBlock>[?heading, field]));
+      table = _contents.tableOf(begin)..updateEntries();
+      if (askWordToUpdate) _document.updateFieldsOnOpen = true;
+    });
+    return table;
+  }
 
   late final ContentsIndex _contents = ContentsIndex(
     contentsSourceOf(_document),

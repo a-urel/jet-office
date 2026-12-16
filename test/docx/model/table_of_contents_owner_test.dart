@@ -21,6 +21,7 @@ import 'package:jet_office/src/docx/toc_instruction.dart';
 import 'package:test/test.dart';
 
 import '../../../tool/src/part_compare.dart';
+import '../support/content_control_documents.dart' show mainXml;
 
 /// The reference file, or `null` when it is nowhere yet.
 File? _referenceFile() {
@@ -33,6 +34,24 @@ File? _referenceFile() {
     }
   }
   return null;
+}
+
+/// The contents table's control in the package [bytes], without its ids, the
+/// page numbers, the formatting of runs and paragraph marks (`w:rPr`,
+/// `w:sdtEndPr`), the runs that hold nothing and the revision ids.
+String _controlShape(Uint8List bytes) {
+  final String xml = mainXml(bytes);
+  return xml
+      .substring(xml.indexOf('<w:sdt>'), xml.indexOf('</w:sdt>'))
+      .replaceAll(
+        RegExp('<w:(rPr|sdtEndPr)>.*?</w:(rPr|sdtEndPr)>(</w:sdtEndPr>)?'),
+        '',
+      )
+      .replaceAll(RegExp('<w:id w:val="[0-9-]+"/>'), '')
+      .replaceAll(RegExp(' (w:rsid[A-Za-z]*|w14:[A-Za-z]+)="[^"]*"'), '')
+      .replaceAll(' xml:space="preserve"', '')
+      .replaceAll(RegExp('<w:t>[0-9]+</w:t>'), '')
+      .replaceAll(RegExp('<w:(r|pPr)(/>|></w:(r|pPr)>)'), '');
 }
 
 void main() {
@@ -132,6 +151,32 @@ void main() {
           comparePackages(reference!.readAsBytesSync(), doc.save().bytes),
           isEmpty,
         );
+      });
+
+      test("the created XML equals the reference file's, less ids, numbers "
+          'and the formatting of runs and paragraph marks', () {
+        final Uint8List bytes = reference!.readAsBytesSync();
+        final DocxDocument doc = DocxDocument.open(bytes);
+        final int index = doc.body.blocks.indexWhere(
+          (DocxBlock b) => b is DocxBlockContentControl,
+        );
+        final String title =
+            ((doc.body.blocks[index] as DocxBlockContentControl).blocks.first
+                    as DocxParagraph)
+                .text;
+        doc.body
+          ..removeBlockAt(index)
+          ..insertTableOfContents(index, title: title);
+        expect(_controlShape(doc.save().bytes), _controlShape(bytes));
+      });
+
+      test("an update leaves Word's own table as it is", () {
+        final Uint8List bytes = reference!.readAsBytesSync();
+        final DocxDocument doc = DocxDocument.open(bytes);
+        final DocxTableOfContents table = doc.body.tablesOfContents.single;
+        expect(table.canUpdate, isTrue);
+        expect(table.updateEntries(), isFalse);
+        expect(comparePackages(bytes, doc.save().bytes), isEmpty);
       });
     },
     skip: reference == null

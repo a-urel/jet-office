@@ -9,7 +9,8 @@
 /// model keeps those paragraphs as blocks and the marks as run content
 /// (`fields.dart`), and this library reads them: it pairs the marks over the
 /// body in one pass, keeps what it read until the next edit ([ContentsIndex]),
-/// and changes nothing.
+/// and changes nothing. What makes the entries anew is in
+/// `table_of_contents_rebuild.dart`.
 library;
 
 import '../../opc/ooxml.dart' show Ns;
@@ -21,19 +22,24 @@ import '../toc_instruction.dart';
 import 'blocks.dart';
 import 'inlines.dart';
 import 'run_content.dart';
+import 'sections.dart';
 import 'styles.dart';
+import 'table_of_contents_rebuild.dart';
 
 /// What a view reads its field from: the blocks of the body now, the styles,
 /// which may throw a [DocxReadException], the depth limit the document was read
 /// with, a number that changes with every edit of the document, and the bookmark
 /// names of every story of the document and of its file, which a new one must
-/// not take (the blocks' own need not be among them).
+/// not take (the blocks' own need not be among them); and for an update, the
+/// last section, and what runs the edits as one change.
 typedef ContentsSource = ({
   List<DocxBlock> blocks,
   DocxStyles Function() styles,
   int maxDepth,
   int Function() revision,
   Set<String> Function() bookmarkNames,
+  DocxSection Function() finalSection,
+  void Function(void Function() edit) transaction,
 });
 
 /// A table of contents of a document: a `TOC` field and the entries cached in
@@ -73,13 +79,47 @@ final class DocxTableOfContents {
   ///   where the model does not read paragraphs, such as a content control
   ///   around a table row or cell (a bookmark in a tracked change of a
   ///   paragraph that is read does not count: the heading gets another one);
+  /// * a paragraph of the table but the last ends a section, the field begins
+  ///   or ends in a hyperlink or a content control of a paragraph, text stands
+  ///   on both sides of it in one paragraph, or a bookmark that only begins or
+  ///   only ends in the table does so inside a link, a cell or a control;
   /// * the styles part cannot be read.
   bool get canUpdate {
     final ContentsField field = _index.fieldOf(_begin);
     final TocInstruction toc = parseTocInstruction(field.instruction)!;
     if (!toc.isKnown || !field.instructionReads) return false;
     if (_isLocked(_begin, _index.source.maxDepth)) return false;
-    return !_index.hidesHeading(toc, entries);
+    return _index._canRebuild(field) && !_index.hidesHeading(toc, entries);
+  }
+
+  /// Makes the entries anew from the headings of the document, and returns
+  /// whether that changed anything.
+  ///
+  /// The headings are those the instruction asks for, as Word finds them: the
+  /// paragraphs of the styles `heading 1` to `heading 9` (`\o`) and those with
+  /// an outline level (`\u`), in table cells and content controls too. Each
+  /// entry holds the heading's text on one line and a link to a bookmark
+  /// around it, which is added when the heading has none.
+  ///
+  /// The new entries show **no page number**, as only Word knows the pages,
+  /// and the old numbers are dropped. Word fills them in when it updates the
+  /// field: set `DocxDocument.updateFieldsOnOpen` to have it ask when it opens
+  /// the file. A number a list gives a heading is not in its new entry either,
+  /// until then.
+  ///
+  /// When the entries already are what the headings give, nothing changes and
+  /// the page numbers stay. The instruction, the paragraphs around the table,
+  /// its title and a content control around it stay in any case, and each
+  /// entry takes the paragraph formatting of the first old one of its level.
+  /// A document without headings leaves an empty table.
+  ///
+  /// The update is one change. It throws a [StateError], before anything
+  /// changes, when [canUpdate] is `false`.
+  bool updateEntries() {
+    if (!canUpdate) {
+      throw StateError('The table of contents cannot be updated.');
+    }
+    return updateContents(_index.source, _index.fieldOf(_begin), entries);
   }
 
   @override
@@ -150,6 +190,8 @@ final class ContentsIndex {
 
   _Kept? _kept;
 
+  ContentsPieces _pieces = ContentsPieces();
+
   /// Whether a table of these settings would list a kept paragraph.
   final Map<(bool, bool, int, int), bool> _hides =
       <(bool, bool, int, int), bool>{};
@@ -160,6 +202,7 @@ final class ContentsIndex {
     if (_revision == revision) return;
     _entries = null;
     _kept = null;
+    _pieces = ContentsPieces();
     _hides.clear();
     _fields.clear();
     for (final ContentsField field in contentsFieldsIn(
@@ -181,6 +224,25 @@ final class ContentsIndex {
     ]);
   }
 
+  /// The table whose field [begin] starts.
+  DocxTableOfContents tableOf(DocxFieldMark begin) =>
+      DocxTableOfContents._(this, begin);
+
+  /// Whether a block put at [index] of the body would stand inside a table.
+  bool surrounds(int index) {
+    _refresh();
+    return index > 0 &&
+        index < source.blocks.length &&
+        _fields.values.any(
+          (ContentsField field) =>
+              _holds(field, source.blocks[index - 1]) &&
+              _holds(field, source.blocks[index]),
+        );
+  }
+
+  static bool _holds(ContentsField field, DocxBlock block) =>
+      field.blocks.any((DocxBlock b) => identical(b, block));
+
   /// The field [begin] starts; throws a [StateError] when it is gone.
   ContentsField fieldOf(DocxFieldMark begin) {
     _refresh();
@@ -189,6 +251,9 @@ final class ContentsIndex {
           'The table of contents is no longer in the document.',
         ));
   }
+
+  bool _canRebuild(ContentsField field) =>
+      canRebuildContents(field, source.maxDepth, _pieces);
 
   /// The entries of the field [begin] starts; throws as [fieldOf] does.
   List<DocxContentsEntry> entriesOf(DocxFieldMark begin) {
@@ -478,6 +543,11 @@ int? _numberInName(DocxStyles? styles, String? id, RegExp pattern) {
   return number == null ? null : int.parse(number);
 }
 
+/// The level, 1 to 9, of an entry whose paragraph has the style [id], or `null`
+/// for a style that is no entry's.
+int? contentsEntryLevel(DocxStyles? styles, String? id) =>
+    _numberInName(styles, id, _entryName);
+
 /// The level, 1 to 9, at which [toc] lists a paragraph of the style [styleId]
 /// whose own outline level is [ownLevel] (0 to 9), or `null` when it does not
 /// list it. A heading style's number goes before an outline level.
@@ -626,7 +696,7 @@ final class _EntryReader {
       _table?.add(
         DocxContentsEntry._(
           text: text,
-          level: _numberInName(_styles, paragraph.style, _entryName),
+          level: contentsEntryLevel(_styles, paragraph.style),
           anchor: _link ?? _linkField ?? _page,
           pageText: page.trim().isEmpty ? null : page,
         ),

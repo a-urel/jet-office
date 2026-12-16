@@ -53,9 +53,9 @@ final class DocxHyperlink extends DocxInline with _InlineContainer {
     _hold();
   }
 
-  DocxHyperlink._built(this._built, DocxRun run)
+  DocxHyperlink._built(this._built, List<DocxInline> inlines)
     : _attributes = const <KeptAttribute>[],
-      _inlines = <DocxInline>[run],
+      _inlines = inlines,
       _resolveUrl = null,
       _holdsRuns = true,
       _breaksFields = false,
@@ -202,7 +202,15 @@ DocxHyperlink newHyperlink(
   String? url,
   String? anchor,
   String? tooltip,
-}) => DocxHyperlink._built((url: url, anchor: anchor, tooltip: tooltip), run);
+}) => DocxHyperlink._built(
+  (url: url, anchor: anchor, tooltip: tooltip),
+  <DocxInline>[run],
+);
+
+/// A hyperlink to the bookmark [anchor] around [inlines], new ones in nothing,
+/// whose field marks pair: an entry of a table of contents.
+DocxHyperlink newContentsLink(List<DocxInline> inlines, String anchor) =>
+    DocxHyperlink._built((url: null, anchor: anchor, tooltip: null), inlines);
 
 /// Throws [ArgumentError] when both or neither target is given, when [url]
 /// is not an absolute URI (`Uri.tryParse` gives none, or one without a

@@ -12,8 +12,10 @@
 /// @docImport 'blocks.dart';
 library;
 
+import '../../opc/ooxml.dart' show Ns;
 import '../../opc/opaque_xml.dart' show KeptAttribute;
 import '../../xml/xml_escape.dart';
+import '../../xml/xml_pull_reader.dart';
 import '../content_control_codecs.dart';
 import '../date_picture.dart';
 import '../properties.dart';
@@ -274,6 +276,25 @@ DocxBlockContentControl buildBlockContentControl({
   );
 }
 
+/// A new control around [blocks], which are in nothing, as Word puts one around
+/// a table of contents from its gallery: Word shows its "Update Table" button
+/// on it (decision 0033).
+DocxBlockContentControl buildContentsControl(List<DocxBlock> blocks) {
+  final XmlPullReader r = XmlPullReader(
+    '<w:sdtPr xmlns:w="${Ns.w}"><w:docPartObj>'
+    '<w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/>'
+    '</w:docPartObj></w:sdtPr>',
+  )..next();
+  final PropertyContainer properties = PropertyContainer.read(
+    r,
+    contentControlPropertiesSchema,
+  ).withoutDeclarations();
+  return readBlockContentControl(
+    data: (DocxEditSink Function() sink) => _dataOver(properties, sink),
+    blocks: blocks,
+  );
+}
+
 /// The data of a new control. Its values are in what it was built from, as
 /// one of a file has them in what was read, so undoing an edit of one leaves
 /// them.
@@ -291,16 +312,22 @@ ContentControlData _newData(
         ..setValue('alias', title)
         ..setValue('tag', tag);
   if (kind != null) values.setValue(kind.$1, kind.$2);
-  final ContentControlData data = ContentControlData(
-    properties: values.source,
-    endProperties: null,
-    attributes: const <KeptAttribute>[],
-    namespaces: const <String, String>{},
-    contentAttributes: const <KeptAttribute>[],
-    contentNamespaces: const <String, String>{},
-    sink: sink,
-    isNew: true,
-  );
+  final ContentControlData data = _dataOver(values.source, sink);
   data.properties.takeValuesSetOn(values);
   return data;
 }
+
+/// The data of a new control whose `w:sdtPr` is [properties].
+ContentControlData _dataOver(
+  PropertyContainer properties,
+  DocxEditSink Function() sink,
+) => ContentControlData(
+  properties: properties,
+  endProperties: null,
+  attributes: const <KeptAttribute>[],
+  namespaces: const <String, String>{},
+  contentAttributes: const <KeptAttribute>[],
+  contentNamespaces: const <String, String>{},
+  sink: sink,
+  isNew: true,
+);

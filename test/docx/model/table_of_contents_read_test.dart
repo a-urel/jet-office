@@ -330,10 +330,14 @@ void main() {
       ]) {
         final List<DocxTableOfContents> tables = _tables(body);
         expect(tables, hasLength(count));
-        for (final DocxTableOfContents table in tables) {
+        for (final (int i, DocxTableOfContents table) in tables.indexed) {
           expect(table.instruction, _full);
           expect(table.entries.single.text, 'Giriş');
-          expect(table.canUpdate, isTrue);
+          // Not between two others in one paragraph.
+          expect(
+            table.canUpdate,
+            body.startsWith(_p(field)) || i == 0 || i == count - 1,
+          );
         }
       }
     });

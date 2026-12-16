@@ -33,6 +33,7 @@ import '../../common/image.dart' show OfficeImage;
 import '../../opc/change_log.dart';
 import '../../opc/ooxml.dart' show Ns;
 import '../../opc/opaque_xml.dart';
+import '../../xml/xml_writer.dart';
 import '../builtin_styles.dart' show DocxBuiltInStyle;
 import '../docx_document.dart' show DocxBody;
 import '../properties.dart';
@@ -138,9 +139,13 @@ final class DocxParagraph extends DocxBlock {
   /// What the paragraph's `w:pPr` writes in place of its nested containers.
   Map<String, NestedProperties> _nestedProperties() {
     final DocxSection? section = _section;
-    return section == null
+    if (section != null) {
+      return <String, NestedProperties>{'sectPr': sectionBreakOf(section)};
+    }
+    // A break as read that was taken away must not be written as kept.
+    return _source.nestedOf('sectPr') == null
         ? const <String, NestedProperties>{}
-        : <String, NestedProperties>{'sectPr': sectionBreakOf(section)};
+        : const <String, NestedProperties>{'sectPr': _NoProperties()};
   }
 
   /// The attributes of `w:p` the reader kept, such as `w14:paraId`.
@@ -1529,6 +1534,38 @@ DocxParagraph readParagraph({
     setParagraphOf(inline, p);
   }
   return p;
+}
+
+/// Nested properties that are gone: nothing is written in their place.
+final class _NoProperties implements NestedProperties {
+  const _NoProperties();
+
+  @override
+  bool get writesNothing => true;
+
+  @override
+  void writeTo(
+    XmlWriter w,
+    String qualifiedName, {
+    String prefix = 'w',
+    Map<String, String> declaredAbove = const <String, String>{},
+  }) {}
+}
+
+/// A new paragraph without inlines or a section break, with the paragraph
+/// properties [source] has now, and counted as read where [source] was, as
+/// [copyRunWithText] counts a run.
+DocxParagraph newParagraphLike(DocxParagraph source) {
+  final DocxParagraph copy = DocxParagraph._read(
+    source._source,
+    const <KeptAttribute>[],
+  );
+  setParagraphSection(copy, null);
+  propertySetOfParagraphProperties(
+    copy._properties,
+  ).takeValuesSetOn(propertySetOfParagraphProperties(source._properties));
+  copy._readIn = source._readIn;
+  return copy;
 }
 
 /// A table as the reader builds it: its `w:tblPr` as read (by

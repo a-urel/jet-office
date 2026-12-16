@@ -438,7 +438,13 @@ void setRunContent(
 /// It counts as read where [source] was, so a `w:rStyle` it takes as read is
 /// a reference of that document's, as [source]'s is. Later sets on either run
 /// do not reach the other.
-DocxRun copyRunWithText(DocxRun source, String text) {
+DocxRun copyRunWithText(DocxRun source, String text) =>
+    copyRunWithContent(source, const <DocxRunContent>[]).._setText(text);
+
+/// A new run holding [content], otherwise as [copyRunWithText] makes one. A
+/// field mark in it stays the same mark, so what points at the mark follows it
+/// to the new run.
+DocxRun copyRunWithContent(DocxRun source, List<DocxRunContent> content) {
   final DocxRun copy = DocxRun._read(
     source._source,
     const <KeptAttribute>[],
@@ -449,7 +455,7 @@ DocxRun copyRunWithText(DocxRun source, String text) {
   ).takeValuesSetOn(propertySetOfRunProperties(source._properties));
   copy
     .._readIn = source._readIn
-    .._setText(text);
+    .._apply(content, 0);
   return copy;
 }
 

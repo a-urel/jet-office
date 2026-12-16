@@ -278,14 +278,22 @@ final class ContentsBookmarks {
   String nameFor(ContentsHeading heading) =>
       _names[heading.paragraph] ??= _existing(heading) ?? _add(heading);
 
+  /// Whether a link to the bookmark [name] leads to [heading].
+  bool leadsTo(ContentsHeading heading, String name) => heading._bookmarks.any(
+    (DocxBookmarkStart start) =>
+        start.name.toLowerCase() == name.toLowerCase() && _works(start),
+  );
+
+  /// Whether Word finds [start] by its name: the first of it, with an end.
+  bool _works(DocxBookmarkStart start) =>
+      identical(_first[start.name.toLowerCase()], start) &&
+      (_ended.contains(start) || _endedIds.contains(start.id));
+
   String? _existing(ContentsHeading heading) {
     String? own;
     for (final DocxBookmarkStart start in heading._bookmarks.reversed) {
       final String name = start.name.toLowerCase();
-      if (!identical(_first[name], start) ||
-          !(_ended.contains(start) || _endedIds.contains(start.id))) {
-        continue;
-      }
+      if (!_works(start)) continue;
       if (_used.contains(name)) return start.name;
       if (name.startsWith('_toc')) own ??= start.name;
     }
