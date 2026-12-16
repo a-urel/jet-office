@@ -1561,6 +1561,105 @@ Not checked:
 - a check box in a symbol font;
 - saving either file from Word.
 
+## D7
+
+D7's proof set (decision [`0030`](decisions/0030-docx-content-controls.md)):
+content controls read, made, edited and filled. Write the files with:
+
+```bash
+dart run tool/write_d7_check.dart build/d7
+dotnet run --project tool/ooxml_validate -- build/d7
+dotnet run --project tool/ooxml_validate -- build/d7/reference
+dotnet run --project tool/ooxml_validate -- build/d7/owner
+```
+
+`tool/write_d7_check.dart` writes the four `d7_*` fixtures, `d7_symbol.docx`
+(a check box whose marks are Wingdings characters) and `d7_symbol_edited.docx`
+(the model checked it), `reference/`, the owner's
+`content_controls_reference.docx` saved unchanged and with every control but
+the picture set, and `owner/`, every other owner Word file with a check box and
+a text control added at its end.
+
+The steps leave out what "D7 P2" records as passed: toggling a check box in
+Word's own font, choosing from a list and from the date picker, and typing in a
+`contentLocked` control. None needs the Developer tab, which has no content
+control in Word for Mac. Read every statement here as what to expect until the
+owner has looked.
+
+### Adımlar: `build/d7`
+
+Her adımda tek iş var. Beklenen sonuç `→` işaretinden sonra yazar. Farklı bir
+şey görürseniz durun ve ne gördüğünüzü yazın. Hiçbir dosya açılırken onarım
+(repair) sorusu çıkmamalı.
+
+**Doldurulmuş form**
+
+1. `d7_template_filled.docx` dosyasını açın. → Onarım sorusu yok. `Müşteri:`
+   satırında `Ayşe Yılmaz` yazar.
+2. `Birleştirme alanı:` satırına bakın. → `14/11/2026` yazar, gün, ay ve yıl
+   arasında eğik çizgi vardır.
+3. `Ayşe Yılmaz` metninin ortasına bir kez tıklayın. → İmleç tıkladığınız yerde
+   durur, metnin tümü seçilmez. Çerçevede `Müşteri` başlığı görünür.
+4. `Ayşe Yılmaz` metnini seçip silin. → Yerine Word'ün istem metni gelir
+   ("Metin girmek için tıklayın" gibi).
+5. Tabloda `Teslimat` satırındaki boş onay kutusuna tıklayın. → Yalnızca o kutu
+   işaretlenir, `Keşif` satırı değişmez.
+6. `İndirim:` yazısından sonraki boş denetime tıklayıp `x` yazın. → `x` görünür.
+7. Dosya > Farklı Kaydet ile masaüstüne `form_kopya.docx` adıyla kaydedip
+   kapatın. → Uyarı çıkmaz.
+8. `form_kopya.docx` dosyasını açın. → Onarım sorusu yok. 4, 5 ve 6. adımdaki
+   değişiklikler yerindedir.
+
+**Her türden denetim**
+
+9. `d7_controls.docx` dosyasını açın. → Onarım sorusu yok. Tablonun son satırında
+   `Satır`, `üç`, `dört` yazar.
+10. `Birleşik kutu:` satırında `Batı` metnini silip `Ankara` yazın. → Word
+    listede olmayan bu metni kabul eder.
+11. `Kilitli:` satırında `Değişmez` metninin içine `x` yazmayı deneyin. → Word
+    izin vermez, metin değişmez.
+12. Masaüstüne `denetim_kopya.docx` adıyla kaydedip kapatın. → Uyarı çıkmaz.
+13. `denetim_kopya.docx` dosyasını açın. → Onarım sorusu yok. `Ankara` yerindedir.
+
+**Simge yazı tipiyle onay kutusu**
+
+14. `d7_symbol.docx` dosyasını açın, `Simgeli kutu:` yanındaki boş kareye bir kez
+    tıklayın. → Karenin içinde onay işareti (tik) görünür.
+15. `d7_symbol_edited.docx` dosyasını açın. → 14. adımın sonundaki gibi, içinde
+    tik olan bir kare görünür; `þ` gibi bir harf görünmez.
+16. O kareye bir kez tıklayın. → Kare boşalır.
+
+**Belge başlığına bağlı denetim**
+
+17. `reference` klasöründeki `content_controls_reference_edited.docx` dosyasını
+    açın. → Onarım sorusu yok. `Belge başlığı:` satırında `Yeni başlık` yazar,
+    eski `Referans başlığı` geri gelmez.
+
+**Kalan dosyalar**
+
+18. Şu üç dosyayı sırayla açıp kapatın: `d7_built.docx`, `d7_template.docx` ve
+    `reference` klasöründeki `content_controls_reference.docx`. → Hiçbirinde
+    onarım sorusu yok.
+19. `owner` klasöründeki sekiz dosyayı sırayla açıp sonuna bakın. → Hiçbirinde
+    onarım sorusu yok. Her birinin sonunda `Eklenen:`, işaretli bir kutu ve
+    `Eklenen denetim` yazar.
+
+### Results
+
+From the owner only.
+
+| Date | Word | File | Result | Notes |
+|---|---|---|---|---|
+|  |  | `build/d7/d7_template_filled.docx` (1 to 6) | not checked |  |
+|  |  | Saved in Word: `form_kopya.docx` (7, 8) | not checked |  |
+|  |  | `build/d7/d7_controls.docx` (9 to 11) | not checked |  |
+|  |  | Saved in Word: `denetim_kopya.docx` (12, 13) | not checked |  |
+|  |  | `build/d7/d7_symbol.docx` (14) | not checked |  |
+|  |  | `build/d7/d7_symbol_edited.docx` (15, 16) | not checked |  |
+|  |  | `build/d7/reference/content_controls_reference_edited.docx` (17) | not checked |  |
+|  |  | `build/d7/d7_built.docx`, `d7_template.docx`, `reference/content_controls_reference.docx` (18) | not checked |  |
+|  |  | `build/d7/owner/*.docx` (eight) (19) | not checked |  |
+
 ## Results
 
 One row per file or check. `Result` is `ok`, `sorun` (a problem) or `not
