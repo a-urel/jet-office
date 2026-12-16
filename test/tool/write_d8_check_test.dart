@@ -1,5 +1,5 @@
 // Tests tool/write_d8_check.dart: the probe files of D8, which ask Word for
-// Mac in four ways to update a table of contents. It writes files, so it runs
+// Mac in six ways to update a table of contents. It writes files, so it runs
 // on the VM only.
 @TestOn('vm')
 library;
@@ -15,6 +15,7 @@ import '../support/read_xlsx.dart';
 const String _document = 'word/document.xml';
 const String _settings = 'word/settings.xml';
 const String _dirty = ' w:dirty="true"';
+const String _lock = ' w:fldLock="true"';
 const String _update = '<w:updateFields w:val="true"/>';
 
 void main() {
@@ -28,7 +29,7 @@ void main() {
       readXlsx(File(path).readAsBytesSync()),
   ];
 
-  test('writes the four files and prints each', () {
+  test('writes the six files and prints each', () {
     final StringBuffer out = StringBuffer();
     final StringBuffer err = StringBuffer();
     final int code = runD8Check(
@@ -38,31 +39,50 @@ void main() {
     );
     expect(code, 0, reason: '$err');
     expect(out.toString().trim().split('\n'), <String>[
-      for (int i = 1; i <= 4; i++) '${temp.path}/probe/deneme_$i.docx',
+      for (int i = 1; i <= 6; i++) '${temp.path}/probe/deneme_$i.docx',
     ]);
-    for (int i = 1; i <= 4; i++) {
+    for (int i = 1; i <= 6; i++) {
       expect(File('${temp.path}/probe/deneme_$i.docx').existsSync(), isTrue);
     }
   });
 
-  test('1 asks nothing, 2 sets updateFields, 3 marks the field dirty, '
-      '4 does both', () {
+  test('1 asks nothing, 2 sets updateFields, 3 marks the table dirty, 4 does '
+      'both, 5 marks each PAGEREF dirty, 6 locks the table and sets '
+      'updateFields', () {
+    const String toc = '<w:instrText xml:space="preserve"> TOC ';
+    const String page = '<w:instrText xml:space="preserve"> PAGEREF ';
     final List<Map<String, String>> files = parts();
+    int begins(Map<String, String> f, String mark, String instruction) =>
+        '<w:fldChar w:fldCharType="begin"$mark/></w:r><w:r>$instruction'
+            .allMatches(f[_document]!)
+            .length;
     expect(
-      <bool>[for (final f in files) f[_settings]!.contains(_update)],
-      <bool>[false, true, false, true],
+      <(bool, int, int, int)>[
+        for (final f in files)
+          (
+            f[_settings]!.contains(_update),
+            begins(f, _dirty, toc),
+            begins(f, _dirty, page),
+            begins(f, _lock, toc),
+          ),
+      ],
+      <(bool, int, int, int)>[
+        (false, 0, 0, 0),
+        (true, 0, 0, 0),
+        (false, 1, 0, 0),
+        (true, 1, 0, 0),
+        (false, 0, 3, 0),
+        (true, 0, 0, 1),
+      ],
     );
+    // No mark stands anywhere else.
     expect(
-      <int>[for (final f in files) _dirty.allMatches(f[_document]!).length],
-      <int>[0, 0, 1, 1],
-    );
-    // The mark that carries it is the contents table's begin.
-    expect(
-      files[2][_document],
-      contains(
-        '<w:fldChar w:fldCharType="begin"$_dirty/></w:r>'
-        '<w:r><w:instrText xml:space="preserve"> TOC ',
-      ),
+      <int>[
+        for (final f in files)
+          _dirty.allMatches(f[_document]!).length +
+              _lock.allMatches(f[_document]!).length,
+      ],
+      <int>[0, 0, 1, 1, 3, 1],
     );
   });
 
@@ -74,6 +94,7 @@ void main() {
         _settings: files[i][_settings]!.replaceAll(_update, ''),
         _document: files[i][_document]!
             .replaceAll(_dirty, '')
+            .replaceAll(_lock, '')
             .replaceFirst('>Deneme ${i + 1}<', '>Deneme 1<'),
       };
       expect(plain, files[0]);
@@ -83,7 +104,7 @@ void main() {
   test('each says which one it is in its first line, and its contents table '
       'has the headings without a page number or a list number', () {
     final List<String> paths = writeD8Probe('${temp.path}/probe');
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 6; i++) {
       final DocxDocument doc = DocxDocument.open(
         File(paths[i]).readAsBytesSync(),
       );

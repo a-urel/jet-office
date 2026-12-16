@@ -6,10 +6,9 @@
 /// ```
 ///
 /// The library computes no page number, so a contents table it writes needs
-/// Word to fill them in. Two marks may ask Word to do that when it opens a
-/// document, and what Word for Mac does with each is not known. The four
-/// files differ only in those marks and in their first line, which names the
-/// file:
+/// Word to fill them in. Two marks ask Word to do that when it opens a
+/// document. The six files differ only in those marks, a lock and their first
+/// line, which names the file:
 ///
 /// - `deneme_1.docx` (`Deneme 1`): neither mark.
 /// - `deneme_2.docx` (`Deneme 2`): `w:updateFields` in the settings part,
@@ -17,6 +16,17 @@
 /// - `deneme_3.docx` (`Deneme 3`): `w:dirty` on the `TOC` field's `begin`,
 ///   which asks for that field alone.
 /// - `deneme_4.docx` (`Deneme 4`): both.
+/// - `deneme_5.docx` (`Deneme 5`): `w:dirty` on each entry's `PAGEREF`
+///   field and not on the `TOC` field, so only the page numbers are asked
+///   for.
+/// - `deneme_6.docx` (`Deneme 6`): `w:updateFields`, with the `TOC` field
+///   locked (`w:fldLock`), so that Word may leave the table alone and still
+///   fill in the page numbers.
+///
+/// The owner opened 2 and 3 on 2026-12-16: Word asks twice, once for the
+/// document and once for the table, and at every open until the document is
+/// changed and saved. 5 and 6 look for a way around the second question and
+/// the repeated one.
 ///
 /// Each has a contents table of three entries with empty `PAGEREF` results,
 /// as the library will write them, then three headings, each on a page of its
@@ -64,31 +74,47 @@ int runD8Check(
   return 0;
 }
 
-/// Writes the four probe files to [dir] and returns their paths, in the order
+/// Writes the six probe files to [dir] and returns their paths, in the order
 /// of the library comment.
 List<String> writeD8Probe(String dir) {
   Directory(dir).createSync(recursive: true);
   return <String>[
-    for (final (int i, (bool updateFields, bool dirty)) in _marks.indexed)
-      _write(
-        '$dir/deneme_${i + 1}.docx',
-        _entries(
-          title: 'Deneme ${i + 1}',
-          updateFields: updateFields,
-          dirty: dirty,
-        ),
-      ),
+    for (final (int i, _Marks marks) in _marks.indexed)
+      _write('$dir/deneme_${i + 1}.docx', _entries('Deneme ${i + 1}', marks)),
   ];
 }
 
-/// Per file, whether it has `w:updateFields` and whether its field is
-/// `w:dirty`.
-const List<(bool, bool)> _marks = <(bool, bool)>[
-  (false, false),
-  (true, false),
-  (false, true),
-  (true, true),
+/// What one file asks of Word: `w:updateFields` in the settings, `w:dirty`
+/// on the `TOC` field, `w:dirty` on each `PAGEREF` field, and `w:fldLock` on
+/// the `TOC` field.
+typedef _Marks = ({
+  bool updateFields,
+  bool tocDirty,
+  bool pagesDirty,
+  bool tocLocked,
+});
+
+/// The marks of each file, in order.
+final List<_Marks> _marks = <_Marks>[
+  _with(),
+  _with(updateFields: true),
+  _with(tocDirty: true),
+  _with(updateFields: true, tocDirty: true),
+  _with(pagesDirty: true),
+  _with(updateFields: true, tocLocked: true),
 ];
+
+_Marks _with({
+  bool updateFields = false,
+  bool tocDirty = false,
+  bool pagesDirty = false,
+  bool tocLocked = false,
+}) => (
+  updateFields: updateFields,
+  tocDirty: tocDirty,
+  pagesDirty: pagesDirty,
+  tocLocked: tocLocked,
+);
 
 /// The headings, each with its bookmark.
 const List<(String, String)> _headings = <(String, String)>[
@@ -109,11 +135,7 @@ String _write(String path, Map<String, String> parts) {
 
 const String _xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
-Map<String, String> _entries({
-  required String title,
-  required bool updateFields,
-  required bool dirty,
-}) => <String, String>{
+Map<String, String> _entries(String title, _Marks marks) => <String, String>{
   '[Content_Types].xml':
       '$_xml<Types xmlns="http://schemas.openxmlformats.org/package/2006/'
       'content-types">'
@@ -135,11 +157,11 @@ Map<String, String> _entries({
     (RelType.settings, 'settings.xml'),
     (RelType.numbering, 'numbering.xml'),
   ]),
-  'word/document.xml': _document(title, dirty: dirty),
+  'word/document.xml': _document(title, marks),
   'word/styles.xml': _styles,
   'word/settings.xml':
       '$_xml<w:settings xmlns:w="${Ns.w}">'
-      '${updateFields ? '<w:updateFields w:val="true"/>' : ''}'
+      '${marks.updateFields ? '<w:updateFields w:val="true"/>' : ''}'
       // Without it Word opens the file in compatibility mode.
       '<w:compat><w:compatSetting w:name="compatibilityMode" '
       'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/>'
@@ -153,8 +175,9 @@ String _relationships(List<(String, String)> targets) =>
     '<Relationship Id="rId${i + 1}" Type="$type" Target="$target"/>'].join()}'
     '</Relationships>';
 
-String _mark(String type, {bool dirty = false}) =>
-    '<w:r><w:fldChar w:fldCharType="$type"${dirty ? ' w:dirty="true"' : ''}/>'
+String _mark(String type, {bool dirty = false, bool locked = false}) =>
+    '<w:r><w:fldChar w:fldCharType="$type"'
+    '${locked ? ' w:fldLock="true"' : ''}${dirty ? ' w:dirty="true"' : ''}/>'
     '</w:r>';
 
 String _instruction(String text) =>
@@ -162,7 +185,7 @@ String _instruction(String text) =>
 
 /// The main part: the title line, the contents table, whose field ends in a
 /// paragraph of its own as Word writes it, and the headings.
-String _document(String title, {required bool dirty}) {
+String _document(String title, _Marks marks) {
   final StringBuffer b = StringBuffer()
     ..write('$_xml<w:document xmlns:w="${Ns.w}"><w:body>')
     ..write('<w:p><w:r><w:t>$title</w:t></w:r></w:p>');
@@ -170,7 +193,7 @@ String _document(String title, {required bool dirty}) {
     b.write('<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>');
     if (i == 0) {
       b
-        ..write(_mark('begin', dirty: dirty))
+        ..write(_mark('begin', dirty: marks.tocDirty, locked: marks.tocLocked))
         ..write(_instruction(r' TOC \o "1-3" \h \z \u '))
         ..write(_mark('separate'));
     }
@@ -178,7 +201,7 @@ String _document(String title, {required bool dirty}) {
       ..write('<w:hyperlink w:anchor="$bookmark" w:history="1">')
       ..write('<w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr>')
       ..write('<w:t>$text</w:t></w:r><w:r><w:tab/></w:r>')
-      ..write(_mark('begin'))
+      ..write(_mark('begin', dirty: marks.pagesDirty))
       ..write(_instruction(' PAGEREF $bookmark \\h '))
       ..write(_mark('separate'))
       ..write(_mark('end'))

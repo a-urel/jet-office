@@ -1835,83 +1835,109 @@ the verdicts of a changed row are void.
 ## D8 probe
 
 D8 plans a table of contents the library writes. It computes no page number,
-so Word must fill them in, and two marks may ask Word to do that when it opens
-a document: `w:updateFields` in the settings part, for every field, and
-`w:dirty` on one field. What Word for Mac does with each is not known. The
-answer decides how the library asks, so this check comes before that part is
-built.
+so Word must fill them in, and two marks ask Word to do that when it opens a
+document: `w:updateFields` in the settings part, for every field, and
+`w:dirty` on one field. The first round (files 1 to 4, results below) showed
+what Word for Mac does with each; files 5 and 6 look for a way with fewer
+questions. The answer decides how the library asks, so this check comes before
+that part is built.
 
 ```bash
 dart run tool/write_d8_check.dart --probe build/d8-probe
 dotnet run --project tool/ooxml_validate -- build/d8-probe
 ```
 
-The four files differ only in the marks and in their first line:
+The files differ only in the marks and in their first line:
 
-| File | First line | `w:updateFields` | `w:dirty` |
-|---|---|---|---|
-| `deneme_1.docx` | `Deneme 1` | no | no |
-| `deneme_2.docx` | `Deneme 2` | yes | no |
-| `deneme_3.docx` | `Deneme 3` | no | yes |
-| `deneme_4.docx` | `Deneme 4` | yes | yes |
+| File | First line | `w:updateFields` | `w:dirty` | `w:fldLock` |
+|---|---|---|---|---|
+| `deneme_1.docx` | `Deneme 1` | no | no | no |
+| `deneme_2.docx` | `Deneme 2` | yes | no | no |
+| `deneme_3.docx` | `Deneme 3` | no | on the `TOC` field | no |
+| `deneme_4.docx` | `Deneme 4` | yes | on the `TOC` field | no |
+| `deneme_5.docx` | `Deneme 5` | no | on each `PAGEREF` field | no |
+| `deneme_6.docx` | `Deneme 6` | yes | no | on the `TOC` field |
+
+`deneme_5.docx` asks for the page numbers alone, so Word may not ask about the
+table. `deneme_6.docx` asks for every field but locks the table, so Word may
+leave the table alone and still fill in the page numbers inside it. A locked
+table must be unlocked before a reader can update it by hand.
 
 Each has three entries without a page number; the headings stand on pages 2, 3
 and 4. The third heading has an automatic number, `Madde 1.`, which its entry
 lacks. If it appears in the table, Word has rebuilt the entries and not only
 the page numbers.
 
-The steps are in Turkish, one action each. The menu names were read from the
-installed Word's own texts, not from its window.
+The steps are in Turkish, one action each.
 
-### Adımlar: her dosya için
+### Adımlar: `deneme_5.docx`, sonra aynı adımlarla `deneme_6.docx`
 
-Önce `deneme_1.docx`, sonra aynı adımlarla `deneme_2.docx`, `deneme_3.docx` ve
-`deneme_4.docx`. Word dosyayı onarmak isterse durun ve bunu yazın.
+Word dosyayı onarmak isterse durun ve bunu yazın.
 
 1. Dosyaya çift tıklayın.
-2. Word bir soru sordu mu? **Yazın (A):** evet ya da hayır. Sorduysa ekran
-   görüntüsü alın.
+2. Word bir soru sordu mu? **Yazın (A):** evet ya da hayır.
 3. Soru çıktıysa "Evet"e basın. Çıkmadıysa bu adımı atlayın.
-4. İlk satırı okuyun. Dosyanın numarasıyla aynı olmalı (`Deneme 1` gibi).
-5. Tablodaki üç satırın sağ ucuna bakın. **Yazın (B):** gördüğünüz sayılar ya
-   da "boş".
-6. Tablonun üçüncü satırına bakın. **Yazın (C):** başında `Madde 1.` var mı,
+4. "İçindekiler Tablosunu Güncelleştir" penceresi açıldı mı? **Yazın (B):**
    evet ya da hayır.
-7. Cmd+S ile kaydedin. Biçim sorulursa `.docx` olarak bırakın.
-8. Cmd+W ile belgeyi kapatın.
-9. Aynı dosyaya yeniden çift tıklayın.
-10. Word yine soru sordu mu? **Yazın (D):** evet ya da hayır.
-11. Soru çıktıysa "Hayır"a basın. Çıkmadıysa bu adımı atlayın.
-12. Tablodaki sayılara yeniden bakın. **Yazın (E):** gördüğünüz sayılar ya da
+5. Pencere açıldıysa seçimi değiştirmeden "Tamam"a basın. Açılmadıysa bu adımı
+   atlayın.
+6. İlk satırı okuyun. Dosyanın numarasıyla aynı olmalı (`Deneme 5` gibi).
+7. Tablodaki üç satırın sağ ucuna bakın. **Yazın (C):** gördüğünüz sayılar ya
+   da "boş".
+8. Cmd+S ile kaydedin.
+9. Cmd+W ile belgeyi kapatın. Kaydetmek isteyip istemediğinizi sorarsa bunu
+   yazın ve "Kaydet"i seçin.
+10. Aynı dosyaya yeniden çift tıklayın.
+11. Word yine soru sordu mu? **Yazın (D):** evet ya da hayır.
+12. Soru çıktıysa "Hayır"a basın. Çıkmadıysa bu adımı atlayın.
+13. Tablodaki sayılara yeniden bakın. **Yazın (E):** gördüğünüz sayılar ya da
     "boş".
-13. Cmd+W ile kapatın. Kaydetmek isteyip istemediğinizi sorarsa
-    "Kaydetme"yi seçin.
+14. Cmd+W ile kapatın. Sorarsa "Kaydetme"yi seçin.
 
-### Adımlar: en son, yalnız `deneme_1.docx`
-
-Bu, tablonun elle güncellenebildiğini gösterir.
-
-14. `deneme_1.docx` dosyasına çift tıklayın.
-15. Tablonun ilk satırına sağ tıklayın.
-16. "Alan Güncelleştir"i seçin.
-17. Word seçenek sunarsa "Tüm tabloyu güncelleştir"i seçin.
-18. Tabloya bakın. **Yazın (F):** sayılar ve üçüncü satırın başında `Madde 1.`
-    olup olmadığı.
-19. Cmd+W ile kapatın, "Kaydetme"yi seçin.
-
-Dosyaları silmeyin: kaydettiğiniz kopyalarda işaretlerin durup durmadığına
-oturum bakacak.
+Dosyaları silmeyin: oturum kaydedilen kopyalara bakacak.
 
 ### Results
 
-Not checked yet.
+2026-12-16, Word for Mac (its version not read again that day), by the owner,
+on copies of the files. Each saved file was read from disk after the save, by
+Claude.
 
-| | Deneme 1 | Deneme 2 | Deneme 3 | Deneme 4 |
-|---|---|---|---|---|
-| A: Word asked at open | | | | |
-| B: page numbers after that | | | | |
-| C: `Madde 1.` in the table | | | | |
-| D: asked again after a save | | | | |
-| E: page numbers at the second open | | | | |
-| F: after a manual update | | – | – | – |
-| Marks left in the saved file | | | | |
+`deneme_2.docx` (`w:updateFields`):
+
+- At open Word asked "Bu belge, başka dosyalara başvurabilen alanlar içeriyor.
+  Alanları bu belgede güncelleştirmek istiyor musunuz?", with "Evet" and
+  "Hayır"; "Hayır" is the highlighted button.
+- After "Evet" a second window came, "İçindekiler Tablosunu Güncelleştir":
+  "Yalnızca sayfa numaralarını güncelleştir", selected, or "Tüm tabloyu
+  güncelleştir".
+- Page numbers only: 2, 3 and 4 came, without `Madde 1.`. The whole table: 2, 3
+  and 4 and `Madde 1.` came.
+- Cmd+S after either choice left the file byte for byte as it was (the same
+  SHA-256), and the next open asked again: Word does not count the update as a
+  change.
+- After typing one letter, Cmd+S wrote the file. It holds the numbers and
+  `Madde 1.`, has no `w:updateFields` any more, and Word renamed the `_Toc`
+  bookmarks, in the headings and the entries alike. A numbered heading's entry
+  is the label, a tab, the text, a tab and the page number. The file was not
+  reopened after that.
+
+`deneme_3.docx` (`w:dirty` on the `TOC` field): the same two windows; the
+numbers came with page numbers only; Cmd+S left the file byte for byte as it
+was, `w:dirty` included. The whole table was not tried.
+
+The owner was told that a reader sees two windows at every open until the
+document is changed and saved, and keeps the decision that Word asks ("a, yine
+sorsun"), with a note to improve it later.
+
+Not checked:
+
+- `deneme_1.docx` (updating by hand) and `deneme_4.docx` (both marks);
+- `deneme_5.docx` and `deneme_6.docx`:
+
+| | Deneme 5 | Deneme 6 |
+|---|---|---|
+| A: Word asked at open | | |
+| B: the table's window came | | |
+| C: page numbers | | |
+| D: asked again at the second open | | |
+| E: page numbers at the second open | | |
