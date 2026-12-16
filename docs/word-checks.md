@@ -1914,3 +1914,36 @@ Not checked:
 
 How to spare the reader the two windows is tracked in the public issue
 a-urel/jet-office#13.
+
+## D8 reference file
+
+P2 of D8 writes a table of contents as Word does, so it needs one that Word
+wrote: its title, its entries of levels 1 to 3 and their styles, and which of
+some unusual headings it lists. The tool writes the headings (levels 1 to 3, one
+with a line break, an empty one, one in a table cell, one in a custom style
+based on `heading 2`) and no contents table or style of one; the owner has Word
+add the table.
+
+```bash
+dart run tool/write_d8_check.dart --start build/d8-start
+dotnet run --project tool/ooxml_validate -- build/d8-start
+```
+
+Adımlar:
+
+1. `contents_start.docx` dosyasına çift tıkla.
+2. `Giriş` başlığının üstündeki boş satıra tıkla.
+3. `Başvurular` sekmesine tıkla.
+4. `İçindekiler Tablosu` düğmesine tıkla.
+5. `Otomatik İçindekiler Tablosu` altındaki `Klasik` seçeneğine tıkla.
+6. Menüden `Dosya` > `Farklı Kaydet` seç.
+7. Dosya adına `contents_reference.docx` yaz.
+8. Yer olarak Masaüstü'nü seç.
+9. `Kaydet` düğmesine tıkla.
+
+Bir düğmenin adı farklıysa en yakınını seç ve gördüğün adı sohbete yaz. Dosyayı
+depoya sen koyma; yanına gereken iki dosyayı oturum hazırlar.
+
+### Results
+
+Not done yet.

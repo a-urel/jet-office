@@ -1,6 +1,6 @@
 // Tests tool/write_d8_check.dart: the probe files of D8, which ask Word for
-// Mac in six ways to update a table of contents. It writes files, so it runs
-// on the VM only.
+// Mac in six ways to update a table of contents, and the document Word puts
+// its own table in. It writes files, so it runs on the VM only.
 @TestOn('vm')
 library;
 
@@ -149,10 +149,56 @@ void main() {
     }
   });
 
+  test('the start document has every kind of heading asked about and no '
+      'contents table or style of one', () {
+    final StringBuffer out = StringBuffer();
+    final StringBuffer err = StringBuffer();
+    final int code = runD8Check(
+      <String>['--start', '${temp.path}/start'],
+      out: out,
+      err: err,
+    );
+    expect(code, 0, reason: '$err');
+    final String path = '${temp.path}/start/contents_start.docx';
+    expect(out.toString().trim(), path);
+
+    final DocxDocument doc = DocxDocument.open(File(path).readAsBytesSync());
+    expect(doc.body.tablesOfContents, isEmpty);
+    (String, String?) line(DocxBlock b) => switch (b) {
+      DocxParagraph() => (b.text, b.style),
+      DocxTable() => line(b.rows.single.cells.single.blocks.single),
+      _ => throw StateError('$b'),
+    };
+    expect(
+      <(String, String?)>[for (final DocxBlock b in doc.body.blocks) line(b)],
+      <(String, String?)>[
+        ('', null),
+        ('Giriş', 'Heading1'),
+        ('Amaç', 'Heading2'),
+        ('Ayrıntı', 'Heading3'),
+        ('İki satırlı\nbaşlık', 'Heading1'),
+        ('', 'Heading1'),
+        ('Tablodaki başlık', 'Heading2'),
+        ('Özel stilli başlık', 'OzelBaslik'),
+        ('Son', null),
+      ],
+    );
+    // The custom style has its level from its base alone.
+    final DocxStyle custom = doc.styles.byId('OzelBaslik')!;
+    expect(custom.basedOn, 'Heading2');
+    expect(custom.paragraphProperties.outlineLevel, isNull);
+    for (final DocxBuiltInStyle style in DocxBuiltInStyle.values) {
+      if (style.name.toLowerCase().startsWith('toc')) {
+        expect(doc.styles.idOf(style), isNull, reason: style.name);
+      }
+    }
+  });
+
   test('exit code 2 on unusable arguments', () {
     for (final List<String> args in <List<String>>[
       <String>[],
       <String>['--probe'],
+      <String>['--start'],
       <String>['out'],
       <String>['out', '--probe'],
       <String>['--probe', 'a', 'b'],

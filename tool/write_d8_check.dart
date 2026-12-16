@@ -1,9 +1,14 @@
-/// Writes the probe files of D8, the DOCX table of contents, which the owner
-/// opens in Word for Mac, to a directory that is created.
+/// Writes the files of D8, the DOCX table of contents, which the owner opens
+/// in Word for Mac, to a directory that is created.
 ///
 /// ```bash
 /// dart run tool/write_d8_check.dart --probe build/d8-probe
+/// dart run tool/write_d8_check.dart --start build/d8-start
 /// ```
+///
+/// `--start` writes `contents_start.docx`, a document of headings in which the
+/// owner has Word put its automatic contents table ([writeD8Start]). `--probe`
+/// writes the six probe files, which the rest of this comment is about.
 ///
 /// The library computes no page number, so a contents table it writes needs
 /// Word to fill them in. Two marks ask Word to do that when it opens a
@@ -34,7 +39,7 @@
 /// 1.`, which its entry lacks: if it appears there, Word has rebuilt the
 /// entries and not only their page numbers.
 ///
-/// The parts are written by hand, not by the model, so the answer does not
+/// Their parts are written by hand, not by the model, so the answer does not
 /// depend on code that waits for it. The steps are in `docs/word-checks.md`,
 /// "D8 probe" (Turkish); the results go there too, from the owner only. Run
 /// from the repository root. Exit code 2 on unusable arguments, 1 on any
@@ -46,6 +51,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/opc/ooxml.dart';
 
 import '../test/xlsx/read/support/zip_builder.dart';
@@ -61,12 +67,18 @@ int runD8Check(
   required StringSink out,
   required StringSink err,
 }) {
-  if (args.length != 2 || args.first != '--probe') {
-    err.writeln('usage: dart run tool/write_d8_check.dart --probe <outDir>');
+  if (args.length != 2 || !<String>['--probe', '--start'].contains(args[0])) {
+    err.writeln(
+      'usage: dart run tool/write_d8_check.dart --probe|--start <outDir>',
+    );
     return 2;
   }
   try {
-    writeD8Probe(args.last).forEach(out.writeln);
+    if (args.first == '--probe') {
+      writeD8Probe(args.last).forEach(out.writeln);
+    } else {
+      out.writeln(writeD8Start(args.last));
+    }
   } on Object catch (e) {
     err.writeln('write_d8_check failed: $e');
     return 1;
@@ -82,6 +94,48 @@ List<String> writeD8Probe(String dir) {
     for (final (int i, _Marks marks) in _marks.indexed)
       _write('$dir/deneme_${i + 1}.docx', _entries('Deneme ${i + 1}', marks)),
   ];
+}
+
+/// Writes `contents_start.docx` to [dir] and returns its path.
+///
+/// The first paragraph is empty, for the table. Under it stand the headings
+/// whose place in Word's table is to be seen: levels 1 to 3, one with a line
+/// break, an empty one, one in a table cell and one in a custom style that has
+/// its outline level from `heading 2` alone. The document has no style of a
+/// contents table, so Word adds its own.
+String writeD8Start(String dir) {
+  final DocxDocument doc = DocxDocument();
+  final String h1 = doc.styles.ensure(DocxBuiltInStyle.heading1);
+  final String h2 = doc.styles.ensure(DocxBuiltInStyle.heading2);
+  final String h3 = doc.styles.ensure(DocxBuiltInStyle.heading3);
+  doc.styles.add(
+    DocxStyle(
+      type: DocxStyleType.paragraph,
+      id: 'OzelBaslik',
+      name: 'Özel Başlık',
+      basedOn: h2,
+      quickFormat: true,
+    ),
+  );
+  final DocxBody body = doc.body;
+  while (body.blocks.isNotEmpty) {
+    body.removeBlockAt(0);
+  }
+  body.addParagraph();
+  body.addParagraph('Giriş').style = h1;
+  body.addParagraph('Amaç').style = h2;
+  body.addParagraph('Ayrıntı').style = h3;
+  body.addParagraph('İki satırlı\nbaşlık').style = h1;
+  body.addParagraph().style = h1;
+  final DocxTable table = body.addTable(columns: 1)
+    ..addRow(<String>['Tablodaki başlık']);
+  (table.rows.single.cells.single.blocks.single as DocxParagraph).style = h2;
+  body.addParagraph('Özel stilli başlık').style = 'OzelBaslik';
+  body.addParagraph('Son');
+  Directory(dir).createSync(recursive: true);
+  final String path = '$dir/contents_start.docx';
+  File(path).writeAsBytesSync(doc.save().bytes);
+  return path;
 }
 
 /// What one file asks of Word: `w:updateFields` in the settings, `w:dirty`
