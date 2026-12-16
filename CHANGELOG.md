@@ -392,6 +392,14 @@
   template fill report, and `templateValueNotInList`, for a value a drop-down
   does not list.
 
+#### Phase 4, DOCX table of contents, D8 (the template fill)
+
+- A `DocxTemplate` fill makes the entries of a table of contents anew when it
+  changed the headings the table lists, and has Word ask to update the page
+  numbers. `DocxTemplateOptions.contentsUpdate` (`DocxContentsUpdate`) chooses
+  only the entries, or neither. The entries count against `maxCopies`, and a
+  table that cannot be updated warns `templateContentsNotUpdated`.
+
 #### Phase 4, DOCX table of contents, D8 (creating and updating)
 
 - `DocxBody.insertTableOfContents` adds a table of contents of the document's

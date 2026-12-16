@@ -763,9 +763,25 @@ Milestone P2, creating and updating:
   "Klasik" are not copied.
 - `tool/edit_docx.dart` updates every table it can and adds one.
 
+Milestone P3, the template fill:
+
+- **`DocxTemplate` updates the tables whose headings it changed**, as its last
+  step and in its one change. `DocxTemplateOptions.contentsUpdate` is
+  `entriesAndAskWord` (the default, which also sets `updateFieldsOnOpen`),
+  `entries` or `none`.
+- **A table stays as it was** when the fill changed none of its headings, also
+  when it was wrong before: `updateEntries` corrects that.
+- **A table in a repeated section** comes once per copy, and each lists every
+  heading of the whole document, as Word's does.
+- **The fill never fails over a table.** One it cannot make anew stays, with
+  the warning `templateContentsNotUpdated`.
+- `tool/fill_docx.dart` accepts, in a document with a table, a changed
+  `w:updateFields` and added styles, and nothing else in those two parts.
+
 The rules are in "Tables of contents (D8)" below.
 
-- **Not yet:** refreshing a table in a template fill.
+- **Not yet:** the D8 fixtures, the fuzz of tables of contents and the owner's
+  Word check.
 
 ## Known gaps
 
@@ -1960,6 +1976,11 @@ What D7's P1 and P2 do, and the template fill in and of controls of its P3
 | The tab of the page numbers | one right tab with dots, 10 twips inside the width of the text: the page's of the section the table stands in, the column's (the first, when they differ) or the cell's less its margins; unknown there, the old tab stays | Word's own distance: 9062 of 9072 twips | `test/docx/model/table_of_contents_write_test.dart`, group "the tab of the page number", and group "updateEntries" |
 | What stays | the `begin` and `end` marks, the instruction, text before and after the field, a section break at its end, the title, the control, and a bookmark whose other half is outside the table. The paragraph of the `end` stays when it held no entry, as Word writes it; otherwise the last entry takes the `end`, as LibreOffice writes it | an update may lose nothing that is not an entry | the same file, group "updateEntries" |
 | A table without headings | one empty paragraph that holds the field | the next update finds it | the same file |
+| When a fill updates a table | when the headings of its range, as text and level in order, differ before and after the fill; a table it does not update keeps its entries and page numbers, and a fill that changes no heading touches neither the styles nor the settings part | a table's page numbers are Word's, and are lost by an update | `test/docx/template/contents_fill_test.dart` ("a fill that changes no heading leaves the table and its numbers", "a table whose range the change is not in stays") |
+| Tags in the entries | not filled; the warnings about them are left out for a table that was updated, as the entry is gone, and stay for every other | a tag in an entry repeats the one in its heading | the same file ("an updated table warns about no tag", "of two tables only the one left warns") |
+| Tables and headings in sections | a copy of a table is a table of its own (its field marks are not shared), and lists the whole document; a removed section takes its headings out of the list, and its table goes without a warning; a repeated heading has a bookmark per copy. `templateRepeatDroppedAnnotation` is left out when the copies dropped only `_Toc…` bookmarks and a table was updated | Word lists the document wherever the table stands; the update makes those bookmarks anew | the same file, group "tables and headings in sections" |
+| The limit | the entries of every table count against `maxCopies`, after the copies of the sections; a table that would pass it keeps what it has and warns `templateLimitExceeded` with its instruction | a small template must not grow with the square of its data | the same file ("a table in a repeated section stops at maxCopies", "a table and a heading in a section repeated 10,000 times") |
+| A table the fill cannot update | `canUpdate` is `false`, it shares a paragraph with a table updated before it, or the styles or the settings part cannot be read: it stays and warns `templateContentsNotUpdated` with its instruction. When the styles part cannot be read, Word is not asked either | the step never fails a fill, and what cannot be read is found before anything is written | the same file |
 
 ## Port map
 
