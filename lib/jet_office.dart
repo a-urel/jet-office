@@ -261,9 +261,11 @@
 /// inline picture. The template opens once and [DocxTemplate.fill] makes a
 /// new document per call; [DocxTemplate.fillDocument] fills a
 /// [DocxDocument] in place as one edit. [DocxTemplate.tags] lists every tag
-/// as a [DocxTemplateTag] of a [DocxTemplateTagKind]. What cannot be filled
-/// stays as written and is reported as a [DocxWarning] whose code starts
-/// with `template`.
+/// as a [DocxTemplateTag] of a [DocxTemplateTagKind]. A table of contents
+/// whose headings the fill changed gets its entries anew
+/// ([DocxTemplateOptions.contentsUpdate], a [DocxContentsUpdate]). What
+/// cannot be filled stays as written and is reported as a [DocxWarning] whose
+/// code starts with `template`.
 ///
 /// This file is the whole public API. Everything under `lib/src/` is private,
 /// and a type is public only once it is exported here.
@@ -288,6 +290,7 @@
 /// @docImport 'src/docx/model/table_properties.dart';
 /// @docImport 'src/docx/read_exception.dart';
 /// @docImport 'src/docx/read_limits.dart';
+/// @docImport 'src/docx/template/contents.dart';
 /// @docImport 'src/docx/template/template.dart';
 /// @docImport 'src/docx/warnings.dart';
 /// @docImport 'src/office_charts/docx_charts.dart';
