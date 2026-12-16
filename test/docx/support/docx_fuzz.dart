@@ -52,7 +52,8 @@ export '../../support/fuzz_mutations.dart'
 /// `localizedWordDocx()` with Word's styles part (Turkish ids, `w14` and
 /// `w15` content) and numbering part, then every fixture of
 /// `docxFixtures()` (the `d3_*` and `d4_*` fixtures and `c3_charts`,
-/// `c3_floating` and `c3_template_filled` among them; not those of
+/// `c3_floating`, `c3_template_filled`, `d7_controls` and
+/// `d7_template_filled` among them; not those of
 /// [_notFuzzed]), `tables_by_hand`,
 /// the document of `tablesByHandDocx()` with every element the table values
 /// read, `sections_by_hand`, the document of `sectionsByHandDocx()` with
@@ -85,10 +86,17 @@ List<({String name, Uint8List bytes})> docxFuzzCorpus() =>
 
 /// The fixtures the corpus leaves out: two of C3's, whose charts the others
 /// cover (`c3_charts`, `c3_floating`, `c3_template_filled` and
-/// `charts_by_hand`; the template fuzz takes `c3_template`). Each entry
+/// `charts_by_hand`; the template fuzz takes `c3_template`), and two of D7's,
+/// whose controls `d7_controls` and `d7_template_filled` cover (the template
+/// fuzz takes `d7_template`). Each entry
 /// dilutes the share of the others' parts, and with every C3 fixture the
 /// gate's seeds left part names unmutated below about 3,000 cases a seed.
-const Set<String> _notFuzzed = <String>{'c3_options', 'c3_template'};
+const Set<String> _notFuzzed = <String>{
+  'c3_options',
+  'c3_template',
+  'd7_built',
+  'd7_template',
+};
 
 /// `localizedWordDocx()` with `wordStylesXml` as its styles part (Turkish
 /// ids; `w14` and `w15` declared and used) and `wordNumberingXml` as a
@@ -390,6 +398,42 @@ Iterable<FuzzCase> docxFuzzCases(int seed, int count) {
   );
 }
 
+/// Cases for the parts of the corpus that the seeded ones left alone: for each
+/// part name not in [mutated], five mutations of that part, one by each
+/// operation on bytes, in the first entry that has it.
+///
+/// A small part of one entry among fifty is chosen seldom: to reach one 80 byte
+/// picture by chance took over 3,000 cases a seed. These make sure that every
+/// part is mutated without that cost. Their seed is 0.
+Iterable<FuzzCase> docxRarePartCases(Set<String> mutated) sync* {
+  final Xorshift32 random = Xorshift32(0);
+  final Set<String> seen = mutated.toSet();
+  int index = 0;
+  for (final ({String name, Uint8List bytes}) entry in docxFuzzCorpus()) {
+    final Map<String, Uint8List> parts = readXlsxBytes(entry.bytes);
+    for (final String name in parts.keys) {
+      if (!seen.add(name)) continue;
+      for (int operation = 0; operation < 5; operation++) {
+        final (String what, List<int> bytes) = mutateBytes(
+          parts[name]!,
+          operation,
+          random,
+          _tokens,
+        );
+        yield (
+          seed: 0,
+          index: index++,
+          mutation: '${entry.name} $name: $what',
+          bytes: buildZipOrdered(<(String, List<int>)>[
+            for (final MapEntry<String, Uint8List> e in parts.entries)
+              (e.key, e.key == name ? bytes : e.value),
+          ], store: true),
+        );
+      }
+    }
+  }
+}
+
 /// Opens [bytes], renders every warning in English, German and Turkish,
 /// reads the body, the styles, the numbering and the document properties
 /// with every typed property, every picture, hyperlink and bookmark, edits
@@ -410,6 +454,11 @@ Iterable<FuzzCase> docxFuzzCases(int seed, int count) {
 /// rethrown after the save and the reopen. Anything else thrown by `open`
 /// or those steps is a defect and propagates at once.
 ///
+/// Every content control of what loaded is read and edited
+/// ([docxEditControls]): its title, tag, lock and value, where only the
+/// [StateError]s and [ArgumentError]s the setters document may come out, and
+/// the saved body must hold every control with the values the model had.
+///
 /// Every chart of what loaded is read (its frame, view and typed form), then
 /// the body's are resized, replaced and removed in turn ([docxEditCharts]);
 /// nothing may come out of those edits. Every table of what loaded is read
@@ -426,7 +475,7 @@ Iterable<FuzzCase> docxFuzzCases(int seed, int count) {
 /// `numbering.addBulletList()` run before the save. When the properties
 /// loaded, they are set to [fuzzProperties]. A paragraph added to the body
 /// and the one added to the last section's footer each get a picture, a
-/// chart ([fuzzChart]), a bookmark pair and two hyperlinks (`_addInlines`).
+/// chart ([fuzzChart]), a content control of each kind, a bookmark pair and two hyperlinks (`_addInlines`).
 ///
 /// The model makes nothing worse: `save()` may throw nothing, the saved
 /// bytes must open, and their body, styles and numbering must load unless
@@ -477,6 +526,7 @@ void exerciseDocx(Uint8List bytes) {
     _walk(blocks!);
     docxEditCharts(blocks!);
     docxEditTables(blocks!);
+    docxEditControls(blocks!);
     final DocxParagraph added = body!.addParagraph('x')..addRun('y');
     linkAdded = _addInlines(added, stylesReadable: styles != null, refused);
     final ({
@@ -509,6 +559,9 @@ void exerciseDocx(Uint8List bytes) {
       warning.message(locale);
     }
   }
+  final List<String>? controls = blocks == null
+      ? null
+      : docxControlValues(body!);
   Uint8List saved;
   try {
     saved = doc.save().bytes;
@@ -545,6 +598,7 @@ void exerciseDocx(Uint8List bytes) {
     propertiesSet: propertiesSet,
     linkAdded: linkAdded,
     footerLinked: storyEdit != null && footerLinks,
+    controls: controls,
   );
   if (first != null) throw first!;
 }
@@ -572,8 +626,8 @@ const String fuzzUrl = 'https://example.com/fuzz';
 const String fuzzBookmark = 'Fuzz_mark';
 
 /// Adds to [paragraph] a picture of `png4x2`, a bookmark pair named
-/// [fuzzBookmark] around it, a chart of [fuzzChart] named [fuzzChartName]
-/// and, unless the styles could not be read, hyperlinks to
+/// [fuzzBookmark] around it, a chart of [fuzzChart] named [fuzzChartName], a
+/// content control of each kind ([_addControls]) and, unless the styles could not be read, hyperlinks to
 /// [fuzzUrl] and to that bookmark, then a picture inside nothing else.
 ///
 /// Nothing of it may throw, except [DocxReadException] from a hyperlink when
@@ -593,6 +647,7 @@ bool _addInlines(
   );
   paragraph.addBookmarkEnd(start);
   paragraph.addChart(DocxChart(fuzzChart, name: fuzzChartName));
+  _addControls(paragraph);
   try {
     paragraph
       ..addHyperlink('link', url: fuzzUrl, tooltip: 'Fuzz')
@@ -683,6 +738,7 @@ _sections(
         continue;
       }
       _walk(blocks!);
+      docxEditControls(blocks!);
       _fields(blocks!, fields);
     }
   }
@@ -721,6 +777,7 @@ _sections(
 void _fields(List<DocxBlock> blocks, List<DocxField> out) {
   void inline(DocxInline i) {
     if (i is DocxHyperlink) i.inlines.forEach(inline);
+    if (i is DocxInlineContentControl) i.inlines.forEach(inline);
     if (i is! DocxField) return;
     out.add(i);
     i.result.forEach(inline);
@@ -728,6 +785,7 @@ void _fields(List<DocxBlock> blocks, List<DocxField> out) {
 
   for (final DocxBlock block in blocks) {
     if (block is DocxParagraph) block.inlines.forEach(inline);
+    if (block is DocxBlockContentControl) _fields(block.blocks.toList(), out);
     if (block is! DocxTable) continue;
     for (final DocxTableRow row in block.rows) {
       for (final DocxTableCell cell in row.cells) {
@@ -762,6 +820,11 @@ void _walk(List<DocxBlock> blocks) {
       _table(block);
       continue;
     }
+    if (block is DocxBlockContentControl) {
+      _controlValue(block);
+      _walk(block.blocks.toList());
+      continue;
+    }
     if (block is! DocxParagraph) continue;
     block.text;
     block.style;
@@ -771,7 +834,8 @@ void _walk(List<DocxBlock> blocks) {
 }
 
 /// Reads [inline] and, for a field, its instruction and what is in its result,
-/// and for a hyperlink, its url, anchor, tooltip and inlines.
+/// for a hyperlink, its url, anchor, tooltip and inlines, and for a content
+/// control, its members and inlines.
 void _inline(DocxInline inline) {
   inline.text;
   inline.toString();
@@ -788,6 +852,10 @@ void _inline(DocxInline inline) {
   }
   if (inline is DocxHyperlink) {
     <Object?>[inline.url, inline.anchor, inline.tooltip].toString();
+    inline.inlines.forEach(_inline);
+  }
+  if (inline is DocxInlineContentControl) {
+    _controlValue(inline);
     inline.inlines.forEach(_inline);
   }
   if (inline is! DocxRun) return;
@@ -871,12 +939,14 @@ int docxEditCharts(List<DocxBlock> blocks) {
   void inline(DocxInline i) {
     if (i is DocxRun) run(i);
     if (i is DocxHyperlink) i.inlines.forEach(inline);
+    if (i is DocxInlineContentControl) i.inlines.toList().forEach(inline);
     if (i is DocxField) i.result.forEach(inline);
   }
 
   void walk(List<DocxBlock> blocks) {
     for (final DocxBlock block in blocks) {
       if (block is DocxParagraph) block.inlines.toList().forEach(inline);
+      if (block is DocxBlockContentControl) walk(block.blocks.toList());
       if (block is! DocxTable) continue;
       for (final DocxTableRow row in block.rows) {
         for (final DocxTableCell cell in row.cells) {
@@ -889,6 +959,196 @@ int docxEditCharts(List<DocxBlock> blocks) {
   walk(blocks);
   return n;
 }
+
+/// Every member of [control], as one line. Reading them throws nothing.
+String _controlValue(DocxContentControl control) => <Object?>[
+  control.type.name,
+  control.title,
+  control.tag,
+  control.lock.name,
+  control.isShowingPlaceholder,
+  control.isBound,
+  control.isChecked,
+  control.date,
+  control.text,
+  for (final DocxContentControlItem item in control.items)
+    '${item.text}=${item.value}',
+].toString();
+
+/// The values of every content control of [body], in document order, all but
+/// its id, which a save may give it anew.
+List<String> docxControlValues(DocxBody body) => <String>[
+  for (final DocxContentControl c in body.contentControls) _controlValue(c),
+];
+
+/// Edits every content control of [blocks] (those in cells and in other
+/// controls included): its title, its tag, its lock and its value, by the
+/// setter of its kind. A control that holds others keeps its content every
+/// second time, so theirs are saved too. Every setter that is not of its kind
+/// must throw [StateError] and change nothing.
+///
+/// Only the documented errors are taken, each where it is documented: anything
+/// else propagates, and a value that does not read back, a control that still
+/// shows a prompt or is still bound after a write is a [StateError]. Returns
+/// how many controls got a value.
+int docxEditControls(List<DocxBlock> blocks) {
+  int n = 0;
+  int edits = 0;
+
+  void refused(DocxContentControl c, String what, void Function() edit) {
+    final String before = _controlValue(c);
+    try {
+      edit();
+    } on StateError {
+      if (_controlValue(c) == before) return;
+      throw StateError('$what was refused but changed the control');
+    }
+    throw StateError('$what took on a ${c.type.name} control');
+  }
+
+  void check(DocxContentControl c, bool holds, String what) {
+    if (!holds || c.isShowingPlaceholder || c.isBound) {
+      throw StateError('$what did not take: ${_controlValue(c)}');
+    }
+    edits++;
+  }
+
+  void edit(DocxContentControl c, {required bool holdsControls}) {
+    final int turn = n++;
+    c
+      ..title = turn.isEven ? 'T$turn' : null
+      ..tag = turn % 3 == 0 ? null : 'tag$turn'
+      ..lock = DocxContentControlLock
+          .values[turn % DocxContentControlLock.values.length];
+    final DocxContentControlType type = c.type;
+    final bool list =
+        type == DocxContentControlType.comboBox ||
+        type == DocxContentControlType.dropDownList;
+    final bool date = type == DocxContentControlType.date;
+    final bool text =
+        list ||
+        date ||
+        type == DocxContentControlType.plainText ||
+        type == DocxContentControlType.richText;
+    final bool box = type == DocxContentControlType.checkBox;
+    if (!text) refused(c, 'setText', () => c.setText('x'));
+    if (!list) refused(c, 'selectItem', () => c.selectItem('x'));
+    if (!date) refused(c, 'setDate', () => c.setDate(DateTime(2026, 12, 16)));
+    if (!box) refused(c, 'isChecked', () => c.isChecked = true);
+    if (holdsControls && turn.isOdd) return;
+    if (box) {
+      final bool value = !c.isChecked!;
+      c.isChecked = value;
+      check(c, c.isChecked == value, 'isChecked');
+    } else if (date) {
+      c.setDate(DateTime(2026, 12, 16, 13, 45));
+      check(c, c.date == DateTime.utc(2026, 12, 16), 'setDate');
+    } else if (list && c.items.isNotEmpty) {
+      final DocxContentControlItem item = c.items.last;
+      c.selectItem(item.text);
+      check(c, true, 'selectItem');
+    } else if (type == DocxContentControlType.dropDownList) {
+      try {
+        c.selectItem('x');
+      } on ArgumentError {
+        return;
+      }
+      throw StateError('selectItem took an item the list does not have');
+    } else if (text) {
+      c.setText(turn.isEven ? 'set $turn' : 'first\nsecond');
+      check(
+        c,
+        c.text == (turn.isEven ? 'set $turn' : 'first\nsecond'),
+        'setText',
+      );
+    }
+  }
+
+  // Each returns whether what it walked holds a control.
+  bool inline(DocxInline i) {
+    final List<DocxInline> held = switch (i) {
+      DocxHyperlink() => i.inlines,
+      DocxField() => i.result,
+      DocxInlineContentControl() => i.inlines,
+      _ => const <DocxInline>[],
+    };
+    bool found = false;
+    for (final DocxInline h in held.toList()) {
+      if (inline(h)) found = true;
+    }
+    if (i is! DocxInlineContentControl) return found;
+    edit(i, holdsControls: found);
+    return true;
+  }
+
+  bool walk(List<DocxBlock> blocks) {
+    bool found = false;
+    for (final DocxBlock block in blocks) {
+      switch (block) {
+        case DocxParagraph():
+          for (final DocxInline i in block.inlines.toList()) {
+            if (inline(i)) found = true;
+          }
+        case DocxTable():
+          for (final DocxTableRow row in block.rows) {
+            for (final DocxTableCell cell in row.cells) {
+              if (walk(cell.blocks.toList())) found = true;
+            }
+          }
+        case DocxBlockContentControl():
+          edit(block, holdsControls: walk(block.blocks.toList()));
+          found = true;
+        case DocxOpaqueBlock():
+          break;
+      }
+    }
+    return found;
+  }
+
+  walk(blocks);
+  return edits;
+}
+
+/// Adds to [paragraph] a content control of each kind the model creates, with
+/// [fuzzControlTitle] as title; nothing of it may throw.
+void _addControls(DocxParagraph paragraph) {
+  const List<DocxContentControlItem> items = <DocxContentControlItem>[
+    DocxContentControlItem('One', value: '1'),
+    DocxContentControlItem('Two', value: '2'),
+  ];
+  for (final DocxNewContentControl control in <DocxNewContentControl>[
+    DocxNewContentControl.plainText('a\nb', title: fuzzControlTitle),
+    DocxNewContentControl.richText('rich', title: fuzzControlTitle),
+    DocxNewContentControl.checkBox(checked: true, title: fuzzControlTitle),
+    DocxNewContentControl.dropDownList(
+      items,
+      selected: '2',
+      title: fuzzControlTitle,
+    ),
+    DocxNewContentControl.comboBox(items, text: 'x', title: fuzzControlTitle),
+    DocxNewContentControl.date(
+      DateTime(2026, 12, 16),
+      format: 'dd.MM.yyyy',
+      language: 'tr-TR',
+      title: fuzzControlTitle,
+    ),
+  ]) {
+    paragraph.addContentControl(control);
+  }
+}
+
+/// The title of the content controls the walk adds.
+const String fuzzControlTitle = 'Fuzz control';
+
+/// What the controls [_addControls] adds show, in order.
+const List<String> _controlTexts = <String>[
+  'a\nb',
+  'rich',
+  '\u2612',
+  'Two',
+  'x',
+  '16.12.2026',
+];
 
 /// Reads every typed property of [table], its rows and its cells, and walks
 /// the blocks of each cell, nested tables included.
@@ -936,6 +1196,13 @@ void _table(DocxTable table) {
   int rows = 0;
   int merges = 0;
   for (final DocxBlock block in blocks) {
+    if (block is DocxBlockContentControl) {
+      final ({int rows, int merges}) held = docxEditTables(
+        block.blocks.toList(),
+      );
+      rows += held.rows;
+      merges += held.merges;
+    }
     if (block is! DocxTable) continue;
     final int columns = block.gridColumnsPt?.length ?? 0;
 
@@ -1076,7 +1343,7 @@ void _run(DocxRunProperties r) => <Object?>[
 ].toString();
 
 /// Throws a [StateError] unless [blocks] of the saved [story] hold the
-/// picture, the chart (typed) and the bookmark that [_addInlines] added and, when [linkAdded],
+/// picture, the chart (typed), the content controls and the bookmark that [_addInlines] added and, when [linkAdded],
 /// its hyperlink to [fuzzUrl].
 void _checkAdded(
   String story,
@@ -1087,10 +1354,15 @@ void _checkAdded(
   bool chart = false;
   bool bookmark = false;
   bool link = false;
+  final List<String> controls = <String>[];
   void inline(DocxInline i) {
     if (i is DocxBookmarkStart && i.name == fuzzBookmark) bookmark = true;
     if (i is DocxHyperlink) {
       if (i.url == fuzzUrl) link = true;
+      i.inlines.forEach(inline);
+    }
+    if (i is DocxInlineContentControl) {
+      if (i.title == fuzzControlTitle) controls.add(i.text);
       i.inlines.forEach(inline);
     }
     if (i is DocxField) i.result.forEach(inline);
@@ -1114,6 +1386,7 @@ void _checkAdded(
   void walk(List<DocxBlock> blocks) {
     for (final DocxBlock block in blocks) {
       if (block is DocxParagraph) block.inlines.forEach(inline);
+      if (block is DocxBlockContentControl) walk(block.blocks.toList());
       if (block is! DocxTable) continue;
       for (final DocxTableRow row in block.rows) {
         for (final DocxTableCell cell in row.cells) {
@@ -1124,6 +1397,9 @@ void _checkAdded(
   }
 
   walk(blocks);
+  if ('$controls' != '$_controlTexts') {
+    throw StateError('the saved $story holds the added controls $controls');
+  }
   if (!picture || !chart || !bookmark || (linkAdded && !link)) {
     throw StateError(
       'the saved $story lacks what was added: picture $picture, '
@@ -1142,6 +1418,9 @@ void _checkAdded(
 /// section index; the section added by the walk, at [sectionCount] or later,
 /// inherits from the last one read).
 ///
+/// When [controls] is not null the body's content controls must read back
+/// with those values ([docxControlValues]).
+///
 /// When [ensuredId] is not null the styles must hold that id; when
 /// [instancesAfter] is not null the numbering must list that many
 /// instances.
@@ -1158,6 +1437,7 @@ void _reopen(
   required bool propertiesSet,
   required bool linkAdded,
   required bool footerLinked,
+  required List<String>? controls,
 }) {
   final DocxDocument again;
   try {
@@ -1179,6 +1459,14 @@ void _reopen(
     final List<DocxBlock> blocks = again.body.blocks.toList();
     _walk(blocks);
     if (bodyReadable) _checkAdded('body', blocks, linkAdded: linkAdded);
+    if (controls == null) return;
+    final List<String> read = docxControlValues(again.body);
+    for (int i = 0; i < controls.length || i < read.length; i++) {
+      final String? before = controls.elementAtOrNull(i);
+      final String? after = read.elementAtOrNull(i);
+      if (before == after) continue;
+      throw StateError('content control $i was $before and reads $after');
+    }
   });
   if (footerLinked) {
     try {

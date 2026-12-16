@@ -8,6 +8,7 @@ import '../support/event_loop.dart';
 import '../support/read_xlsx.dart';
 import '../support/timing.dart';
 import 'support/charts_document.dart';
+import 'support/d7_documents.dart';
 import 'support/docx_fuzz.dart';
 import 'support/drawings_document.dart';
 import 'support/table_document.dart';
@@ -72,6 +73,8 @@ const Map<String, ({int length, int adler32})> _corpus =
       'c3_charts': (length: 126813, adler32: 2927380655),
       'c3_floating': (length: 43117, adler32: 2858338705),
       'c3_template_filled': (length: 73659, adler32: 1069765229),
+      'd7_controls': (length: 37383, adler32: 455188549),
+      'd7_template_filled': (length: 35061, adler32: 802719494),
       'tables_by_hand': (length: 9996, adler32: 2530907752),
       'sections_by_hand': (length: 10839, adler32: 3271755158),
       'drawings_by_hand': (length: 18633, adler32: 842550552),
@@ -182,6 +185,19 @@ void main() {
     expect(charts[4].view, isNull);
     expect(docxEditCharts(blocks), 6);
     expect(() => doc.save(), returnsNormally);
+  });
+
+  test('the content control edits take on d7_controls, and the saved file '
+      'holds them', () {
+    final DocxDocument doc = DocxDocument.open(d7ControlsDocx());
+    final int controls = doc.body.contentControls.length;
+    expect(controls, greaterThan(15));
+    final int edits = docxEditControls(doc.body.blocks.toList());
+    expect(edits, greaterThan(10));
+    expect(
+      docxControlValues(DocxDocument.open(doc.save().bytes).body),
+      docxControlValues(doc.body),
+    );
   });
 
   test('the table edits take on tables_by_hand', () {
@@ -345,7 +361,8 @@ void main() {
     }
   });
 
-  test('every part name is mutated in some corpus entry', () {
+  test('every part name is mutated in some corpus entry, those no seed reaches '
+      'by cases of their own', () {
     final Set<String> parts = <String>{
       for (final ({String name, Uint8List bytes}) entry in docxFuzzCorpus())
         ...docxCorpusPartNames(entry.bytes),
@@ -355,7 +372,25 @@ void main() {
         for (final FuzzCase c in docxFuzzCases(seed, _cases))
           ?mutatedPart(c.mutation),
     };
-    expect(parts.difference(mutated), isEmpty);
+    final Set<String> rare = parts.difference(mutated);
+    printOnFailure('$rare');
+    // The seeds must reach nearly all of them; raise `_cases` otherwise.
+    expect(rare.length, lessThanOrEqualTo(5));
+    final List<FuzzCase> cases = docxRarePartCases(mutated).toList();
+    expect(<String?>{
+      for (final FuzzCase c in cases) mutatedPart(c.mutation),
+    }, rare);
+    final List<String> failures = <String>[];
+    for (final FuzzCase c in cases) {
+      try {
+        exerciseDocx(c.bytes);
+      } on DocxReadException {
+        // A file problem, reported as the document promises.
+      } on Object catch (e) {
+        failures.add('rare case ${c.index} (${c.mutation}): $e');
+      }
+    }
+    expect(failures, isEmpty);
   });
 
   // One test per seed, so the timeout bounds one seed's cases: all four

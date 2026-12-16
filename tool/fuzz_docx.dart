@@ -2,8 +2,8 @@
 /// quality gate's.
 ///
 /// ```bash
-/// dart run tool/fuzz_docx.dart [--template] [--seeds 1-20] [--cases 500]
-///     [--verbose]
+/// dart run tool/fuzz_docx.dart [--template | --grammar] [--seeds 1-20]
+///     [--cases 500] [--verbose]
 /// ```
 ///
 /// For every seed of the inclusive range `--seeds` (default `1-20`, or a
@@ -20,7 +20,7 @@
 /// case is written to stderr as `seed <s> case <i> (<mutation>)` before it
 /// runs, so the last line names the case that never came back.
 ///
-/// The quality gate runs seeds 1 to 4 with 1400 cases each
+/// The quality gate runs seeds 1 to 4 with 1900 cases each
 /// (`test/docx/fuzz_test.dart`).
 ///
 /// With `--template` it fuzzes `DocxTemplate` instead (decision 0024, T1): the
@@ -29,24 +29,47 @@
 /// their text), each run through `exerciseTemplate`, which `templateFuzzCases(s,
 /// i + 1)` reproduces. The quality gate runs seeds 1 to 4 with 300 cases each
 /// (`test/docx/template/template_fuzz_test.dart`).
+///
+/// With `--grammar` it runs `DocxTemplate` over random templates instead of
+/// mutated ones (plan D7): those of `grammarCases`
+/// (`test/docx/support/template_grammar.dart`), well-formed documents whose
+/// content controls, sections, fields and tables hold each other at random.
+/// Each must fill, and come back unchanged from data that names nothing; as
+/// they are well formed, a `DocxReadException` is a failure too. The quality
+/// gate runs seeds 1 to 4 with 250 documents each
+/// (`test/docx/template/template_grammar_fuzz_test.dart`).
 library;
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:jet_office/jet_office.dart';
 
 import '../test/docx/support/docx_fuzz.dart';
 import '../test/docx/support/template_fuzz.dart'
     show exerciseTemplate, templateFuzzCases;
+import '../test/docx/support/template_grammar.dart' show grammarCases;
 import 'src/fuzz_run.dart';
 
+/// What a run fuzzes.
+enum _Mode {
+  /// `DocxDocument`, over mutated files.
+  document,
+
+  /// `DocxTemplate`, over mutated templates (`--template`).
+  template,
+
+  /// `DocxTemplate`, over templates of a grammar (`--grammar`).
+  grammar,
+}
+
 void main(List<String> args) {
-  final ({int first, int last, int cases, bool verbose, bool template})?
-  options = _parse(args);
+  final ({int first, int last, int cases, bool verbose, _Mode mode})? options =
+      _parse(args);
   if (options == null) {
     stderr.writeln(
-      'Usage: dart run tool/fuzz_docx.dart [--template] [--seeds 1-20] '
-      '[--cases 500] [--verbose]',
+      'Usage: dart run tool/fuzz_docx.dart [--template | --grammar] '
+      '[--seeds 1-20] [--cases 500] [--verbose]',
     );
     exitCode = 64;
     return;
@@ -57,9 +80,21 @@ void main(List<String> args) {
     last: options.last,
     cases: options.cases,
     verbose: options.verbose,
-    exercise: options.template ? exerciseTemplate : exerciseDocx,
-    generate: options.template ? templateFuzzCases : docxFuzzCases,
-    isRefusal: (Object e) => e is DocxReadException,
+    exercise: switch (options.mode) {
+      _Mode.document => exerciseDocx,
+      _Mode.template => exerciseTemplate,
+      _Mode.grammar => (Uint8List bytes) => exerciseTemplate(
+        bytes,
+        exact: true,
+      ),
+    },
+    generate: switch (options.mode) {
+      _Mode.document => docxFuzzCases,
+      _Mode.template => templateFuzzCases,
+      _Mode.grammar => grammarCases,
+    },
+    isRefusal: (Object e) =>
+        options.mode != _Mode.grammar && e is DocxReadException,
     out: stdout,
     err: stderr,
   );
@@ -74,18 +109,23 @@ void main(List<String> args) {
 
 /// The seed range and case count of [args], or `null` when they are not
 /// understood.
-({int first, int last, int cases, bool verbose, bool template})? _parse(
+({int first, int last, int cases, bool verbose, _Mode mode})? _parse(
   List<String> args,
 ) {
   int first = 1;
   int last = 20;
   int cases = 500;
   bool verbose = false;
-  bool template = false;
+  _Mode mode = _Mode.document;
   for (int i = 0; i < args.length; i += 2) {
-    if (args[i] == '--verbose' || args[i] == '--template') {
+    if (const <String>{
+      '--verbose',
+      '--template',
+      '--grammar',
+    }.contains(args[i])) {
       if (args[i] == '--verbose') verbose = true;
-      if (args[i] == '--template') template = true;
+      if (args[i] == '--template') mode = _Mode.template;
+      if (args[i] == '--grammar') mode = _Mode.grammar;
       i--;
       continue;
     }
@@ -108,11 +148,5 @@ void main(List<String> args) {
         return null;
     }
   }
-  return (
-    first: first,
-    last: last,
-    cases: cases,
-    verbose: verbose,
-    template: template,
-  );
+  return (first: first, last: last, cases: cases, verbose: verbose, mode: mode);
 }

@@ -9,12 +9,13 @@
 ///
 /// The mutations are those of `test/docx/support/docx_fuzz.dart` (the archive
 /// and byte mutations of `test/support/fuzz_mutations.dart` with the DOCX
-/// tokens, and the attribute mutation), and two of the template's own, on the
+/// tokens, and the attribute mutation), and those of the template's own, on the
 /// main, header and footer parts: [_insertTagText] puts `{{`, `}}`, `{{a}}` or
 /// a random tag body into the text of a `w:t`, [_insertSwitch] puts a
 /// field switch into the text of a `w:instrText`, and [_setAltText] sets a
 /// picture's alt text (`wp:docPr/@descr` or `@name`) to a tag, a part of one
-/// or a random tag body. Each text is inserted at a character boundary, so
+/// or a random tag body, and [_setControlTag] does the same to a content
+/// control's `w:tag`. Each text is inserted at a character boundary, so
 /// the part stays valid UTF-8.
 ///
 /// A seed gives the same cases on the VM and in a browser: the corpus is
@@ -38,6 +39,7 @@ import '../../fixtures/docx_fixtures.dart'
         t2ValuesTemplate;
 import '../../support/fuzz_mutations.dart';
 import '../../support/read_xlsx.dart';
+import 'd7_documents.dart' show d7Template;
 import 'docx_fuzz.dart'
     show docxAttributeMutation, docxFuzzTokens, docxRebuildStored;
 import 't3_documents.dart';
@@ -74,7 +76,9 @@ export '../../support/fuzz_mutations.dart' show FuzzCase, mutatedPart;
 /// `t3_anchored_template` (the template of `t3_anchored`: a floating logo
 /// placeholder in the header and a square-wrapped one in the body) and
 /// `c3_template` (`c3Template()`: a chart in a repeated block, copied once
-/// per item, C3), each rebuilt with stored entries, a chart's embedded
+/// per item, C3) and `d7_template` (`d7Template()`: content controls of every
+/// kind as placeholders, in the body, the header and a repeated row, D7),
+/// each rebuilt with stored entries, a chart's embedded
 /// workbook too.
 List<({String name, Uint8List bytes})> templateFuzzCorpus() =>
     <({String name, Uint8List bytes})>[
@@ -110,6 +114,7 @@ List<({String name, Uint8List bytes})> templateFuzzCorpus() =>
       (name: 't3_pictures_template', bytes: _rebuild(t3PicturesTemplate())),
       (name: 't3_anchored_template', bytes: _rebuild(t3AnchoredTemplate())),
       (name: 'c3_template', bytes: _rebuild(c3Template())),
+      (name: 'd7_template', bytes: _rebuild(d7Template())),
     ];
 
 /// A paragraph of one run of [text].
@@ -342,11 +347,73 @@ const List<String> _altTexts = <String>[
   );
 }
 
+/// The tags [_setControlTag] gives a content control, besides a random body:
+/// a list, a picture, an item, a check, a date, texts, the section's own item,
+/// and tags that are no placeholder.
+const List<String> _controlTags = <String>[
+  '{{a}}',
+  '{{logo}}',
+  '{{durum}}',
+  '{{onay}}',
+  '{{tarih}}',
+  '{{firma.unvan}}',
+  '{{.}}',
+  '{{kotu}}',
+  '{{',
+  '{{#a}}',
+  '{{a:0}}',
+  'x{{a}}',
+];
+
+/// Sets the `w:tag` of one `w:sdtPr` of [part] (added when absent) to one of
+/// [_controlTags], or to a random tag body of [_bodyAlphabet] between `{{` and
+/// `}}`; a part with no content control takes a tag text in a `w:t` instead
+/// ([_insertTagText]).
+(String, List<int>) _setControlTag(
+  String name,
+  Uint8List part,
+  Xorshift32 random,
+) {
+  final String text = latin1.decode(part);
+  final List<RegExpMatch> found = RegExp(
+    '<w:sdtPr>.*?</w:sdtPr>',
+    dotAll: true,
+  ).allMatches(text).toList();
+  if (found.isEmpty) return _insertTagText(name, part, random);
+  final RegExpMatch match = found[random.nextInt(found.length)];
+  final int pick = random.nextInt(_controlTags.length + 1);
+  final String value;
+  if (pick < _controlTags.length) {
+    value = _controlTags[pick];
+  } else {
+    final int length = 1 + random.nextInt(12);
+    final StringBuffer body = StringBuffer('{{');
+    for (int i = 0; i < length; i++) {
+      body.write(_bodyAlphabet[random.nextInt(_bodyAlphabet.length)]);
+    }
+    value = (body..write('}}')).toString();
+  }
+  final String escaped = value.replaceAll('"', '&quot;');
+  final RegExpMatch? existing = RegExp(
+    '<w:tag w:val="[^"]*"/>',
+  ).firstMatch(match.group(0)!);
+  final int cut = match.start + (existing?.start ?? '<w:sdtPr>'.length);
+  final int resume = match.start + (existing?.end ?? '<w:sdtPr>'.length);
+  return (
+    'set w:tag ${jsonEncode(value)} of w:sdtPr at ${match.start}',
+    <int>[
+      ...part.sublist(0, cut),
+      ...utf8.encode('<w:tag w:val="$escaped"/>'),
+      ...part.sublist(resume),
+    ],
+  );
+}
+
 /// The extra mutations of a case, after the eight of
 /// `test/support/fuzz_mutations.dart`: the DOCX attribute mutation once, the
-/// tag text insert three times, the switch insert twice and the alt text
-/// mutation twice, so about two cases in five change a tag, a field or a
-/// picture's alt text.
+/// tag text insert three times, the switch insert twice, the alt text
+/// mutation twice and the control tag mutation twice, so about half of the
+/// cases change a tag, a field, a picture's alt text or a control's tag.
 const List<PartMutation> _extra = <PartMutation>[
   docxAttributeMutation,
   _insertTagText,
@@ -356,6 +423,8 @@ const List<PartMutation> _extra = <PartMutation>[
   _insertSwitch,
   _setAltText,
   _setAltText,
+  _setControlTag,
+  _setControlTag,
 ];
 
 /// The first [count] cases of [seed], each one mutation of one corpus entry.

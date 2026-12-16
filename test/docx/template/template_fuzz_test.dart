@@ -25,10 +25,10 @@ const int _cases = 300;
 /// Adler-32 of every case's mutation and bytes, computed once on the VM. The
 /// Chrome leg compares it, which proves both get the same cases. A change to
 /// the corpus (the `t1_*`, `t2_*` and `t3_*` templates, `t3_pictures`,
-/// `t3_anchored`, `c3_template` and the fill data's pictures among them,
+/// `t3_anchored`, `c3_template`, `d7_template` and the fill data's pictures among them,
 /// `template_documents.dart`, `t3_documents.dart`, `sectionsByHand`), to the
 /// mutations or to the `package:archive` version resolved changes it.
-const int _casesDigest = 2146908150;
+const int _casesDigest = 1620812093;
 
 /// Adler-32 of [data], in arithmetic that stays exact in a browser.
 int _adler32(List<int> data) {
@@ -42,7 +42,7 @@ int _adler32(List<int> data) {
 }
 
 void main() {
-  test('the corpus is the twelve templates, and each opens and fills', () {
+  test('the corpus is the thirteen templates, and each opens and fills', () {
     final List<({String name, Uint8List bytes})> corpus = templateFuzzCorpus();
     expect(
       <String>[for (final c in corpus) c.name],
@@ -59,6 +59,7 @@ void main() {
         't3_pictures_template',
         't3_anchored_template',
         'c3_template',
+        'd7_template',
       ],
     );
     for (final ({String name, Uint8List bytes}) entry in corpus) {
@@ -77,48 +78,53 @@ void main() {
     expect(_adler32(utf8.encode(all.toString())), _casesDigest);
   });
 
-  test(
-    'the cases insert tags, switches and alt texts into the story parts',
-    () {
-      final List<String> mutations = <String>[
-        for (final int seed in _seeds)
-          for (final FuzzCase c in templateFuzzCases(seed, _cases)) c.mutation,
-      ];
+  test('the cases insert tags, switches, alt texts and control tags into the '
+      'story parts', () {
+    final List<String> mutations = <String>[
+      for (final int seed in _seeds)
+        for (final FuzzCase c in templateFuzzCases(seed, _cases)) c.mutation,
+    ];
+    expect(
+      mutations.where((String m) => m.contains(' in w:t at ')),
+      isNotEmpty,
+    );
+    expect(
+      mutations.where((String m) => m.contains(' in w:instrText at ')),
+      isNotEmpty,
+    );
+    expect(
+      mutations.where((String m) => m.contains('word/header1.xml: insert')),
+      isNotEmpty,
+    );
+    expect(
+      mutations.where((String m) => m.contains('word/footer1.xml: insert')),
+      isNotEmpty,
+    );
+    for (final String attribute in <String>['descr', 'name']) {
       expect(
-        mutations.where((String m) => m.contains(' in w:t at ')),
+        mutations.where(
+          (String m) => m.contains('word/document.xml: set $attribute '),
+        ),
         isNotEmpty,
+        reason: attribute,
       );
+    }
+    expect(
+      mutations.where((String m) => m.contains('word/header1.xml: set ')),
+      isNotEmpty,
+    );
+    for (final String part in <String>['document', 'header1']) {
       expect(
-        mutations.where((String m) => m.contains(' in w:instrText at ')),
+        mutations.where((String m) => m.contains('word/$part.xml: set w:tag ')),
         isNotEmpty,
+        reason: part,
       );
-      expect(
-        mutations.where((String m) => m.contains('word/header1.xml: insert')),
-        isNotEmpty,
-      );
-      expect(
-        mutations.where((String m) => m.contains('word/footer1.xml: insert')),
-        isNotEmpty,
-      );
-      for (final String attribute in <String>['descr', 'name']) {
-        expect(
-          mutations.where(
-            (String m) => m.contains('word/document.xml: set $attribute '),
-          ),
-          isNotEmpty,
-          reason: attribute,
-        );
-      }
-      expect(
-        mutations.where((String m) => m.contains('word/header1.xml: set ')),
-        isNotEmpty,
-      );
-      expect(
-        mutations.where((String m) => m.contains('"{{logo}}" of wp:docPr')),
-        isNotEmpty,
-      );
-    },
-  );
+    }
+    expect(
+      mutations.where((String m) => m.contains('"{{logo}}" of wp:docPr')),
+      isNotEmpty,
+    );
+  });
 
   // One test per seed, so the timeout bounds one seed's cases and not all
   // four, which passed it on a busy machine.
