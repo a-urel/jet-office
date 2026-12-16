@@ -2,8 +2,8 @@
 /// quality gate's.
 ///
 /// ```bash
-/// dart run tool/fuzz_docx.dart [--template | --grammar] [--seeds 1-20]
-///     [--cases 500] [--verbose]
+/// dart run tool/fuzz_docx.dart [--template | --grammar | --contents]
+///     [--seeds 1-20] [--cases 500] [--verbose]
 /// ```
 ///
 /// For every seed of the inclusive range `--seeds` (default `1-20`, or a
@@ -38,12 +38,22 @@
 /// unchanged from data that names nothing; as they are well formed, a `DocxReadException` is a failure too. The quality
 /// gate runs seeds 1 to 4 with 100 documents each
 /// (`test/docx/template/template_grammar_fuzz_test.dart`).
+///
+/// With `--contents` it updates the table of contents of random documents
+/// (plan D8): those of `contentsCases`
+/// (`test/docx/support/contents_random.dart`), in which text, bookmarks,
+/// sections, controls and tables stand around and in the field, each through
+/// `exerciseContents`, which checks that they stay. A `DocxReadException` is a
+/// failure here too. The quality gate runs seeds 1 to 4 with 150 documents each
+/// (`test/docx/model/contents_random_test.dart`).
 library;
 
 import 'dart:io';
 
 import 'package:jet_office/jet_office.dart';
 
+import '../test/docx/support/contents_random.dart'
+    show contentsCases, exerciseContents;
 import '../test/docx/support/docx_fuzz.dart';
 import '../test/docx/support/template_fuzz.dart'
     show exerciseTemplate, templateFuzzCases;
@@ -61,6 +71,10 @@ enum _Mode {
 
   /// `DocxTemplate`, over templates of a grammar (`--grammar`).
   grammar,
+
+  /// `DocxTableOfContents.updateEntries`, over random documents
+  /// (`--contents`).
+  contents,
 }
 
 void main(List<String> args) {
@@ -68,7 +82,7 @@ void main(List<String> args) {
       _parse(args);
   if (options == null) {
     stderr.writeln(
-      'Usage: dart run tool/fuzz_docx.dart [--template | --grammar] '
+      'Usage: dart run tool/fuzz_docx.dart [--template | --grammar | --contents] '
       '[--seeds 1-20] [--cases 500] [--verbose]',
     );
     exitCode = 64;
@@ -84,14 +98,17 @@ void main(List<String> args) {
       _Mode.document => exerciseDocx,
       _Mode.template => exerciseTemplate,
       _Mode.grammar => exerciseGrammar,
+      _Mode.contents => exerciseContents,
     },
     generate: switch (options.mode) {
       _Mode.document => docxFuzzCases,
       _Mode.template => templateFuzzCases,
       _Mode.grammar => grammarCases,
+      _Mode.contents => contentsCases,
     },
     isRefusal: (Object e) =>
-        options.mode != _Mode.grammar && e is DocxReadException,
+        (options.mode == _Mode.document || options.mode == _Mode.template) &&
+        e is DocxReadException,
     out: stdout,
     err: stderr,
   );
@@ -119,10 +136,12 @@ void main(List<String> args) {
       '--verbose',
       '--template',
       '--grammar',
+      '--contents',
     }.contains(args[i])) {
       if (args[i] == '--verbose') verbose = true;
       if (args[i] == '--template') mode = _Mode.template;
       if (args[i] == '--grammar') mode = _Mode.grammar;
+      if (args[i] == '--contents') mode = _Mode.contents;
       i--;
       continue;
     }
