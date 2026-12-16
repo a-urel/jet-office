@@ -599,7 +599,7 @@ final DocxResult result = DocxTemplate(bytes).fill(
 | Anchored placeholders | a floating picture (one `wp:anchor` showing one `pic:pic`, not inside `mc:AlternateContent`) is a placeholder by the same rule and filled the same way, except that its top-left anchor stays, so the picture shrinks toward its top-left corner; its wrapping, the wrap polygon included, stays; a drawing sized relative to the page keeps its size, as `stretch`. The public model gains no type (see "Pictures", "An anchored picture's image replaced") | Ruling 16; decision 0026, point 4 (the owner chose to swap anchored placeholders) | `test/docx/template/pictures_test.dart`, group "anchored" (every test, among them "stretch fills the box of a plain anchor exactly", "keepRatio keeps the side that would overflow, either one", "an anchor whose extent does not read takes the image's size", "a name that held the tag becomes Picture <id>, in a header"); `test/docx/template/template_test.dart` ("t3_anchored: floating placeholders show the data at their top-left") |
 | Stories | placeholders and picture values are filled in the body, cells, nested cells, headers and footers, as tags are; a placeholder in a footnote, endnote or comments part is found by the part scan and reported, not filled | Ruling 17 | `test/docx/template/pictures_test.dart` ("placeholders in a header, a cell, a nested cell and a hyperlink are filled"); `test/docx/template/opaque_scan_test.dart` ("the alt text of a drawing in a footnote is found") |
 | Deep data | `checkTemplateData` walks the data with a stack of its own, so data nested 100,000 deep is checked, and refused or taken, without a `StackOverflowError`; a path is built only for the message of the value it names. Nothing else changes | T3 plan Ruling 18: T1's check recursed, and very deep data overflowed the stack instead of throwing `ArgumentError` | `test/docx/template/values_test.dart` ("data nested 100,000 deep is checked without a stack overflow", "a shared structure is checked once, not once per path") |
-| Names | the template fill's public names are fixed: `DocxTemplate`, `DocxTemplateOptions`, `DocxTemplateTag`, `DocxTemplateTagKind`, `DocxTemplatePicture`, `DocxTemplatePictureFit` and their members, and the fourteen template codes of `DocxWarningCode` (`templateValueMissing`, `templateTagMalformed`, `templateSectionMalformed`, `templateValueNotText`, `templateValueNotPicture`, `templateFormatWarning`, `templateSwitchUnsupported`, `templateFieldNotTyped`, `templateTagInRevision`, `templateTagInContentControl`, `templateTagNotTyped`, `templateRepeatDroppedAnnotation`, `templateRemovalDroppedAnnotation`, `templateLimitExceeded`); a rename or removal is breaking from now on | decision 0026, point 6; decision 0027, point 5; the API review's findings | `test/docx/public_surface_test.dart` ("the template fill is exported"); `test/architecture/public_api_test.dart` |
+| Names | the template fill's public names are fixed: `DocxTemplate`, `DocxTemplateOptions`, `DocxTemplateTag`, `DocxTemplateTagKind`, `DocxTemplatePicture`, `DocxTemplatePictureFit` and their members, and the sixteen template codes of `DocxWarningCode` (`templateValueMissing`, `templateTagMalformed`, `templateSectionMalformed`, `templateValueNotText`, `templateValueNotPicture`, `templateFormatWarning`, `templateSwitchUnsupported`, `templateFieldNotTyped`, `templateTagInRevision`, `templateTagInContentControl`, `templateTagNotTyped`, `templateRepeatDroppedAnnotation`, `templateRemovalDroppedAnnotation`, `templateLimitExceeded`, since D7 `templateValueNotInList` and since D8 `templateContentsNotUpdated`), and since D8 `DocxContentsUpdate`; a rename or removal is breaking from now on | decision 0026, point 6; decision 0027, point 5; the API review's findings | `test/docx/public_surface_test.dart` ("the template fill is exported"); `test/architecture/public_api_test.dart` |
 
 ## What C3 does
 
@@ -780,8 +780,29 @@ Milestone P3, the template fill:
 
 The rules are in "Tables of contents (D8)" below.
 
-- **Not yet:** the D8 fixtures, the fuzz of tables of contents and the owner's
-  Word check.
+P3's proof: the four `d8_*` fixtures, tables of contents in the round trip, edit
+and fill tools, in the DOCX and the template fuzz, a run of random documents
+around one table, and the owner's Word check (`tool/write_d8_check.dart`,
+`docs/word-checks.md`, "D8"), which is open.
+
+**The open point: Word asks twice, at every open.** Only Word knows on which page
+a heading falls, and it fills that in only when a field is updated. With
+`updateFieldsOnOpen` a reader of the file sees a question ("Hayır", no, is the
+highlighted button) and then a window that offers the page numbers alone or the
+whole table, and sees both again at every open until the document is changed and
+saved; updating and saving alone does not end it (`docs/word-checks.md`, "D8
+probe"). A reader who answers no sees a table without page numbers. The owner
+keeps this as the default; a caller can clear the setting. Ways to spare the
+reader the windows, tracked in the public issue a-urel/jet-office#13:
+
+| Way | Spares | Costs | State |
+|---|---|---|---|
+| `w:dirty` on the `PAGEREF` fields alone | nothing: the same two windows | – | tried, not followed |
+| `w:updateFields` with the `TOC` field locked (`w:fldLock`) | perhaps the second window | the table cannot be updated by hand until it is unlocked, and gets no automatic heading numbers | not tried; not wanted for these costs |
+| page numbers the caller gives | both | the caller must know them, for instance from a PDF of the document; wrong where the reader's Word breaks pages elsewhere | idea |
+| a table without page numbers (the `\n` switch) | both | no page numbers, also on paper; the links work. Today `\n` is only kept | idea |
+| estimated page numbers | both | some are wrong, and a wrong number looks right | idea |
+| a layout of our own | both | very large, and against decision 0022 | idea |
 
 ## Known gaps
 
@@ -1981,6 +2002,9 @@ What D7's P1 and P2 do, and the template fill in and of controls of its P3
 | Tables and headings in sections | a copy of a table is a table of its own (its field marks are not shared), and lists the whole document; a removed section takes its headings out of the list, and its table goes without a warning; a repeated heading has a bookmark per copy. `templateRepeatDroppedAnnotation` is left out when the copies dropped only `_Toc…` bookmarks and a table was updated | Word lists the document wherever the table stands; the update makes those bookmarks anew | the same file, group "tables and headings in sections" |
 | The limit | the entries of every table count against `maxCopies`, after the copies of the sections; a table that would pass it keeps what it has and warns `templateLimitExceeded` with its instruction | a small template must not grow with the square of its data | the same file ("a table in a repeated section stops at maxCopies", "a table and a heading in a section repeated 10,000 times") |
 | A table the fill cannot update | `canUpdate` is `false`, it shares a paragraph with a table updated before it, or the styles or the settings part cannot be read: it stays and warns `templateContentsNotUpdated` with its instruction. When the styles part cannot be read, Word is not asked either | the step never fails a fill, and what cannot be read is found before anything is written | the same file |
+| The D8 fixtures | `d8_contents` (two tables the library makes, one titled, one of level 1 on a landscape page), `d8_contents_word` (three tables in Word's form: in a control, loose, and one with `\t` that cannot be updated), `d8_template` and `d8_template_filled` (a contract whose headings hold tags, repeat and go); each builds the same bytes, round-trips and shows the same text in LibreOffice and after its re-save | the proof set | `test/docx/round_trip_test.dart`, group "D8"; `test/tool/docx_tools_test.dart` ("round-trips the D8 fixtures") |
+| Tables in `tool/fill_docx.dart` | after a fill each table it updated must list the headings of the saved document, and the styles and settings parts may change only when a heading of a table did | CI fills every fixture and the owner's files | `test/tool/fill_docx_test.dart`, group "contents tables (D8)" |
+| The fuzz | the DOCX fuzz takes `d8_contents_word`, reads and updates every table, adds one and reads them back from the saved file; the template fuzz takes `d8_template` and updates the tables of each filled file; random documents (`contents_random.dart`) set a table among headings, links, controls, cells, tracked changes and section breaks, where an update must list the headings, lose no other text, change nothing the second time and be undone whole | byte mutation seldom makes such neighbours | `test/docx/fuzz_test.dart`, `test/docx/template/template_fuzz_test.dart`, `test/docx/model/contents_random_test.dart` |
 
 ## Port map
 

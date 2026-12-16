@@ -1963,3 +1963,81 @@ saved file shows:
 
 The file joins `test/fixtures/owner/docx/` once the owner has confirmed its
 text.
+
+## D8
+
+D8's proof set (decisions [`0032`](decisions/0032-docx-table-of-contents.md) and
+[`0033`](decisions/0033-contents-table-in-the-gallery-control.md)):
+tables of contents made by the library, updated by it and filled in a template.
+Write the files with:
+
+```bash
+dart run tool/write_d8_check.dart build/d8
+dotnet run --project tool/ooxml_validate -- build/d8
+dotnet run --project tool/ooxml_validate -- build/d8/owner
+```
+
+It writes the four `d8_*` fixtures and, in `owner/`, `contents_reference.docx`
+(once it is among the owner's files) and `long.docx`, each saved unchanged and,
+as `<name>_updated.docx`, with its first heading renamed, a heading added on a
+page of its own at the end and the table updated.
+
+The steps leave out what "D8 probe" records: that Word asks at every open, and
+that the page numbers alone can be updated. Read every statement here as what to
+expect until the owner has looked.
+
+### Adımlar: `build/d8`
+
+Her adımda tek iş var. Beklenen sonuç `→` işaretinden sonra yazar. Farklı bir
+şey görürseniz durun ve ne gördüğünüzü yazın. Hiçbir dosya açılırken onarım
+(repair) sorusu çıkmamalı. Dosyaları kaydetmeyin.
+
+**Kitaplığın yaptığı tablo**
+
+1. `d8_contents.docx` dosyasını açın. → Onarım sorusu yok. Word alanları
+   güncelleştirmek isteyip istemediğinizi sorar.
+2. "Evet" düğmesine tıklayın. → "İçindekiler Tablosunu Güncelleştir" penceresi
+   çıkar.
+3. "Tüm tabloyu güncelleştir" seçip "Tamam" deyin. Belgede iki tablo var; pencere
+   yeniden çıkarsa aynısını yapın. → İlk sayfadaki tabloda şunlar yazar: `Giriş`
+   2, `Amaç` 2, `Ayrıntı` 2, `Kapsam` 3, `Sorumluluklar` 3, `Ekler` 4. Tablonun
+   kendi başlığı olan `İçindekiler` bu satırların arasında yoktur.
+4. İlk sayfadaki `İçindekiler` başlığına bir kez tıklayın. → Tablonun çevresinde
+   Word'ün çerçevesi ve üstünde tabloyu güncelleştirme düğmesi görünür.
+5. Tabloda `Kapsam` satırına tıklayın (gitmezse Cmd tuşuna basarak). → İmleç
+   3. sayfadaki `Kapsam` başlığına gider.
+6. Son sayfaya inin. → Sayfa yataydır. Tabloda `Giriş` 2, `Kapsam` 3, `Ekler` 4
+   yazar ve numaralar yatay sayfanın sağ kenarında durur.
+
+**Doldurulmuş sözleşme**
+
+7. `d8_template_filled.docx` dosyasını açıp soruya "Hayır" deyin. → Tabloda
+   numarasız yedi satır vardır: `Taraflar: Ayşe Yılmaz`, `Donanım`, `Klavye`,
+   `Hizmet`, `Kurulum`, `Eğitim`, `Ek: Ödeme belgesi`. `{{` işareti ve
+   `Ek: İskonto koşulları` satırı yoktur.
+8. `İçindekiler Tablosu` başlığına, sonra çerçevedeki güncelleştirme düğmesine
+   tıklayın. → 2. adımdaki pencere çıkar.
+9. "Tüm tabloyu güncelleştir" seçip "Tamam" deyin. → Aynı yedi satır kalır;
+   numaraları sırayla 2, 3, 3, 4, 4, 4, 5 olur.
+
+**Word'de yazılmış uzun belge**
+
+10. `owner` klasöründeki `long_updated.docx` dosyasını açıp 2 ve 3. adımdaki gibi
+    güncelleştirin. → İlk satır `1. Genel Bakış (yeni ad)`, son satır
+    `Eklenen başlık` olur. Her satırda numara vardır ve satırların görünüşü
+    birbirinin aynıdır.
+11. Tabloda `Eklenen başlık` satırına tıklayın. → İmleç belgenin son sayfasındaki
+    `Eklenen başlık` başlığına gider.
+
+### Results
+
+From the owner only.
+
+| Date | Word | File | Result | Notes |
+|---|---|---|---|---|
+|  |  | `build/d8/d8_contents.docx` (1 to 6) | not checked |  |
+|  |  | `build/d8/d8_template_filled.docx` (7 to 9) | not checked |  |
+|  |  | `build/d8/owner/long_updated.docx` (10, 11) | not checked |  |
+
+Not in the steps, only validated: `d8_contents_word.docx`, `d8_template.docx`,
+`long.docx` saved unchanged, and the reference file saved and updated.

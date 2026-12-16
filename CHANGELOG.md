@@ -392,6 +392,14 @@
   template fill report, and `templateValueNotInList`, for a value a drop-down
   does not list.
 
+#### Phase 4, DOCX table of contents, D8 (verification)
+
+- The `d8_*` fixtures, tables of contents in `tool/round_trip_docx.dart`,
+  `tool/edit_docx.dart` and `tool/fill_docx.dart` in CI and in the DOCX and
+  template fuzz runs, random documents around a table
+  (`tool/fuzz_docx.dart --contents`), and `tool/write_d8_check.dart` for the
+  owner's Word check (`docs/word-checks.md`, "D8", open).
+
 #### Phase 4, DOCX table of contents, D8 (the template fill)
 
 - A `DocxTemplate` fill makes the entries of a table of contents anew when it
