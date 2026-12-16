@@ -1080,7 +1080,8 @@ case, which gives the other suites a turn about once a second. So do the
 loops that only derive the cases and count them: the one that looks for every
 part name held the thread for 11 seconds on its own, and on 2026-12-16, on a
 busy machine, `test/docx/model/body_model_test.dart` failed to load. A new long
-synchronous loop must do the same.
+synchronous loop must do the same, and its test needs a timeout of its own: once
+it awaits, the default 30 seconds can run out, which a busy machine reaches.
 
 ## Hard rules
 

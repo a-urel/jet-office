@@ -19,6 +19,13 @@ const List<int> _seeds = <int>[1, 2, 3, 4];
 /// The cases per seed in the quality gate.
 const int _cases = 1900;
 
+/// The timeout of the tests that walk the corpus or every seed's cases and
+/// await the breather between them. Awaiting lets the default 30 seconds run
+/// out, which a synchronous test never notices: such a test takes up to 12
+/// seconds on a free machine and took over a minute on a loaded one. Like the
+/// seeds' timeout below it is no hang check.
+const Timeout _walkTimeout = Timeout(Duration(minutes: 15));
+
 /// The length and Adler-32 checksum of every corpus entry, computed once on
 /// the VM. The Chrome leg compares them, which proves the corpus (and so
 /// every seed's cases) is the same bytes in a browser. Every entry is
@@ -302,7 +309,7 @@ void main() {
       exerciseDocx(entry.bytes);
       await breather.breathe();
     }
-  });
+  }, timeout: _walkTimeout);
 
   test('typed attributes are replaced in the typed parts', () async {
     final EventLoopBreather breather = EventLoopBreather();
@@ -343,7 +350,7 @@ void main() {
       expect(e.value.length, greaterThanOrEqualTo(3), reason: e.key);
     }
     expect(values, <String>{'abc', '99999999999999999999', '-', '1in'});
-  });
+  }, timeout: _walkTimeout);
 
   test(
     'values of the core, app and custom properties parts are replaced',
@@ -369,6 +376,7 @@ void main() {
         expect(perPart[part] ?? 0, greaterThan(0), reason: part);
       }
     },
+    timeout: _walkTimeout,
   );
 
   test('every part name is mutated in some corpus entry, those no seed reaches '
@@ -406,7 +414,7 @@ void main() {
       await breather.breathe();
     }
     expect(failures, isEmpty);
-  });
+  }, timeout: _walkTimeout);
 
   // One test per seed, so the timeout bounds one seed's cases: all four
   // shared six minutes and take over three on a free machine. One seed takes
