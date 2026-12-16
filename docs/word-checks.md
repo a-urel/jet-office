@@ -1831,3 +1831,87 @@ the verdicts of a changed row are void.
 2026-12-10: the owner checked the Turkish of `templateValueNotText` and
 `templateValueNotPicture` (T3); `templateValueNotText` was corrected from
 "harita" to "eşleme".
+
+## D8 probe
+
+D8 plans a table of contents the library writes. It computes no page number,
+so Word must fill them in, and two marks may ask Word to do that when it opens
+a document: `w:updateFields` in the settings part, for every field, and
+`w:dirty` on one field. What Word for Mac does with each is not known. The
+answer decides how the library asks, so this check comes before that part is
+built.
+
+```bash
+dart run tool/write_d8_check.dart --probe build/d8-probe
+dotnet run --project tool/ooxml_validate -- build/d8-probe
+```
+
+The four files differ only in the marks and in their first line:
+
+| File | First line | `w:updateFields` | `w:dirty` |
+|---|---|---|---|
+| `deneme_1.docx` | `Deneme 1` | no | no |
+| `deneme_2.docx` | `Deneme 2` | yes | no |
+| `deneme_3.docx` | `Deneme 3` | no | yes |
+| `deneme_4.docx` | `Deneme 4` | yes | yes |
+
+Each has three entries without a page number; the headings stand on pages 2, 3
+and 4. The third heading has an automatic number, `Madde 1.`, which its entry
+lacks. If it appears in the table, Word has rebuilt the entries and not only
+the page numbers.
+
+The steps are in Turkish, one action each. The menu names were read from the
+installed Word's own texts, not from its window.
+
+### Adımlar: her dosya için
+
+Önce `deneme_1.docx`, sonra aynı adımlarla `deneme_2.docx`, `deneme_3.docx` ve
+`deneme_4.docx`. Word dosyayı onarmak isterse durun ve bunu yazın.
+
+1. Dosyaya çift tıklayın.
+2. Word bir soru sordu mu? **Yazın (A):** evet ya da hayır. Sorduysa ekran
+   görüntüsü alın.
+3. Soru çıktıysa "Evet"e basın. Çıkmadıysa bu adımı atlayın.
+4. İlk satırı okuyun. Dosyanın numarasıyla aynı olmalı (`Deneme 1` gibi).
+5. Tablodaki üç satırın sağ ucuna bakın. **Yazın (B):** gördüğünüz sayılar ya
+   da "boş".
+6. Tablonun üçüncü satırına bakın. **Yazın (C):** başında `Madde 1.` var mı,
+   evet ya da hayır.
+7. Cmd+S ile kaydedin. Biçim sorulursa `.docx` olarak bırakın.
+8. Cmd+W ile belgeyi kapatın.
+9. Aynı dosyaya yeniden çift tıklayın.
+10. Word yine soru sordu mu? **Yazın (D):** evet ya da hayır.
+11. Soru çıktıysa "Hayır"a basın. Çıkmadıysa bu adımı atlayın.
+12. Tablodaki sayılara yeniden bakın. **Yazın (E):** gördüğünüz sayılar ya da
+    "boş".
+13. Cmd+W ile kapatın. Kaydetmek isteyip istemediğinizi sorarsa
+    "Kaydetme"yi seçin.
+
+### Adımlar: en son, yalnız `deneme_1.docx`
+
+Bu, tablonun elle güncellenebildiğini gösterir.
+
+14. `deneme_1.docx` dosyasına çift tıklayın.
+15. Tablonun ilk satırına sağ tıklayın.
+16. "Alan Güncelleştir"i seçin.
+17. Word seçenek sunarsa "Tüm tabloyu güncelleştir"i seçin.
+18. Tabloya bakın. **Yazın (F):** sayılar ve üçüncü satırın başında `Madde 1.`
+    olup olmadığı.
+19. Cmd+W ile kapatın, "Kaydetme"yi seçin.
+
+Dosyaları silmeyin: kaydettiğiniz kopyalarda işaretlerin durup durmadığına
+oturum bakacak.
+
+### Results
+
+Not checked yet.
+
+| | Deneme 1 | Deneme 2 | Deneme 3 | Deneme 4 |
+|---|---|---|---|---|
+| A: Word asked at open | | | | |
+| B: page numbers after that | | | | |
+| C: `Madde 1.` in the table | | | | |
+| D: asked again after a save | | | | |
+| E: page numbers at the second open | | | | |
+| F: after a manual update | | – | – | – |
+| Marks left in the saved file | | | | |
