@@ -413,6 +413,9 @@
   by version from pub.dev, or, while a commit needs an unreleased core, by git
   with both overridden (decision 0031;
   `packages/jet_charts_flutter/docs/migrating.md`, "Depending on it").
+- DOCX: a `/` in a `MERGEFIELD`'s `\@` date picture is filled as a slash in
+  every language, as Word shows it; before, Turkish and German showed a dot. A
+  `{{name:format}}` tag holds an Excel format code and is filled as before.
 - DOCX (D7): a template tag inside a typed content control is filled; before,
   it stayed and warned `templateTagInContentControl`.
 - DOCX (D7): a section that is removed with every ordinary row of a table keeps

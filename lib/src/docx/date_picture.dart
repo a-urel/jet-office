@@ -7,6 +7,10 @@ library;
 
 /// Word's date picture [p], such as `d MMMM yyyy`, as an Excel code, or `null` when it has a part Excel
 /// cannot express (an unknown letter, a 12-hour `h` without `am/pm`).
+///
+/// Its `/` is quoted in the code: Word shows a slash in every language, while
+/// a bare one in an Excel code is the language's own separator, a dot in
+/// Turkish and German.
 String? wordDatePicture(String p) {
   final StringBuffer out = StringBuffer();
   final String lower = p.toLowerCase();
@@ -31,7 +35,12 @@ String? wordDatePicture(String p) {
       i += 5;
       continue;
     }
-    if ('.,/-: '.contains(ch)) {
+    if (ch == '/') {
+      out.write('"/"');
+      i++;
+      continue;
+    }
+    if ('.,-: '.contains(ch)) {
       out.write(ch);
       i++;
       continue;

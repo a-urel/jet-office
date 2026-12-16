@@ -37,7 +37,7 @@ void main() {
       expect(date('y'), 'yy');
       expect(date('yyy'), 'yyyy');
       expect(date('m:ss'), 'm:ss');
-      expect(date('d/M-yyyy'), 'd/m-yyyy');
+      expect(date('d/M-yyyy'), 'd"/"m-yyyy');
     });
 
     test('an untranslatable date picture is unsupported', () {

@@ -426,6 +426,53 @@ void main() {
       expect(_texts(_reopen(doc)), <String>['14.11.2026']);
     });
 
+    test('a date picture keeps its slash in every language', () {
+      for (final FormatLocale locale in <FormatLocale>[
+        FormatLocale.trTR,
+        FormatLocale.deDE,
+        FormatLocale.enUS,
+      ]) {
+        for (final (String picture, String shown) in <(String, String)>[
+          ('dd/MM/yyyy', '14/11/2026'),
+          ('dd.MM.yyyy', '14.11.2026'),
+          ("d 'a/b' M/yy", '14 a/b 11/26'),
+          ("dd'/'MM'/'yyyy", '14/11/2026'),
+        ]) {
+          final DocxDocument doc = _open(
+            templateDocument(<String>[
+              _complexField(' MERGEFIELD Tarih \\@ "$picture" ', '«Tarih»'),
+            ]),
+          );
+          final List<DocxWarning> warnings = fillTemplate(
+            doc,
+            <String, Object?>{'Tarih': DateTime(2026, 11, 14)},
+            FillSettings(locale: locale),
+          );
+          expect(warnings, isEmpty);
+          expect(_texts(_reopen(doc)), <String>[
+            shown,
+          ], reason: '$picture ${locale.lcid}');
+        }
+      }
+    });
+
+    test('a text tag\'s slash is the language\'s own separator', () {
+      for (final (FormatLocale locale, String shown)
+          in <(FormatLocale, String)>[
+            (FormatLocale.trTR, '14.11.2026'),
+            (FormatLocale.deDE, '14.11.2026'),
+            (FormatLocale.enUS, '14/11/2026'),
+          ]) {
+        final DocxDocument doc = _open(
+          templateDocument(<String>[_run('{{tarih:dd/mm/yyyy}}')]),
+        );
+        fillTemplate(doc, <String, Object?>{
+          'tarih': DateTime(2026, 11, 14),
+        }, FillSettings(locale: locale));
+        expect(_texts(_reopen(doc)), <String>[shown]);
+      }
+    });
+
     test('a number picture in the fill locale\'s separators', () {
       Uint8List template(String picture) => templateDocument(<String>[
         _complexField(' MERGEFIELD Tutar \\# "$picture" ', '«Tutar»'),

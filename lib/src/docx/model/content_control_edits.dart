@@ -270,7 +270,7 @@ String contentControlDateText(ContentControlDate value, DateTime day) {
   final String? picture = wordDatePicture(value.format ?? '');
   String code = picture == null || picture.isEmpty
       ? locale.builtinCodes[14]!
-      : _literalSlashes(picture);
+      : picture;
   DateTime shown = day;
   if (day.year < 1901) {
     // Excel's calendar starts in 1900 and has a wrong weekday until March.
@@ -285,13 +285,6 @@ String contentControlDateText(ContentControlDate value, DateTime day) {
   }
   return NumberFormatter(locale: locale).format(shown, numberFormat: code).text;
 }
-
-/// The date [code] with each `/` quoted, outside its quoted text and its
-/// `AM/PM`: a bare one shows the language's own separator, a dot in Turkish.
-String _literalSlashes(String code) => code.replaceAllMapped(
-  RegExp('"[^"]*"|AM/PM|/'),
-  (Match m) => m[0] == '/' ? '"/"' : m[0]!,
-);
 
 /// The date [code] with the four digits [year] in place of its `yyyy`, and
 /// the last two in place of its `yy`, outside its quoted text.
