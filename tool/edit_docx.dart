@@ -11,7 +11,8 @@
 ///
 /// * it sets the text of the first run, in a body paragraph, that has text
 ///   to `Edited by the model`, and makes that run bold and
-///   `DocxColor.theme(DocxThemeColor.accent1)`;
+///   `DocxColor.theme(DocxThemeColor.accent1)`. An entry of a contents table
+///   does not count, as the update below replaces it;
 /// * it replaces the last paragraph whose inlines are all plain runs or
 ///   proofing marks (`w:proofErr`), other than the one just edited, with a
 ///   new paragraph holding `Replaced by the model`. A paragraph is left
@@ -49,27 +50,36 @@
 ///   `Model_edit` (`addBookmarkStart`, `addBookmarkEnd`);
 /// * it adds a bullet list (`numbering.addBulletList`) of two items at the
 ///   end, `First item` and, at level 1, `Second item` (`addListItem`);
+/// * it adds a table of contents, title `Added contents`, before that heading
+///   (`insertTableOfContents`, which sets `updateFieldsOnOpen`), and updates
+///   every other contents table of the body that can be
+///   (`updateEntries`, D8);
 /// * it sets the document properties' title to `Edited by the model`, keeping
 ///   every other property.
 ///
 /// A document without such a run or such a paragraph skips that edit. It
 /// saves and writes the bytes to `<outDir>/<name>.docx`, then reads the
 /// saved file back with `DocxDocument`: the edits must be there, the body
-/// must have five blocks more than it had before the table (the table, the
-/// paragraph of the picture and links, the heading and the two items), and six
+/// must have six blocks more than it had before the table (the table, the
+/// paragraph of the picture and links, the contents table's control, the
+/// heading and the two items), less or more what the updates of the contents
+/// tables took or added, and seven
 /// when its last block could not take the break, a table or a paragraph with a
 /// break of its own, so `addSection` added a paragraph for it. The run must be
 /// bold, the heading must have the style `ensure` returned and the bookmark
 /// with an id its end shares, the picture the PNG at its size, the links their
 /// targets, the chart typed, a column chart of its two series bound to the
 /// embedded sheet `Sheet1`, the check box checked and the text controls their
-/// texts, the list items the new list's number, the document one section
+/// texts, the added contents table must list the heading, every contents table
+/// must show the entries it had before the save, and one that can be updated
+/// must have nothing to update, the list items the new list's number, the document one section
 /// more and the title set, the footer its two fields, in both last sections,
 /// and the table the width of the landscape page. Last, `comparePackages` from
 /// `tool/src/part_compare.dart` must find differences only in the allowed
 /// parts: the main part (named by the root relationship, not assumed to be
 /// `word/document.xml`), the numbering part, the styles part when `ensure`
-/// added a style (`Heading1`, `TableGrid` or `Hyperlink`), one footer part,
+/// added a style (`Heading1`, `TableGrid`, `Hyperlink`, `TOCHeading` or `TOC1`
+/// to `TOC3`), the settings part, one footer part,
 /// the core properties part (and, when the file lacks it, `_rels/.rels` and
 /// the extended properties part if the file lacks that too: an extended part
 /// added beside a core part the file had is a problem), at most one media
@@ -79,7 +89,7 @@
 /// (`embeddings/*.xlsx`) the file lacked, `[Content_Types].xml` when the
 /// edit created a part, and the main part's relationships, which may only
 /// gain relationships of the hyperlink, image and chart types, and of the
-/// footer, styles and numbering types
+/// footer, styles, numbering and settings types
 /// when the edit created such a part: a relationship that goes or changes, or
 /// one of another type, is a problem.
 ///
@@ -103,6 +113,8 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/docx/model/inlines.dart' show heldInlinesOf;
+import 'package:jet_office/src/docx/model/table_of_contents.dart'
+    show contentsEntryLevel;
 import 'package:xml/xml.dart';
 
 import '../test/fixtures/m4_fixtures.dart' show png4x2;
@@ -120,6 +132,9 @@ const String replacedText = 'Replaced by the model';
 
 /// The text of the paragraph the tool appends.
 const String addedText = 'Added by the model';
+
+/// The title of the contents table the tool adds.
+const String contentsTitle = 'Added contents';
 
 /// The text of the first list item.
 const String firstItemText = 'First item';
@@ -254,7 +269,6 @@ int editDocx(
 
 /// What [_edit] did to a document, for the read-back check.
 typedef _Edits = ({
-  int blocks,
   ({int block, int inline})? run,
   int? replaced,
   String style,
@@ -262,8 +276,10 @@ typedef _Edits = ({
   int numId,
   ({int block, int rows, bool added})? table,
   int tableBlock,
+  int breakBlocks,
   int sections,
   int? control,
+  List<String> contents,
 });
 
 /// Edits [file], writes the result to [output], and returns the problems.
@@ -280,10 +296,11 @@ List<String> _edit(
     final DocxDocument doc = DocxDocument.open(input);
     final DocxBody body = doc.body;
     final List<bool> keep = _mustKeep(input, body);
-    final ({int block, int inline})? run = _firstRunWithText(body);
+    final ({int block, int inline})? run = _firstRunWithText(doc);
+    DocxRun? editedRun;
     if (run != null) {
       final DocxParagraph p = body.blocks[run.block] as DocxParagraph;
-      (_flat(p)[run.inline] as DocxRun)
+      editedRun = (_flat(p)[run.inline] as DocxRun)
         ..text = editedText
         ..properties.bold = true
         ..properties.color = DocxColor.theme(DocxThemeColor.accent1);
@@ -296,7 +313,7 @@ List<String> _edit(
     final int styles = doc.styles.styles.length;
     final ({int block, int rows, bool added})? table = _editFirstTable(body);
     _addFooter(doc.sections.last);
-    final int? control = _editFirstTextControl(body);
+    final DocxContentControl? control = _editFirstTextControl(body);
     final int sections = doc.sections.length;
     body.addSection().pageSize = DocxPageSize.a4(landscape: true);
     // The break's own paragraph comes before the table when one was added.
@@ -315,17 +332,49 @@ List<String> _edit(
     body.addListItem(list, firstItemText);
     body.addListItem(list, secondItemText, level: 1);
     doc.properties = doc.properties.copyWith(title: editedText);
+    // The updates change how many blocks come before the edited ones, and may
+    // put a bookmark before the run when a heading holds it.
+    final List<DocxBlock> edited = body.blocks.toList();
+    body.insertTableOfContents(
+      edited.indexWhere((DocxBlock b) => identical(b, headingParagraph)),
+      title: contentsTitle,
+    );
+    for (final DocxTableOfContents contents in body.tablesOfContents) {
+      if (contents.canUpdate) contents.updateEntries();
+    }
+    int? now(int? index) {
+      if (index == null) return null;
+      final int at = body.blocks.indexWhere(
+        (DocxBlock b) => identical(b, edited[index]),
+      );
+      return at < 0 ? null : at;
+    }
+
+    final int controlNow = body.contentControls.indexWhere(
+      (DocxContentControl c) => identical(c, control),
+    );
+    final int? runNow = now(run?.block);
     edits = (
-      blocks: blocks,
-      run: run,
-      replaced: replaced,
+      run: runNow == null
+          ? null
+          : (
+              block: runNow,
+              inline: _flat(
+                body.blocks[runNow] as DocxParagraph,
+              ).indexWhere((DocxInline i) => identical(i, editedRun)),
+            ),
+      replaced: now(replaced),
       style: heading,
       stylesAdded: doc.styles.styles.length != styles,
       numId: list.id,
-      table: table,
-      tableBlock: tableBlock,
+      table: table == null
+          ? null
+          : (block: now(table.block)!, rows: table.rows, added: table.added),
+      tableBlock: now(tableBlock)!,
+      breakBlocks: tableBlock - blocks,
       sections: sections,
-      control: control,
+      control: controlNow < 0 ? null : controlNow,
+      contents: _contentsOf(doc),
     );
     saved = doc.save().bytes;
   } on Object catch (e) {
@@ -338,6 +387,15 @@ List<String> _edit(
     ..._partProblems(input, saved, edits),
   ];
 }
+
+/// The entries of each contents table of [doc].
+List<String> _contentsOf(DocxDocument doc) => <String>[
+  for (final DocxTableOfContents table in doc.body.tablesOfContents)
+    <String>[
+      for (final DocxContentsEntry e in table.entries)
+        '${e.level}|${e.text}|${e.pageText}|${e.anchor}',
+    ].join('\n'),
+];
 
 /// Sets the text of the first cell of the first top-level table that has a
 /// cell, and appends a row `New row` when the table has a grid the row fits.
@@ -379,15 +437,13 @@ List<String> _edit(
 }
 
 /// Sets the text of the first plain text content control of [body], and returns
-/// its index in `DocxBody.contentControls`, or null when there is none.
-int? _editFirstTextControl(DocxBody body) {
-  int index = 0;
+/// it, or null when there is none.
+DocxContentControl? _editFirstTextControl(DocxBody body) {
   for (final DocxContentControl control in body.contentControls) {
     if (control.type == DocxContentControlType.plainText) {
       control.setText(editedControlText);
-      return index;
+      return control;
     }
-    index++;
   }
   return null;
 }
@@ -438,15 +494,21 @@ List<String> _partProblems(Uint8List input, Uint8List saved, _Edits edits) {
   final List<String> problems = <String>[];
   final _Layout layout;
   final Set<String> footers;
+  // A part the document has but does not relate to is not its settings part:
+  // the model then adds one of another name.
+  final String settings;
   try {
     layout = _Layout(input);
-    footers = _Layout(saved).footerParts;
+    final _Layout after = _Layout(saved);
+    footers = after.footerParts;
+    settings = after.settingsPart;
   } on Object catch (e) {
     return <String>['reading the package layout failed: $e'];
   }
   final bool partCreated =
       (edits.stylesAdded && !layout.has(layout.stylesPart)) ||
       !layout.has(layout.numberingPart) ||
+      !layout.has(settings) ||
       !layout.footerParts.containsAll(footers);
   final String core = layout.corePart ?? 'docProps/core.xml';
   final bool coreCreated = !layout.has(core);
@@ -458,6 +520,7 @@ List<String> _partProblems(Uint8List input, Uint8List saved, _Edits edits) {
   final Set<String> allowed = <String>{
     layout.mainPart,
     layout.numberingPart,
+    settings,
     if (edits.stylesAdded) layout.stylesPart,
     core,
     if (coreCreated && !layout.has(app)) app,
@@ -525,13 +588,13 @@ List<String> _partProblems(Uint8List input, Uint8List saved, _Edits edits) {
 }
 
 /// The relationship types the edits add to the main part: a hyperlink's, a
-/// picture's and a chart's, and, with [created], those of a footer, a styles
-/// and a numbering part.
+/// picture's and a chart's, and, with [created], those of a footer, a styles,
+/// a numbering and a settings part.
 Set<String> _addedTypes({required bool created}) => <String>{
   'hyperlink',
   'image',
   'chart',
-  if (created) ...<String>['footer', 'styles', 'numbering'],
+  if (created) ...<String>['footer', 'styles', 'numbering', 'settings'],
 };
 
 /// The problems of the main part's relationships in [after] against
@@ -621,6 +684,7 @@ final class _Layout {
 
     stylesPart = related('styles', 'styles.xml');
     numberingPart = related('numbering', 'numbering.xml');
+    settingsPart = related('settings', 'settings.xml');
     footerParts = <String>{
       for (final XmlElement r in _relationships(mainRels))
         if (_type(r).endsWith('/footer'))
@@ -657,6 +721,9 @@ final class _Layout {
 
   /// The numbering part, or where the model creates one.
   late final String numberingPart;
+
+  /// The settings part, or where the model creates one.
+  late final String settingsPart;
 
   /// The parts the main part's relationships name as a footer.
   late final Set<String> footerParts;
@@ -760,11 +827,16 @@ List<DocxInline> _flat(DocxParagraph paragraph) {
 }
 
 /// The block and [_flat] index of the first run of a body paragraph whose
-/// text is not empty, or null when there is none.
-({int block, int inline})? _firstRunWithText(DocxBody body) {
+/// text is not empty, or null when there is none. An entry of a contents table
+/// is passed over.
+({int block, int inline})? _firstRunWithText(DocxDocument doc) {
+  final DocxBody body = doc.body;
   for (int b = 0; b < body.blocks.length; b++) {
     final DocxBlock block = body.blocks[b];
-    if (block is! DocxParagraph) continue;
+    if (block is! DocxParagraph ||
+        contentsEntryLevel(doc.styles, block.style) != null) {
+      continue;
+    }
     final List<DocxInline> inlines = _flat(block);
     for (int i = 0; i < inlines.length; i++) {
       final DocxInline inline = inlines[i];
@@ -893,8 +965,7 @@ List<String> _checkSections(DocxDocument doc, _Edits edits) {
   final DocxBlock broken = doc.body.blocks[edits.tableBlock - 1];
   final DocxBlock table = doc.body.blocks[edits.tableBlock];
   return <String>[
-    if (edits.tableBlock - edits.blocks > 1)
-      'the break added ${edits.tableBlock - edits.blocks} blocks',
+    if (edits.breakBlocks > 1) 'the break added ${edits.breakBlocks} blocks',
     if (last.pageSize != DocxPageSize.a4(landscape: true))
       'the new section is not landscape A4',
     if (last.start != DocxSectionStart.nextPage)
@@ -1007,15 +1078,40 @@ List<String> _checkLinks(DocxDocument doc, DocxBlock links, DocxBlock heading) {
   return problems;
 }
 
+/// The contents tables of [doc], read back, that are not as [edits] left them;
+/// [control] must be the one around the added table.
+List<String> _checkContents(DocxDocument doc, DocxBlock control, _Edits edits) {
+  final List<DocxTableOfContents> tables = doc.body.tablesOfContents;
+  final DocxBlock? title = control is DocxBlockContentControl
+      ? control.blocks.firstOrNull
+      : null;
+  return <String>[
+    if (title is! DocxParagraph ||
+        title.text != contentsTitle ||
+        !tables.any(
+          (DocxTableOfContents t) => t.entries.any(
+            (DocxContentsEntry e) => e.level == 1 && e.text == addedText,
+          ),
+        ))
+      'the added contents table is missing',
+    if (_contentsOf(doc).join('\n\n') != edits.contents.join('\n\n'))
+      'the contents tables do not read back as they were',
+    if (tables.any((DocxTableOfContents t) => t.canUpdate && t.updateEntries()))
+      'a contents table is stale after its update',
+    if (!doc.updateFieldsOnOpen) 'Word is not asked to update the fields',
+  ];
+}
+
 /// The edits [saved] lacks when read back with `DocxDocument`.
 List<String> _check(Uint8List saved, _Edits edits) {
   final List<String> problems = <String>[];
   try {
     final DocxDocument doc = DocxDocument.open(saved);
     final List<DocxBlock> blocks = doc.body.blocks;
-    // The table, the paragraph of the picture and links, the heading and the
-    // two items, after any paragraph `addSection` added for its break.
-    final int expected = edits.tableBlock + 5;
+    // The table, the paragraph of the picture and links, the contents table's
+    // control, the heading and the two items, after any paragraph `addSection`
+    // added for its break.
+    final int expected = edits.tableBlock + 6;
     if (blocks.length != expected) {
       problems.add('the body has ${blocks.length} blocks, not $expected');
       return problems;
@@ -1059,7 +1155,8 @@ List<String> _check(Uint8List saved, _Edits edits) {
         heading.style != edits.style) {
       problems.add('the added ${edits.style} paragraph is missing');
     }
-    problems.addAll(_checkLinks(doc, blocks[blocks.length - 4], heading));
+    problems.addAll(_checkLinks(doc, blocks[blocks.length - 5], heading));
+    problems.addAll(_checkContents(doc, blocks[blocks.length - 4], edits));
     final List<(String, int)> items = <(String, int)>[
       (firstItemText, 0),
       (secondItemText, 1),

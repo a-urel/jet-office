@@ -86,7 +86,7 @@ void main() {
     final List<String> after = outline(
       File('${output.path}/word.docx').readAsBytesSync(),
     );
-    expect(after, hasLength(before.length + 5));
+    expect(after, hasLength(before.length + 6));
     // The first run with text is the title's.
     expect(before.first, 'Title:Fiyat listesiÜrün ');
     expect(after.first, 'Title:$editedTextÜrün ');
@@ -99,9 +99,10 @@ void main() {
     expect(after.last, 'ListParagraph:$secondItemText');
     expect(after.sublist(1, 10), before.sublist(1, 10));
     // The appended table and the paragraph of pictures and links come before
-    // the heading and the list.
-    expect(after[after.length - 5], 'table');
-    expect(after[after.length - 4], '-:$linksText');
+    // the contents table, the heading and the list.
+    expect(after[after.length - 6], 'table');
+    expect(after[after.length - 5], '-:$linksText');
+    expect(after[after.length - 4], startsWith('control:$contentsTitle'));
   });
 
   group('sections', () {
@@ -181,8 +182,8 @@ void main() {
       expect(run(), 0);
       final DocxDocument doc = edited('d1_paragraphs.docx');
       final List<DocxBlock> blocks = doc.body.blocks;
-      // The last paragraph took the break, so there are five blocks more.
-      expect(blocks, hasLength(10));
+      // The last paragraph took the break, so there are six blocks more.
+      expect(blocks, hasLength(11));
       expect((blocks[4] as DocxParagraph).section, same(doc.sections.first));
       expect(blocks[5], isA<DocxTable>());
       for (final DocxParagraph b in blocks.skip(5).whereType<DocxParagraph>()) {
@@ -210,8 +211,8 @@ void main() {
       expect(run(out: out), 0, reason: '$out');
       final DocxDocument doc = edited('t.docx');
       final List<DocxBlock> blocks = doc.body.blocks;
-      // The source's two blocks, the paragraph of the break and five more.
-      expect(blocks, hasLength(8));
+      // The source's two blocks, the paragraph of the break and six more.
+      expect(blocks, hasLength(9));
       expect((blocks[2] as DocxParagraph).section, same(doc.sections.first));
       expect((blocks[2] as DocxParagraph).text, '');
     });
@@ -324,7 +325,7 @@ void main() {
       expect(run(out: out), 0, reason: '$out');
       final DocxDocument doc = edited('d1_paragraphs.docx');
       final List<DocxBlock> blocks = doc.body.blocks;
-      final DocxParagraph links = blocks[blocks.length - 4] as DocxParagraph;
+      final DocxParagraph links = blocks[blocks.length - 5] as DocxParagraph;
       expect(links.text, linksText);
       final DocxPicture picture = links.inlines
           .whereType<DocxRun>()
@@ -400,7 +401,7 @@ void main() {
       expect(run(out: out), 0, reason: '$out');
       final DocxDocument doc = edited('d1_paragraphs.docx');
       final List<DocxBlock> blocks = doc.body.blocks;
-      final DocxParagraph links = blocks[blocks.length - 4] as DocxParagraph;
+      final DocxParagraph links = blocks[blocks.length - 5] as DocxParagraph;
       final DocxChartDrawing chart = links.inlines
           .whereType<DocxRun>()
           .expand((DocxRun r) => r.content)
@@ -650,6 +651,64 @@ void main() {
     });
   });
 
+  group('contents tables', () {
+    /// A document whose contents table is stale: its one heading came after.
+    void writeStale() {
+      final DocxDocument source = DocxDocument();
+      source.body
+        ..insertTableOfContents(0, askWordToUpdate: false)
+        ..addParagraph('Scope').style = source.styles.ensure(
+          DocxBuiltInStyle.heading1,
+        );
+      File('${input.path}/t.docx').writeAsBytesSync(source.save().bytes);
+    }
+
+    test('one the document has is updated, and one is added over the added '
+        'heading', () {
+      writeStale();
+      final StringBuffer out = StringBuffer();
+      expect(run(out: out), 0, reason: '$out');
+      final DocxDocument doc = DocxDocument.open(
+        File('${output.path}/t.docx').readAsBytesSync(),
+      );
+      // The first run with text is the heading's.
+      expect(
+        <List<String>>[
+          for (final DocxTableOfContents t in doc.body.tablesOfContents)
+            <String>[for (final DocxContentsEntry e in t.entries) e.text],
+        ],
+        <List<String>>[
+          <String>[editedText, addedText],
+          <String>[editedText, addedText],
+        ],
+      );
+      expect(doc.updateFieldsOnOpen, isTrue);
+    });
+
+    test('reports an entry that does not read back', () {
+      writeStale();
+      final StringBuffer out = StringBuffer();
+      final int code = editDocx(
+        <String>[input.path, output.path],
+        out: out,
+        err: StringBuffer(),
+        corruptForTest: (Uint8List saved) => rewriteDocxPart(
+          saved,
+          'word/document.xml',
+          (String x) => x.replaceFirst(addedText, 'Not added'),
+        ),
+      );
+      expect(code, 1);
+      expect(
+        out.toString(),
+        allOf(
+          contains('the contents tables do not read back as they were'),
+          contains('a contents table is stale after its update'),
+        ),
+      );
+    });
+  });
+
   group('tables', () {
     List<DocxBlock> edited(String name) => DocxDocument.open(
       File('${output.path}/$name').readAsBytesSync(),
@@ -662,7 +721,7 @@ void main() {
       for (final FileSystemEntity e in output.listSync()) {
         final String name = e.uri.pathSegments.last;
         final List<DocxBlock> blocks = edited(name);
-        final DocxTable table = blocks[blocks.length - 5] as DocxTable;
+        final DocxTable table = blocks[blocks.length - 6] as DocxTable;
         expect(table.rows, hasLength(3), reason: name);
         expect(table.rows[0].isHeader, isTrue, reason: name);
         expect(table.rows[0].cells.map((DocxTableCell c) => c.text), <String>[
