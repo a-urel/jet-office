@@ -1600,14 +1600,14 @@ Her adımda tek iş var. Beklenen sonuç `→` işaretinden sonra yazar. Farklı
    arasında eğik çizgi vardır.
 3. `Ayşe Yılmaz` metninin ortasına bir kez tıklayın. → İmleç tıkladığınız yerde
    durur, metnin tümü seçilmez. Çerçevede `Müşteri` başlığı görünür.
-4. `Ayşe Yılmaz` metnini seçip silin. → Yerine Word'ün istem metni gelir
-   ("Metin girmek için tıklayın" gibi).
-5. Tabloda `Teslimat` satırındaki boş onay kutusuna tıklayın. → Yalnızca o kutu
+4. Tabloda `Teslimat` satırındaki boş onay kutusuna tıklayın. → Yalnızca o kutu
    işaretlenir, `Keşif` satırı değişmez.
-6. `İndirim:` yazısından sonraki boş denetime tıklayıp `x` yazın. → `x` görünür.
+5. `İndirim:` yazısının hemen sağına tıklayın. → Boş denetimin çerçevesi ve
+   `İndirim` başlığı görünür. Görünmezse durun ve yazın.
+6. `x` yazın. → `x`, çerçevenin içinde görünür.
 7. Dosya > Farklı Kaydet ile masaüstüne `form_kopya.docx` adıyla kaydedip
    kapatın. → Uyarı çıkmaz.
-8. `form_kopya.docx` dosyasını açın. → Onarım sorusu yok. 4, 5 ve 6. adımdaki
+8. `form_kopya.docx` dosyasını açın. → Onarım sorusu yok. 4 ve 6. adımdaki
    değişiklikler yerindedir.
 
 **Her türden denetim**
@@ -1635,12 +1635,18 @@ Her adımda tek iş var. Beklenen sonuç `→` işaretinden sonra yazar. Farklı
     açın. → Onarım sorusu yok. `Belge başlığı:` satırında `Yeni başlık` yazar,
     eski `Referans başlığı` geri gelmez.
 
+**Boşaltılan denetim**
+
+18. Aynı dosyada `Düz metin` başlıklı denetimin içindeki metnin tümünü seçip
+    silin. → Yerine Word'ün istem metni gelir ("Metin girmek için tıklayın"
+    gibi).
+
 **Kalan dosyalar**
 
-18. Şu üç dosyayı sırayla açıp kapatın: `d7_built.docx`, `d7_template.docx` ve
+19. Şu üç dosyayı sırayla açıp kapatın: `d7_built.docx`, `d7_template.docx` ve
     `reference` klasöründeki `content_controls_reference.docx`. → Hiçbirinde
     onarım sorusu yok.
-19. `owner` klasöründeki sekiz dosyayı sırayla açıp sonuna bakın. → Hiçbirinde
+20. `owner` klasöründeki sekiz dosyayı sırayla açıp sonuna bakın. → Hiçbirinde
     onarım sorusu yok. Her birinin sonunda `Eklenen:`, işaretli bir kutu ve
     `Eklenen denetim` yazar.
 
@@ -1656,9 +1662,9 @@ From the owner only.
 |  |  | Saved in Word: `denetim_kopya.docx` (12, 13) | not checked |  |
 |  |  | `build/d7/d7_symbol.docx` (14) | not checked |  |
 |  |  | `build/d7/d7_symbol_edited.docx` (15, 16) | not checked |  |
-|  |  | `build/d7/reference/content_controls_reference_edited.docx` (17) | not checked |  |
-|  |  | `build/d7/d7_built.docx`, `d7_template.docx`, `reference/content_controls_reference.docx` (18) | not checked |  |
-|  |  | `build/d7/owner/*.docx` (eight) (19) | not checked |  |
+|  |  | `build/d7/reference/content_controls_reference_edited.docx` (17, 18) | not checked |  |
+|  |  | `build/d7/d7_built.docx`, `d7_template.docx`, `reference/content_controls_reference.docx` (19) | not checked |  |
+|  |  | `build/d7/owner/*.docx` (eight) (20) | not checked |  |
 
 ## Results
 
