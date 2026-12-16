@@ -296,19 +296,24 @@ void main() {
     }
   });
 
-  test('every corpus entry opens and saves unmutated', () {
+  test('every corpus entry opens and saves unmutated', () async {
+    final EventLoopBreather breather = EventLoopBreather();
     for (final ({String name, Uint8List bytes}) entry in docxFuzzCorpus()) {
       exerciseDocx(entry.bytes);
+      await breather.breathe();
     }
   });
 
-  test('typed attributes are replaced in the typed parts', () {
+  test('typed attributes are replaced in the typed parts', () async {
+    final EventLoopBreather breather = EventLoopBreather();
     final RegExp replacement = RegExp(r'replace w:(\w+) at \d+ with "(.*)"$');
     final Map<String, Map<String, int>> perPart = <String, Map<String, int>>{};
     final Set<String> values = <String>{};
     for (final int seed in _seeds) {
       final Set<String> hit = <String>{};
       for (final FuzzCase c in docxFuzzCases(seed, _cases)) {
+        // Deriving the cases alone takes seconds: give other suites a turn.
+        await breather.breathe();
         final RegExpMatch? m = replacement.firstMatch(c.mutation);
         if (m == null || !typedAttributes.contains(m.group(1))) continue;
         values.add(m.group(2)!);
@@ -340,38 +345,47 @@ void main() {
     expect(values, <String>{'abc', '99999999999999999999', '-', '1in'});
   });
 
-  test('values of the core, app and custom properties parts are replaced', () {
-    final RegExp replacement = RegExp(r'replace [\w:.-]+ at \d+ with "');
-    final Map<String, int> perPart = <String, int>{};
-    for (final int seed in _seeds) {
-      for (final FuzzCase c in docxFuzzCases(seed, _cases)) {
-        final String? part = mutatedPart(c.mutation);
-        if (part == null || !part.startsWith('docProps/')) continue;
-        if (!replacement.hasMatch(c.mutation)) continue;
-        perPart.update(part, (int n) => n + 1, ifAbsent: () => 1);
+  test(
+    'values of the core, app and custom properties parts are replaced',
+    () async {
+      final EventLoopBreather breather = EventLoopBreather();
+      final RegExp replacement = RegExp(r'replace [\w:.-]+ at \d+ with "');
+      final Map<String, int> perPart = <String, int>{};
+      for (final int seed in _seeds) {
+        for (final FuzzCase c in docxFuzzCases(seed, _cases)) {
+          await breather.breathe();
+          final String? part = mutatedPart(c.mutation);
+          if (part == null || !part.startsWith('docProps/')) continue;
+          if (!replacement.hasMatch(c.mutation)) continue;
+          perPart.update(part, (int n) => n + 1, ifAbsent: () => 1);
+        }
       }
-    }
-    printOnFailure('$perPart');
-    for (final String part in <String>[
-      'docProps/core.xml',
-      'docProps/app.xml',
-      'docProps/custom.xml',
-    ]) {
-      expect(perPart[part] ?? 0, greaterThan(0), reason: part);
-    }
-  });
+      printOnFailure('$perPart');
+      for (final String part in <String>[
+        'docProps/core.xml',
+        'docProps/app.xml',
+        'docProps/custom.xml',
+      ]) {
+        expect(perPart[part] ?? 0, greaterThan(0), reason: part);
+      }
+    },
+  );
 
   test('every part name is mutated in some corpus entry, those no seed reaches '
-      'by cases of their own', () {
+      'by cases of their own', () async {
+    final EventLoopBreather breather = EventLoopBreather();
     final Set<String> parts = <String>{
       for (final ({String name, Uint8List bytes}) entry in docxFuzzCorpus())
         ...docxCorpusPartNames(entry.bytes),
     };
-    final Set<String> mutated = <String>{
-      for (final int seed in _seeds)
-        for (final FuzzCase c in docxFuzzCases(seed, _cases))
-          ?mutatedPart(c.mutation),
-    };
+    final Set<String> mutated = <String>{};
+    for (final int seed in _seeds) {
+      for (final FuzzCase c in docxFuzzCases(seed, _cases)) {
+        final String? part = mutatedPart(c.mutation);
+        if (part != null) mutated.add(part);
+        await breather.breathe();
+      }
+    }
     final Set<String> rare = parts.difference(mutated);
     printOnFailure('$rare');
     // The seeds must reach nearly all of them; raise `_cases` otherwise.
@@ -389,6 +403,7 @@ void main() {
       } on Object catch (e) {
         failures.add('rare case ${c.index} (${c.mutation}): $e');
       }
+      await breather.breathe();
     }
     expect(failures, isEmpty);
   });

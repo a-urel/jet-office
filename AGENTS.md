@@ -1076,7 +1076,10 @@ loop's 3,600 cases held it for about a minute, and on 2026-11-10
 `test/docx/model/list_helpers_test.dart` and `test/docx/round_trip_test.dart`
 failed to load that way (exit code 1). So every long fuzz loop awaits
 `EventLoopBreather.breathe()` (`test/support/event_loop.dart`) after each
-case, which gives the other suites a turn about once a second. A new long
+case, which gives the other suites a turn about once a second. So do the
+loops that only derive the cases and count them: the one that looks for every
+part name held the thread for 11 seconds on its own, and on 2026-12-16, on a
+busy machine, `test/docx/model/body_model_test.dart` failed to load. A new long
 synchronous loop must do the same.
 
 ## Hard rules
