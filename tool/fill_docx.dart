@@ -10,8 +10,8 @@
 /// (`DocxTemplate.tags`) and fills it with [fillDocxData], the fixed Turkish
 /// data (`firma.unvan`, `firma.adres`, `tarih`, `musteri.ad`, `tutar`,
 /// `miktar`, the merge field keys `Ad`, `Müşteri Adı` and `Tarih`, and for
-/// sections `kalemler`, `odendi`, `notlar`, `iskonto` and `gruplar`), in the
-/// locale `FormatLocale.trTR`. It writes the result to `<outDir>/<name>.docx`
+/// sections `kalemler`, `odendi`, `notlar`, `iskonto` and `gruplar`, and for
+/// content controls `durum`, `onay` and `gorevler`), in the locale `FormatLocale.trTR`. It writes the result to `<outDir>/<name>.docx`
 /// and reads it back with `DocxDocument`:
 ///
 /// * no fillable tag (a value tag the fill can fill, `problem` `null`, in the
@@ -36,6 +36,13 @@
 ///   missing names were folded into a warning without detail (it may be one
 ///   of them);
 /// * no `MERGEFIELD` is left whose name the data has;
+/// * a content control whose `w:tag` is a value tag (decision 0030, point 7)
+///   is a tag by the rules above, looked for in the list of the saved file's
+///   tags, as no paragraph shows it: named by the data and not warned, it is
+///   gone from the list; warned `templateValueNotInList`,
+///   `templateValueNotText` or `templateLimitExceeded`, it may stay. A tag
+///   that also stands in the content of such a control is not checked, as it
+///   goes with the old content when the control is filled;
 /// * a picture placeholder (an inline or anchored picture whose alt text is
 ///   a value tag, `DocxTemplateTagKind.picture`) is checked by the fill's
 ///   warnings, as a section tag is: one the fill warned (`templateValueMissing`,
@@ -203,10 +210,24 @@ List<String> _fill(
   } on Object catch (e) {
     return <String>[...problems, 'reading the filled file failed: $e'];
   }
-  problems.addAll(_tagProblems(template.tags, left, texts, result, data));
+  final Map<String, List<String>> inControls;
+  try {
+    inControls = _controlTexts(DocxDocument.open(input));
+  } on Object catch (e) {
+    return <String>[...problems, 'reading the template failed: $e'];
+  }
+  // The tags to check: not those that may go with a filled control's content.
+  final List<DocxTemplateTag> checked = <DocxTemplateTag>[
+    for (final DocxTemplateTag t in template.tags)
+      if (!(inControls[t.part] ?? const <String>[]).any(
+        (String text) => text.contains(t.text),
+      ))
+        t,
+  ];
+  problems.addAll(_tagProblems(checked, left, texts, result, data));
   problems.addAll(
     _pictureProblems(
-      template.tags,
+      checked,
       left,
       _partImages(doc, mainPart, saved),
       result,
@@ -300,6 +321,13 @@ const Set<DocxWarningCode> _keepingCodes = <DocxWarningCode>{
   DocxWarningCode.templateTagMalformed,
 };
 
+/// The warning codes that keep a tag the data names as the template has it.
+const Set<DocxWarningCode> _unfilledCodes = <DocxWarningCode>{
+  DocxWarningCode.templateValueNotInList,
+  DocxWarningCode.templateValueNotText,
+  DocxWarningCode.templateLimitExceeded,
+};
+
 /// The problems of the tags: [before] the template's, [left] the filled
 /// file's, [texts] its paragraphs' text per part.
 List<String> _tagProblems(
@@ -317,9 +345,20 @@ List<String> _tagProblems(
       if (w.code == DocxWarningCode.templateValueMissing && w.detail == null)
         w.part,
   };
-  bool inText(DocxTemplateTag tag) => (texts[tag.part] ?? const <String>[]).any(
-    (String text) => text.contains(tag.text),
-  );
+  // In the text of its part, or listed there: a control placeholder's tag and
+  // a merge field are in no paragraph's text.
+  bool present(DocxTemplateTag tag) =>
+      left.any(
+        (DocxTemplateTag t) => t.part == tag.part && t.text == tag.text,
+      ) ||
+      (tag.kind != DocxTemplateTagKind.mergeField &&
+          (texts[tag.part] ?? const <String>[]).any(
+            (String text) => text.contains(tag.text),
+          ));
+  final Set<String> unfilled = <String>{
+    for (final DocxWarning w in result.warnings)
+      if (_unfilledCodes.contains(w.code)) ?w.detail,
+  };
   // A tag the fill cannot fill keeps its text, which may be a filled one's.
   // Outside every section, a tag the data does not name keeps it too.
   final Set<(String, String)> kept = <(String, String)>{
@@ -338,7 +377,8 @@ List<String> _tagProblems(
     if (_named(tag, data)) {
       if (tag.kind == DocxTemplateTagKind.value &&
           !kept.contains((tag.part, tag.text)) &&
-          inText(tag)) {
+          !unfilled.contains(tag.text) &&
+          present(tag)) {
         problems.add('${tag.text} in ${tag.part} was not filled');
       }
     } else {
@@ -350,12 +390,7 @@ List<String> _tagProblems(
                 w.detail == tag.text,
           );
       if (!warned) problems.add('${tag.text} is missing but was not warned');
-      final bool present = tag.kind == DocxTemplateTagKind.mergeField
-          ? left.any(
-              (DocxTemplateTag t) => t.part == tag.part && t.text == tag.text,
-            )
-          : inText(tag);
-      if (!present) {
+      if (!present(tag)) {
         problems.add('${tag.text} is missing but is gone from ${tag.part}');
       }
     }
@@ -370,15 +405,11 @@ List<String> _tagProblems(
   };
   for (final DocxTemplateTag tag in before) {
     if (!_scoped(tag) || kept.contains((tag.part, tag.text))) continue;
-    final bool present = tag.kind == DocxTemplateTagKind.mergeField
-        ? left.any(
-            (DocxTemplateTag t) => t.part == tag.part && t.text == tag.text,
-          )
-        : inText(tag);
+    final bool isLeft = present(tag);
     if (tag.depth == 0) {
       // A section tag outside every section: by its name, as T1 checks.
       if (_named(tag, data)) {
-        if (present && !warned.contains(tag.text)) {
+        if (isLeft && !warned.contains(tag.text)) {
           problems.add('${tag.text} in ${tag.part} was not filled');
         }
       } else {
@@ -387,16 +418,16 @@ List<String> _tagProblems(
             !folded.contains(tag.part)) {
           problems.add('${tag.text} is missing but was not warned');
         }
-        if (!present) {
+        if (!isLeft) {
           problems.add('${tag.text} is missing but is gone from ${tag.part}');
         }
       }
     } else if (missing.contains(tag.text)) {
-      if (!present) {
+      if (!isLeft) {
         problems.add('${tag.text} was warned missing but is gone');
       }
     } else if (!warned.contains(tag.text) &&
-        present &&
+        isLeft &&
         // In a part whose missing names were folded into a warning without
         // detail, a tag left may be one of them: not checked.
         !folded.contains(tag.part)) {
@@ -408,6 +439,7 @@ List<String> _tagProblems(
     if (tag.kind == DocxTemplateTagKind.mergeField) {
       problems.add('a MERGEFIELD the data has is left: ${tag.text.trim()}');
     } else if (tag.kind == DocxTemplateTagKind.value &&
+        !unfilled.contains(tag.text) &&
         !kept.contains((tag.part, tag.text))) {
       problems.add('a tag the data has is left: ${tag.text} in ${tag.part}');
     }
@@ -532,6 +564,8 @@ List<String> _pictureProblems(
     if (bytes == null ||
         warned(const <DocxWarningCode>{
           DocxWarningCode.templateValueNotPicture,
+          // A control that is no picture control shows no picture.
+          DocxWarningCode.templateValueNotText,
         }, tag.text)) {
       continue;
     }
@@ -836,9 +870,18 @@ String _partOf(String difference) {
 /// The text of every paragraph of the body (under [mainPart]) and of every
 /// header and footer part of [doc], by absolute part name; a table's cells'
 /// paragraphs are paragraphs too.
-Map<String, List<String>> _partTexts(DocxDocument doc, String mainPart) {
-  final Map<String, List<String>> texts = <String, List<String>>{
-    mainPart: _paragraphTexts(doc.body.blocks),
+Map<String, List<String>> _partTexts(DocxDocument doc, String mainPart) =>
+    _perPart(doc, mainPart, _paragraphTexts);
+
+/// What [read] finds in the blocks of the body (under [mainPart]) and of every
+/// header and footer part of [doc], by absolute part name.
+Map<String, List<T>> _perPart<T>(
+  DocxDocument doc,
+  String mainPart,
+  List<T> Function(Iterable<DocxBlock> blocks) read,
+) {
+  final Map<String, List<T>> found = <String, List<T>>{
+    mainPart: read(doc.body.blocks),
   };
   for (final DocxSection section in doc.sections) {
     for (final DocxHeaderFooter story in <DocxHeaderFooter>[
@@ -850,14 +893,72 @@ Map<String, List<String>> _partTexts(DocxDocument doc, String mainPart) {
       section.evenFooter,
     ]) {
       final String? part = storyPartNameOf(story);
-      if (part == null || texts.containsKey(part)) continue;
-      texts[part] = _paragraphTexts(story.blocks);
+      if (part == null || found.containsKey(part)) continue;
+      found[part] = read(story.blocks);
     }
   }
-  return texts;
+  return found;
 }
 
-/// The text of every paragraph of [blocks], tables' cells included.
+/// What stands in the content controls of [doc] whose `w:tag` holds `{{`, by
+/// absolute part name: the text of every paragraph and the alt texts and
+/// `w:tag`s in them.
+Map<String, List<String>> _controlTexts(DocxDocument doc) =>
+    _perPart(doc, docxPackageOf(doc).mainPart, (Iterable<DocxBlock> blocks) {
+      final List<String> out = <String>[];
+      late final void Function(Iterable<DocxBlock>, bool) walk;
+      void inlines(Iterable<DocxInline> list, bool inside) {
+        for (final DocxInline inline in list) {
+          switch (inline) {
+            case DocxRun():
+              if (!inside) continue;
+              for (final DocxPicture p
+                  in inline.content.whereType<DocxPicture>()) {
+                out.addAll(<String>[?p.description, p.name]);
+              }
+            case DocxHyperlink():
+              inlines(inline.inlines, inside);
+            case DocxInlineContentControl():
+              final String tag = inline.tag ?? '';
+              if (inside) out.add(tag);
+              final bool placeholder = tag.contains('{{');
+              if (placeholder) {
+                out.add(inline.inlines.map((DocxInline i) => i.text).join());
+              }
+              inlines(inline.inlines, inside || placeholder);
+            default:
+              break;
+          }
+        }
+      }
+
+      walk = (Iterable<DocxBlock> list, bool inside) {
+        for (final DocxBlock block in list) {
+          switch (block) {
+            case DocxParagraph():
+              if (inside) out.add(block.text);
+              inlines(block.inlines, inside);
+            case DocxTable():
+              for (final DocxTableRow row in block.rows) {
+                for (final DocxTableCell cell in row.cells) {
+                  walk(cell.blocks, inside);
+                }
+              }
+            case DocxBlockContentControl():
+              final String tag = block.tag ?? '';
+              if (inside) out.add(tag);
+              walk(block.blocks, inside || tag.contains('{{'));
+            case DocxOpaqueBlock():
+              break;
+          }
+        }
+      };
+      walk(blocks, false);
+      return out;
+    });
+
+/// The text of every paragraph of [blocks], those of tables' cells and of
+/// content controls included.
 List<String> _paragraphTexts(Iterable<DocxBlock> blocks) => <String>[
   for (final DocxBlock block in blocks)
     ...switch (block) {
@@ -867,6 +968,7 @@ List<String> _paragraphTexts(Iterable<DocxBlock> blocks) => <String>[
           for (final DocxTableCell cell in row.cells)
             ..._paragraphTexts(cell.blocks),
       ],
+      DocxBlockContentControl() => _paragraphTexts(block.blocks),
       _ => const <String>[],
     },
 ];
@@ -890,29 +992,11 @@ Map<String, List<List<int>>> _partImages(
 
 /// The image bytes every inline picture of the body (under [mainPart]) and
 /// of every header and footer part of [doc] shows, by absolute part name.
-Map<String, List<List<int>>> _inlineImages(DocxDocument doc, String mainPart) {
-  final Map<String, List<List<int>>> images = <String, List<List<int>>>{
-    mainPart: _blockImages(doc.body.blocks),
-  };
-  for (final DocxSection section in doc.sections) {
-    for (final DocxHeaderFooter story in <DocxHeaderFooter>[
-      section.header,
-      section.firstHeader,
-      section.evenHeader,
-      section.footer,
-      section.firstFooter,
-      section.evenFooter,
-    ]) {
-      final String? part = storyPartNameOf(story);
-      if (part == null || images.containsKey(part)) continue;
-      images[part] = _blockImages(story.blocks);
-    }
-  }
-  return images;
-}
+Map<String, List<List<int>>> _inlineImages(DocxDocument doc, String mainPart) =>
+    _perPart(doc, mainPart, _blockImages);
 
-/// The image bytes of every picture of [blocks]: in runs, hyperlinks and
-/// tables' cells.
+/// The image bytes of every picture of [blocks]: in runs, hyperlinks, content
+/// controls and tables' cells.
 List<List<int>> _blockImages(Iterable<DocxBlock> blocks) {
   final List<List<int>> out = <List<int>>[];
   void inlines(Iterable<DocxInline> list) {
@@ -923,6 +1007,8 @@ List<List<int>> _blockImages(Iterable<DocxBlock> blocks) {
           if (image != null) out.add(image.bytes);
         }
       } else if (inline is DocxHyperlink) {
+        inlines(inline.inlines);
+      } else if (inline is DocxInlineContentControl) {
         inlines(inline.inlines);
       }
     }
@@ -938,6 +1024,8 @@ List<List<int>> _blockImages(Iterable<DocxBlock> blocks) {
             walk(cell.blocks);
           }
         }
+      } else if (block is DocxBlockContentControl) {
+        walk(block.blocks);
       }
     }
   }

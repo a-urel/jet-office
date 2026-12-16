@@ -29,7 +29,10 @@ import 'tag_scanner.dart';
 /// data. A picture whose alternative text (or, without a tag there, its
 /// name) is one `{{path}}` tag is a placeholder: it keeps its place and box
 /// and shows the image the data gives, inline or floating. A `{{path}}` tag
-/// in the text whose value is a picture becomes an inline picture. What
+/// in the text whose value is a picture becomes an inline picture. A content
+/// control whose `w:tag` is one `{{path}}` or `{{path:format}}` tag is a
+/// placeholder too, filled by its kind: text, an item of its list, a date, a
+/// check box's state or a picture; it keeps the bare path as its tag. What
 /// cannot be filled stays as written and is reported in the result's
 /// warnings.
 ///
@@ -189,7 +192,9 @@ final class DocxTemplateOptions {
 
   /// Whether a tag or merge field whose value is missing is removed. It is
   /// warned about either way. A picture placeholder is never removed: the
-  /// picture stays as the template has it.
+  /// picture stays as the template has it. A content control that is a
+  /// placeholder is emptied, not removed, and a check box or picture control
+  /// stays as it is.
   final bool removeMissing;
 
   /// How many units the copies of one fill may add, all sections and levels
@@ -205,9 +210,9 @@ final class DocxTemplateOptions {
   /// as [maxCopies] says.
   final int maxSectionDepth;
 
-  /// How many tags, merge fields and picture placeholders one fill may fill,
-  /// copies counted. A
-  /// section whose copies would pass it is not repeated, as [maxCopies]
+  /// How many tags, merge fields and placeholders one fill may fill, copies
+  /// counted; a content control that is filled counts once, whatever stood in
+  /// it. A section whose copies would pass it is not repeated, as [maxCopies]
   /// says, and a tag or merge field past it stays as written, with the same
   /// warning.
   final int maxTags;
@@ -215,7 +220,8 @@ final class DocxTemplateOptions {
 
 /// What a tag of a template is.
 enum DocxTemplateTagKind {
-  /// `{{path}}` or `{{path:format}}`: a value.
+  /// `{{path}}` or `{{path:format}}`: a value, in the text or as the `w:tag`
+  /// of a content control.
   value,
 
   /// `{{#path}}`: the start of a section.
@@ -237,7 +243,8 @@ enum DocxTemplateTagKind {
   malformed,
 
   /// A picture placeholder: a picture whose alternative text (or name) is
-  /// one `{{path}}` tag, filled with an image.
+  /// one `{{path}}` tag, or a picture content control whose `w:tag` is one,
+  /// filled with an image.
   picture,
 }
 
@@ -331,14 +338,15 @@ final class DocxTemplateTag {
   final String? format;
 
   /// The tag or the field instruction as written; for a picture placeholder,
-  /// its alternative text (or name) without the spaces and line breaks
-  /// around it.
+  /// its alternative text (or name), and for a content control its `w:tag`,
+  /// without the spaces and line breaks around it.
   final String text;
 
   /// The absolute name of the part it is in, such as `/word/document.xml`.
   final String part;
 
-  /// The path of its paragraph, such as `body/tbl[0]/tr[1]/tc[0]/p[0]`;
+  /// The path of its paragraph, such as `body/tbl[0]/tr[1]/tc[0]/p[0]`, or of
+  /// the content control among the blocks that it is the tag of, `body/sdt[0]`;
   /// `null` in a footnotes, endnotes or comments part.
   final String? location;
 

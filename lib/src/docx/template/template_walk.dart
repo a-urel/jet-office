@@ -19,11 +19,13 @@ import '../docx_document.dart';
 import '../docx_package.dart';
 import '../drawing.dart' show InlineDrawing;
 import '../model/blocks.dart';
+import '../model/content_controls.dart';
 import '../model/inlines.dart';
 import '../model/run_content.dart';
 import '../model/sections.dart';
 import '../story_reader.dart' show readerOfCaptured;
 import '../warnings.dart';
+import 'controls.dart';
 import 'merge_field.dart';
 import 'opaque_scan.dart';
 import 'paragraph_text.dart';
@@ -121,10 +123,16 @@ final class TemplateEntry {
     this.picture,
     this.pictureRun,
     this.anchored,
-  });
+    this.control,
+    this.controlTag,
+    int? end,
+  }) : _end = end ?? offset;
 
   /// Where the entry starts in its paragraph's text, for reading order.
   final int offset;
+
+  /// Where a text tag ends there.
+  final int _end;
 
   /// The tag or the field instruction as written: a warning's detail.
   final String text;
@@ -172,19 +180,78 @@ final class TemplateEntry {
   /// The anchored picture of a placeholder that can be filled (T3 plan
   /// Ruling 16): its opaque content and what it states.
   final AnchoredPlaceholder? anchored;
+
+  /// The content control whose `w:tag` the entry is (D7 plan Ruling 19), or
+  /// `null`. A picture control's entry is a [placeholder] too, with the one
+  /// picture it shows.
+  final DocxContentControl? control;
+
+  /// The tag of [control].
+  final ParsedTag? controlTag;
+
+  /// The innermost control placeholder around the entry in the region the
+  /// walk read, or `null`: what stands in one goes when it is filled.
+  TemplateEntry? get inside => _inside;
+  TemplateEntry? _inside;
+}
+
+/// The entry for the content control [control] when its `w:tag` asks to be a
+/// placeholder (`controlTagOf`), else `null`: [inside] the innermost one
+/// around it, [inField] whether it stands in a field, where it is malformed as
+/// a tag is. A picture control without exactly one picture is not typed.
+TemplateEntry? controlEntry(
+  DocxContentControl control,
+  int maxDepth, {
+  int offset = 0,
+  TemplateEntry? inside,
+  bool inField = false,
+}) {
+  final ControlTag? read = controlTagOf(control);
+  if (read == null) return null;
+  final ParsedTag? tag = read.tag;
+  final bool isPicture = control.type == DocxContentControlType.picture;
+  DocxWarningCode? problem =
+      read.problem ?? (inField ? DocxWarningCode.templateTagMalformed : null);
+  ControlPicture? shown;
+  if (problem == null && isPicture) {
+    shown = controlPictureOf(control, maxDepth);
+    if (shown == null) problem = DocxWarningCode.templateTagNotTyped;
+  }
+  return TemplateEntry._(
+    offset: offset,
+    text: read.text,
+    kind: tag?.kind,
+    mergeField: false,
+    path: tag?.path ?? const <String>[],
+    format: tag?.format,
+    problem: problem,
+    // A section tag stays one in a listing.
+    placeholder:
+        isPicture &&
+        (tag?.kind == TagKind.value || tag?.kind == TagKind.current),
+    picture: shown?.picture,
+    pictureRun: shown?.run,
+    anchored: shown?.anchored,
+    control: control,
+    controlTag: tag,
+  ).._inside = inside;
 }
 
 /// The entries of [xml], an opaque block or an element kept around rows or
 /// cells of a table: every tag and `MERGEFIELD` it holds, none of which can be
-/// filled.
-List<TemplateEntry> opaqueBlockEntries(OpaqueXml xml, int maxDepth) {
+/// filled. [inside] is the innermost control placeholder around it.
+List<TemplateEntry> opaqueBlockEntries(
+  OpaqueXml xml,
+  int maxDepth, {
+  TemplateEntry? inside,
+}) {
   final DocxWarningCode code =
       xml.namespaceUri == Ns.w && xml.localName == 'sdt'
       ? DocxWarningCode.templateTagInContentControl
       : DocxWarningCode.templateTagNotTyped;
   return <TemplateEntry>[
     for (final OpaqueFind f in placeholdersIn(xml, maxDepth: maxDepth))
-      opaqueEntry(f, code),
+      opaqueEntry(f, code).._inside = inside,
   ];
 }
 
@@ -286,6 +353,9 @@ TemplateEntry placeholderEntry(
 /// `templateSectionMalformed` (T1's Ruling 12) unless [sections] is true;
 /// with [sections] it has no problem and keeps its map and match, for the
 /// section fill (T2) to pair.
+///
+/// A content control whose `w:tag` asks to be a placeholder has an entry of
+/// its own ([controlEntry]), before those of what stands in it.
 List<TemplateEntry> paragraphEntries(
   DocxParagraph paragraph,
   int maxDepth, {
@@ -297,12 +367,14 @@ List<TemplateEntry> paragraphEntries(
   maxDepth,
   locale,
   sections,
+  null,
 );
 
 /// The entries of the inlines `[start, end)` of [inlines] (a paragraph's, a
 /// hyperlink's or a content control's own list), as [paragraphEntries] gives a
 /// paragraph's; [map] is `inlineRangeTextOf(inlines, start, end)`, and each
-/// entry's offset is in it.
+/// entry's offset is in it; [inside] is the innermost control placeholder
+/// around the paragraph.
 ///
 /// Throws [RangeError] when the range is not inside [inlines].
 List<TemplateEntry> rangeEntries(
@@ -313,9 +385,17 @@ List<TemplateEntry> rangeEntries(
   int maxDepth, {
   FormatLocale locale = FormatLocale.enUS,
   bool sections = false,
+  TemplateEntry? inside,
 }) {
   RangeError.checkValidRange(start, end, inlines.length, 'start', 'end');
-  return _entries(map, inlines.sublist(start, end), maxDepth, locale, sections);
+  return _entries(
+    map,
+    inlines.sublist(start, end),
+    maxDepth,
+    locale,
+    sections,
+    inside,
+  );
 }
 
 List<TemplateEntry> _entries(
@@ -324,25 +404,66 @@ List<TemplateEntry> _entries(
   int maxDepth,
   FormatLocale locale,
   bool sections,
+  TemplateEntry? inside,
 ) {
   final List<TemplateEntry> entries = <TemplateEntry>[
     for (final TagMatch m in scanTags(map.text))
       _tagEntry(map, m, sections: sections),
   ];
-  _InlineWalk(
-    entries,
-    maxDepth,
-    locale,
-    map,
-  ).walk(inlines, direct: true, counting: true);
-  // A stable sort by offset; at one offset a field comes before the tag
-  // that starts in its result, which cannot be filled anyway.
+  final int tags = entries.length;
+  final _InlineWalk walk = _InlineWalk(entries, maxDepth, locale, map, inside)
+    ..walk(inlines, direct: true, counting: true);
+  _placeInControls(entries, tags, walk.spans, inside);
+  // A stable sort by offset; at one offset a control comes before what stands
+  // in it.
   final List<int> order = List<int>.generate(entries.length, (int i) => i)
     ..sort((int a, int b) {
       final int byOffset = entries[a].offset.compareTo(entries[b].offset);
-      return byOffset != 0 ? byOffset : a.compareTo(b);
+      if (byOffset != 0) return byOffset;
+      final int aControl = entries[a].control == null ? 1 : 0;
+      final int bControl = entries[b].control == null ? 1 : 0;
+      final int byControl = aControl.compareTo(bControl);
+      return byControl != 0 ? byControl : a.compareTo(b);
     });
   return <TemplateEntry>[for (final int i in order) entries[i]];
+}
+
+/// A control placeholder and the range of the paragraph's text it holds.
+typedef _ControlSpan = ({TemplateEntry entry, int start, int end});
+
+/// Sets the innermost control placeholder around each of the first [count]
+/// of [entries], the paragraph's text tags in order: the last of [spans],
+/// which nest and come in reading order, that holds the whole tag, else
+/// [outer].
+void _placeInControls(
+  List<TemplateEntry> entries,
+  int count,
+  List<_ControlSpan> spans,
+  TemplateEntry? outer,
+) {
+  final List<_ControlSpan> open = <_ControlSpan>[];
+  int next = 0;
+  for (int i = 0; i < count; i++) {
+    final TemplateEntry e = entries[i];
+    while (next < spans.length && spans[next].start <= e.offset) {
+      final _ControlSpan span = spans[next++];
+      while (open.isNotEmpty && open.last.end <= span.start) {
+        open.removeLast();
+      }
+      open.add(span);
+    }
+    while (open.isNotEmpty && open.last.end <= e.offset) {
+      open.removeLast();
+    }
+    e._inside = outer;
+    // A tag over the edge of a control stands in the next one around it.
+    for (final _ControlSpan span in open.reversed) {
+      if (e._end <= span.end) {
+        e._inside = span.entry;
+        break;
+      }
+    }
+  }
 }
 
 TemplateEntry _tagEntry(
@@ -391,6 +512,8 @@ TemplateEntry _tagEntry(
   }
   return TemplateEntry._(
     offset: m.start,
+    // An unclosed `{{` has no end of its own: its text runs on to the next tag.
+    end: m.text.endsWith('}}') ? m.end : m.start + 2,
     text: map.shownText(m.start, m.end),
     kind: tag?.kind,
     mergeField: false,
@@ -405,7 +528,7 @@ TemplateEntry _tagEntry(
 /// The walk of a paragraph's inlines for its merge fields and opaque
 /// content, counting the offset of each as `paragraphTextOf` counts text.
 final class _InlineWalk {
-  _InlineWalk(this.entries, this.maxDepth, this.locale, this.map);
+  _InlineWalk(this.entries, this.maxDepth, this.locale, this.map, this.inside);
 
   final List<TemplateEntry> entries;
   final int maxDepth;
@@ -413,7 +536,15 @@ final class _InlineWalk {
 
   /// The text the offsets count in, for the region of a picture.
   final ParagraphText map;
+
+  /// The innermost control placeholder around the inlines being walked.
+  TemplateEntry? inside;
+
+  /// The control placeholders walked, in reading order.
+  final List<_ControlSpan> spans = <_ControlSpan>[];
   int offset = 0;
+
+  void _add(TemplateEntry entry) => entries.add(entry.._inside = inside);
 
   /// Walks [inlines]: [direct] when they are the paragraph's, a hyperlink's
   /// or a content control's own (not inside a field), [counting] when their
@@ -434,15 +565,44 @@ final class _InlineWalk {
         case DocxBookmarkStart() || DocxBookmarkEnd():
           break;
         case DocxInlineContentControl():
-          walk(inline.inlines, direct: direct, counting: counting);
+          _control(inline, direct: direct, counting: counting);
         case DocxOpaqueInline():
           _opaque(inline, direct: direct, counting: counting);
       }
     }
   }
 
+  /// Walks [control], a placeholder by its own `w:tag` or not.
+  void _control(
+    DocxInlineContentControl control, {
+    required bool direct,
+    required bool counting,
+  }) {
+    final TemplateEntry? outer = inside;
+    final TemplateEntry? entry = controlEntry(
+      control,
+      maxDepth,
+      offset: offset,
+      inside: outer,
+      inField: !direct,
+    );
+    if (entry == null) {
+      walk(control.inlines, direct: direct, counting: counting);
+      return;
+    }
+    entries.add(entry);
+    final int start = offset;
+    // In reading order, so before the controls in it.
+    final int at = spans.length;
+    spans.add((entry: entry, start: start, end: start));
+    inside = entry;
+    walk(control.inlines, direct: direct, counting: counting);
+    inside = outer;
+    spans[at] = (entry: entry, start: start, end: offset);
+  }
+
   void _notTyped(String instruction) {
-    entries.add(
+    _add(
       placeholderEntry(
         instruction,
         DocxWarningCode.templateFieldNotTyped,
@@ -476,7 +636,7 @@ final class _InlineWalk {
               in xml == null
                   ? const <OpaqueFind>[]
                   : placeholdersIn(xml, maxDepth: maxDepth)) {
-            entries.add(
+            _add(
               opaqueEntry(
                 f,
                 DocxWarningCode.templateTagNotTyped,
@@ -494,7 +654,7 @@ final class _InlineWalk {
               opaqueRunContentXml(c),
               maxDepth: maxDepth,
             )) {
-              entries.add(
+              _add(
                 opaqueEntry(
                   f,
                   DocxWarningCode.templateTagNotTyped,
@@ -517,7 +677,7 @@ final class _InlineWalk {
   void _picture(DocxPicture picture, DocxRun run, {required bool counting}) {
     final PlaceholderAltText? alt = pictureAltText(picture);
     if (alt == null) return;
-    entries.add(
+    _add(
       pictureEntry(
         alt,
         _pictureProblem(counting: counting),
@@ -541,7 +701,7 @@ final class _InlineWalk {
       name: site.drawing.name,
     );
     if (alt == null) return;
-    entries.add(
+    _add(
       pictureEntry(
         alt,
         _pictureProblem(counting: counting),
@@ -577,7 +737,7 @@ final class _InlineWalk {
         _notTyped(instruction);
       } else {
         final MergeField? merge = parseMergeField(instruction, locale: locale);
-        entries.add(_mergeEntry(instruction, merge, field));
+        _add(_mergeEntry(instruction, merge, field));
       }
       walk(result, direct: false, counting: counting);
       return;
@@ -623,7 +783,7 @@ final class _InlineWalk {
           : parseMergeField(instruction, locale: locale);
       if (merge != null) {
         if (direct) {
-          entries.add(_mergeEntry(instruction!, merge, inline));
+          _add(_mergeEntry(instruction!, merge, inline));
         } else {
           _notTyped(instruction!);
         }
@@ -659,7 +819,7 @@ final class _InlineWalk {
   /// and a drawing's placeholder take the holder's code.
   void _hidden(List<OpaqueFind> found, DocxWarningCode code) {
     for (final OpaqueFind f in found) {
-      entries.add(
+      _add(
         opaqueEntry(
           f,
           code,

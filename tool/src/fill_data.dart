@@ -38,7 +38,10 @@ import 'images.dart';
 ///   `t3_pictures`: `genis` and `uzun`, a wide (300 by 100) and a tall (100
 ///   by 300) [stripedPng]; `simge`, a bare `OfficeImage` of a 48 by 16 one;
 ///   and `urunler`, three products of `ad` (`Masa`, `Sandalye`, `Lamba`) and
-///   `resim`, a picture value or a bare image.
+///   `resim`, a picture value or a bare image;
+/// * for D7's control placeholders: `durum`, `odendi`, the value of a list
+///   item; `onay`, `true`, for a check box; and `gorevler`, two tasks of
+///   `ad`, `durum` and `onay`, for a repeated row of controls.
 ///
 /// A new map every call, so a caller may change it.
 Map<String, Object?> fillDocxData() => <String, Object?>{
@@ -109,6 +112,12 @@ Map<String, Object?> fillDocxData() => <String, Object?>{
       'ad': 'Lamba',
       'resim': OfficeImage(stripedPng(100, 200)),
     },
+  ],
+  'durum': 'odendi',
+  'onay': true,
+  'gorevler': <Object?>[
+    <String, Object?>{'ad': 'Keşif', 'durum': 'odendi', 'onay': true},
+    <String, Object?>{'ad': 'Teslimat', 'durum': 'bekliyor', 'onay': false},
   ],
 };
 

@@ -375,9 +375,14 @@
   loses its binding, with a `contentControlBindingRemoved` warning. A tag across
   an inline control's edge, or in a control around a row or a cell, stays and
   warns.
-- Two warning codes: `contentControlBindingRemoved` and
-  `templateValueNotInList`, which the setters and the template fill of D7's
-  next packages report.
+- A content control whose `w:tag` is a value tag, such as `{{firma.unvan}}`, is
+  a template placeholder: a text, combo box or date control takes the value's
+  text, a drop-down the item it names, a date control a `DateTime` as its date,
+  a check box is checked or not, and a picture control takes an image. The
+  filled control keeps the bare name as its tag. `DocxTemplate.tags` lists it.
+- Two warning codes: `contentControlBindingRemoved`, which the setters and the
+  template fill report, and `templateValueNotInList`, for a value a drop-down
+  does not list.
 
 #### J5, a pie's label threshold in files
 
@@ -417,7 +422,9 @@
   every language, as Word shows it; before, Turkish and German showed a dot. A
   `{{name:format}}` tag holds an Excel format code and is filled as before.
 - DOCX (D7): a template tag inside a typed content control is filled; before,
-  it stayed and warned `templateTagInContentControl`.
+  it stayed and warned `templateTagInContentControl`. A typed control whose own
+  `w:tag` holds `{{` is a placeholder, or is warned; before, its tag was not
+  read.
 - DOCX (D7): a section that is removed with every ordinary row of a table keeps
   the table when a row of it is in a content control or a `w:customXml`; before,
   that row went too.

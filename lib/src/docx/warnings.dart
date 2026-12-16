@@ -120,7 +120,9 @@ enum DocxWarningCode {
 
   /// A tag lies where the model keeps content opaque (footnotes, endnotes,
   /// comments, text boxes, `mc:AlternateContent`, the alt text of a drawing
-  /// that is not one picture, such as a chart or an anchor of two graphics)
+  /// that is not one picture, such as a chart or an anchor of two graphics),
+  /// or is the `w:tag` of a content control of a kind no value fills, such as
+  /// a group, or of a picture control that does not show one picture,
   /// and was left as written; [DocxWarning.detail] is the tag as written.
   templateTagNotTyped,
 

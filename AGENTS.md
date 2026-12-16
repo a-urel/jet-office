@@ -671,8 +671,9 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   `firma.unvan`, `firma.adres`, `tarih` 2026-11-14, `musteri.ad`, `tutar`
   1234.56, `miktar` 2.5, the merge field keys `Ad`, `Müşteri Adı` and
   `Tarih`, for the `t2_*` sections `kalemler`, `odendi`, `notlar`,
-  `iskonto` and `gruplar`, and the pictures `logo`, `imza`, `imza_metin`,
-  `genis`, `uzun`, `simge` and `urunler`) in Turkish, saves to the second
+  `iskonto` and `gruplar`, the pictures `logo`, `imza`, `imza_metin`,
+  `genis`, `uzun`, `simge` and `urunler`, and for content controls `durum`,
+  `onay` and `gorevler`) in Turkish, saves to the second
   directory and reads the result back
   with `DocxDocument`: no fillable tag (a value tag of the body, a header or a
   footer whose form raises no warning) whose name the data has may be left,
@@ -687,7 +688,9 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   it stays with its alt text; otherwise it is gone and its part shows the
   data's image (an anchored one's by the media its `wp:anchor` names), and
   a text tag whose value is a picture leaves the picture
-  in its part; the saved story parts hold no drawing, revision or
+  in its part; a content control whose `w:tag` is a value tag (decision 0030)
+  is checked by the list of the saved file's tags, and what stands in one is
+  not checked, as it goes when the control is filled; the saved story parts hold no drawing, revision or
   content control id twice and no two charts name one chart part
   (`tool/src/docx_ids.dart`); `comparePackages`
   must find

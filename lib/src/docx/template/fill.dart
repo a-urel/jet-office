@@ -22,6 +22,11 @@
 /// ends its placeholder state and its data binding, and those of every control
 /// around it (plan D7, Rulings 11 and 17); the control stays.
 ///
+/// A typed control whose `w:tag` is a value tag is a placeholder itself
+/// (`controls.dart`, Rulings 19 to 21): it is filled by its kind, what stands
+/// in it goes with its old content, and one that is not filled has what stands
+/// in it filled as any other.
+///
 /// The walk is `template_walk.dart`'s; the text scan of opaque content is
 /// `opaque_scan.dart`'s.
 ///
@@ -35,11 +40,13 @@ import '../../xml/xml_escape.dart' show ScrubResult, scrubXmlText;
 import '../docx_document.dart';
 import '../docx_package.dart';
 import '../model/blocks.dart';
+import '../model/content_control_edits.dart';
 import '../model/content_controls.dart';
 import '../model/inlines.dart';
 import '../model/run_content.dart' show DocxPicture, DocxRunContent;
 import '../story_reader.dart' show marksInSimpleField;
 import '../warnings.dart';
+import 'controls.dart';
 import 'expand.dart';
 import 'merge_field.dart';
 import 'opaque_scan.dart';
@@ -359,14 +366,21 @@ final class _Cover {
     }
   }
 
+  /// A site standing where the entry [e] is, as [_probe] makes it.
+  SectionTagSite probeOf(TemplateEntry e) =>
+      _probe(paragraphs[_paragraphOf[e]!], e);
+
   /// How many of the sections hold the entry [e] of paragraph [i].
   int count(int i, TemplateEntry e) {
     int n = _over[i] - (_beside[i] ?? 0) - (_ownTags.contains(e) ? 1 : 0);
     final List<int>? opens = _opens[i];
     if (opens != null) {
       // Inline sections nest or follow each other: those opened before the
-      // offset, less those closed at or before it.
-      n += _below(opens, e.offset) - _below(_closes[i]!, e.offset + 1);
+      // offset, less those closed at or before it; an empty control starts
+      // where the closing tag after it does.
+      n +=
+          _below(opens, e.offset) -
+          _below(_closes[i]!, e.control == null ? e.offset + 1 : e.offset);
     }
     return n;
   }
@@ -388,11 +402,12 @@ final class _Cover {
 }
 
 /// Whether the fill fills [e] and counts it against `maxTags`: a value tag,
-/// a merge field or a picture placeholder (T3 plan Ruling 14) that can be
-/// filled where it stands; never a section tag.
+/// a merge field, a picture placeholder (T3 plan Ruling 14) or a control
+/// placeholder that can be filled where it stands; never a section tag.
 bool _fillable(TemplateEntry e) =>
     e.problem == null &&
-    (e.field != null ||
+    (e.control != null ||
+        e.field != null ||
         e.picture != null ||
         e.anchored != null ||
         (e.match != null &&
@@ -402,8 +417,11 @@ bool _fillable(TemplateEntry e) =>
 
 /// A site standing where the entry [e] of [p] is, to ask a pair whether it
 /// holds the entry ([SectionPair.contains]).
+///
+/// A control has no text of its own, so one that starts where a closing tag
+/// does, an empty one, stands before it.
 SectionTagSite _probe(RegionParagraph p, TemplateEntry e) =>
-    _probeAt(p, p.steps, e.offset);
+    _probeAt(p, p.steps, e.control == null ? e.offset : e.offset - 1);
 
 SectionTagSite _probeAt(Object level, List<SiteStep> steps, int offset) =>
     SectionTagSite(
@@ -462,25 +480,50 @@ final class _Decided {
   final bool prepaid;
 }
 
+/// What a fill does with a control placeholder: the warnings it gives, and the
+/// write that fills it, `null` when it stays.
+typedef _ControlPlan = ({
+  List<DocxWarningCode> warnings,
+  void Function()? fill,
+});
+
+/// The control placeholders of a region, read against the region's scopes.
+final class _Controls {
+  _Controls(this._planOf);
+
+  final _ControlPlan Function(TemplateEntry) _planOf;
+  final Map<TemplateEntry, _ControlPlan> _plans =
+      Map<TemplateEntry, _ControlPlan>.identity();
+
+  /// The controls the tag limit stopped, which stay as written.
+  final Set<TemplateEntry> stopped = Set<TemplateEntry>.identity();
+
+  /// What the fill does with the control placeholder [e].
+  _ControlPlan plan(TemplateEntry e) => _plans[e] ??= _planOf(e);
+
+  /// Whether the control placeholder [e] is filled.
+  bool fills(TemplateEntry e) =>
+      e.problem == null && !stopped.contains(e) && plan(e).fill != null;
+
+  /// Whether [e] goes with the old content of a control that is filled,
+  /// [where] given only of one that passes it.
+  bool takes(TemplateEntry e, {bool Function(TemplateEntry)? where}) {
+    for (TemplateEntry? c = e.inside; c != null; c = c.inside) {
+      if (fills(c) && (where == null || where(c))) return true;
+    }
+    return false;
+  }
+}
+
 /// One edit of a paragraph, applied from the last offset to the first.
 typedef _Edit = ({int offset, void Function() apply});
-
-/// The content controls around [inline], the innermost first: those of its
-/// paragraph, then those of the blocks around it.
-List<DocxContentControl> _controlsAround(DocxInline inline) {
-  final DocxParagraph? paragraph = paragraphOf(inline);
-  return <DocxContentControl>[
-    ...inlineControlsAround(inline),
-    if (paragraph != null) ...blockControlsAround(paragraph),
-  ];
-}
 
 /// Makes [edit], which replaces [inline] or something in it, and readies the
 /// controls around it for content of their own. They are found first, as the
 /// edit may take [inline] out, and readied last, so a value that took a
 /// prompt's style loses it with the prompt.
 void _writeAt(DocxInline inline, void Function() edit) {
-  final List<DocxContentControl> controls = _controlsAround(inline);
+  final List<DocxContentControl> controls = controlsAroundInline(inline);
   edit();
   controls.forEach(beginContentControlWrite);
 }
@@ -564,6 +607,10 @@ final class _Fill {
     final Set<SectionTagSite> malformed = Set<SectionTagSite>.identity()
       ..addAll(layout.malformed);
     final Set<SectionTagSite> kept = Set<SectionTagSite>.identity();
+    final Set<SectionTagSite> taken = Set<SectionTagSite>.identity();
+    final _Controls controls = _Controls(
+      (TemplateEntry e) => _controlPlan(e, scopes),
+    );
     // The tags outside every section, counted at once when they all fit.
     bool outsidePaid = prepaid;
     if (!prepaid) {
@@ -571,7 +618,9 @@ final class _Fill {
       int outside = 0;
       for (int i = 0; i < paragraphs.length; i++) {
         for (final TemplateEntry e in paragraphs[i].entries) {
-          if (_fillable(e) && roots.count(i, e) == 0) outside++;
+          if (_fillable(e) && roots.count(i, e) == 0 && !controls.takes(e)) {
+            outside++;
+          }
         }
       }
       if (_tags + outside <= settings.maxTags) {
@@ -592,6 +641,8 @@ final class _Fill {
       at,
       malformed,
       kept,
+      taken,
+      controls,
       prepaid: prepaid,
     );
     final Set<SectionTagSite> expandedTags = Set<SectionTagSite>.identity();
@@ -634,13 +685,20 @@ final class _Fill {
             }
             continue;
           }
-          if (kept.contains(site) || inside(e)) continue;
+          if (kept.contains(site) || inside(e) || controls.takes(e)) continue;
+          if (taken.contains(site)) {
+            // The limit stopped the control the section was to go with.
+            if (site.kind != TagKind.sectionEnd) {
+              warn(DocxWarningCode.templateLimitExceeded, e.text);
+            }
+            continue;
+          }
           if (malformed.contains(site)) {
             warn(DocxWarningCode.templateSectionMalformed, e.text);
           }
           continue;
         }
-        if (inside(e)) continue;
+        if (inside(e) || controls.takes(e)) continue;
         // A tag in a section left as written was not counted with the
         // tags outside every section.
         _entry(
@@ -649,6 +707,7 @@ final class _Fill {
           warn,
           edits,
           fields,
+          controls,
           counted: prepaid || (outsidePaid && rootCover.count(i, e) == 0),
         );
       }
@@ -671,7 +730,10 @@ final class _Fill {
   /// 21) and returns those the fill expands, in reading order. A section left
   /// as written goes in [kept] (with its tags) and its sections are decided
   /// in its place, one level deeper, with the same [scopes]; one that is
-  /// malformed after all goes in [malformed] instead.
+  /// malformed after all goes in [malformed] instead. A section whose tags go
+  /// with the old content of a control [controls] fills goes in [taken], and
+  /// the one left of a pair in [malformed]; its sections are decided in its
+  /// place.
   List<_Decided> _decide(
     TemplateStory story,
     TemplateRegion region,
@@ -681,7 +743,9 @@ final class _Fill {
     int depth,
     Map<SectionTagSite, String> at,
     Set<SectionTagSite> malformed,
-    Set<SectionTagSite> kept, {
+    Set<SectionTagSite> kept,
+    Set<SectionTagSite> taken,
+    _Controls controls, {
     required bool prepaid,
   }) {
     final List<_Decided> out = <_Decided>[];
@@ -714,6 +778,20 @@ final class _Fill {
         inPlace(pair, level);
       }
 
+      // A control in the content, such as one in a cell of a rows section, is
+      // filled in each copy, after the tag in it has gone.
+      bool goes(SectionTagSite site) => controls.takes(
+        site.payload! as TemplateEntry,
+        where: (TemplateEntry c) => !pair.contains(ranges.probeOf(c)),
+      );
+      final bool openGoes = goes(pair.open);
+      final bool closeGoes = goes(pair.close);
+      if (openGoes || closeGoes) {
+        (openGoes ? taken : malformed).add(pair.open);
+        (closeGoes ? taken : malformed).add(pair.close);
+        inPlace(pair, level - 1);
+        continue;
+      }
       if (region is RowRegion &&
           pair.form == SectionForm.rows &&
           _selectsRegion(pair, region)) {
@@ -815,7 +893,9 @@ final class _Fill {
   }
 
   /// The fillable entries (tags, section tags and merge fields with no
-  /// problem of form) in the content of [pair], for the tag limit.
+  /// problem of form) in the content of [pair], for the tag limit. Whether a
+  /// control placeholder there is filled depends on the copy, so it and the
+  /// tags in it all count.
   int _fillableIn(SectionPair pair, _Cover cover) {
     int n = 0;
     final (int lo, int hi) = cover.rangeOf(pair);
@@ -848,7 +928,7 @@ final class _Fill {
     // Before the copies are made, so a copy of a control a tag stands in has
     // no prompt or binding either.
     for (final SectionTagSite site in <SectionTagSite>[pair.open, pair.close]) {
-      _controlsAround(
+      controlsAroundInline(
         _tagRun(site.payload! as TemplateEntry),
       ).forEach(beginContentControlWrite);
     }
@@ -921,7 +1001,8 @@ final class _Fill {
     List<Object?> scopes,
     void Function(DocxWarningCode, String) warn,
     List<_Edit> edits,
-    List<_Edit> fields, {
+    List<_Edit> fields,
+    _Controls controls, {
     required bool counted,
   }) {
     final DocxWarningCode? problem = e.problem;
@@ -929,7 +1010,8 @@ final class _Fill {
       warn(problem, e.text);
       return;
     }
-    if (e.match == null &&
+    if (e.control == null &&
+        e.match == null &&
         e.field == null &&
         e.picture == null &&
         e.anchored == null) {
@@ -938,9 +1020,19 @@ final class _Fill {
     if (!counted) {
       if (_tags >= settings.maxTags) {
         warn(DocxWarningCode.templateLimitExceeded, e.text);
+        if (e.control != null) controls.stopped.add(e);
         return;
       }
       _tags++;
+    }
+    if (e.control != null) {
+      final _ControlPlan plan = controls.plan(e);
+      for (final DocxWarningCode code in plan.warnings) {
+        warn(code, e.text);
+      }
+      final void Function()? fill = plan.fill;
+      if (fill != null) edits.add((offset: e.offset, apply: fill));
+      return;
     }
     if (e.picture != null || e.anchored != null) {
       final DocxRunContent? next = _pictureFor(e, scopes, warn);
@@ -1015,6 +1107,65 @@ final class _Fill {
         );
       },
     ));
+  }
+
+  /// What the fill does with the control placeholder [e] (D7 plan Ruling 19),
+  /// changing nothing: a picture control as a picture placeholder, a check box
+  /// by whether its value would remove a section, and any other with the
+  /// value's text, a date control with its day too.
+  _ControlPlan _controlPlan(TemplateEntry e, List<Object?> scopes) {
+    final DocxContentControl control = e.control!;
+    final List<DocxWarningCode> codes = <DocxWarningCode>[];
+    void warn(DocxWarningCode code, String _) => codes.add(code);
+    _ControlPlan filled(void Function() write) => (
+      warnings: codes,
+      fill: () => fillControl(control, e.controlTag!, write),
+    );
+    final _ControlPlan stays = (warnings: codes, fill: null);
+    if (control.type == DocxContentControlType.picture) {
+      final DocxRunContent? next = _pictureFor(e, scopes, warn);
+      if (next == null) return stays;
+      final DocxRun run = e.pictureRun!;
+      final DocxRunContent old = e.picture ?? e.anchored!.content;
+      return filled(() => _writeAt(run, () => swapRunContent(run, old, next)));
+    }
+    final Lookup found = lookupInScopes(scopes, e.path);
+    if (control.type == DocxContentControlType.checkBox) {
+      // Outside every section the current item is the whole data, which would
+      // check the box whatever it holds.
+      final bool noItem = e.kind == TagKind.current && scopes.length == 1;
+      if (found is! Found || noItem) {
+        warn(DocxWarningCode.templateValueMissing, e.text);
+        return stays;
+      }
+      final bool checked =
+          sectionEffect(found.value, inverted: false).effect !=
+          SectionEffect.remove;
+      return filled(() => setContentControlChecked(control, checked));
+    }
+    // The text in the tag's format, the empty text for a missing name that is
+    // removed.
+    final String? text = _tagText(e, scopes, warn);
+    if (text == null) return stays;
+    final Object? value = found is Found ? found.value : null;
+    if (control.type == DocxContentControlType.date &&
+        value is DateTime &&
+        value.year >= 1 &&
+        value.year <= 9999) {
+      return filled(
+        () => setContentControlDate(
+          control,
+          value,
+          shown: e.format == null ? null : text,
+        ),
+      );
+    }
+    final void Function()? write = controlTextWrite(control, text);
+    if (write == null) {
+      warn(DocxWarningCode.templateValueNotInList, e.text);
+      return stays;
+    }
+    return filled(write);
   }
 
   /// The text that replaces the value tag [e], or `null` when it stays.

@@ -53,7 +53,7 @@ PlaceholderAltText? placeholderAltText({
   if (decides == null) return null;
   // U+FFFC, the scan's stand-in for content without text, goes before the
   // scan, so the text listed is the text scanned.
-  final String text = _trim(decides.replaceAll(nonText, ''));
+  final String text = trimAltText(decides.replaceAll(nonText, ''));
   final List<TagMatch> matches = scanTags(text);
   ParsedTag? tag;
   if (matches.length == 1) {
@@ -272,7 +272,9 @@ bool _isSpace(int unit) =>
     unit == 0x0D ||
     unit == 0x0A;
 
-String _trim(String s) {
+/// [s] without the U+0020, U+00A0, tab, CR and LF around it, as a tag held by
+/// an attribute is read.
+String trimAltText(String s) {
   int a = 0;
   int b = s.length;
   while (a < b && _isSpace(s.codeUnitAt(a))) {

@@ -649,9 +649,9 @@ What the owner's `chart_reference.docx` settled (P4; `docs/word-checks.md`,
 ## What D7 does
 
 D7 is the content controls (`w:sdt`, decision 0030). Its first package, P1,
-reads, keeps, writes and copies them. P2 edits and creates them. Of P3 the
-template fill inside them is built (Tasks 3.2 and 3.3); a control that is itself
-a placeholder by its tag (Task 3.4) is not.
+reads, keeps, writes and copies them. P2 edits and creates them. P3 is the
+template fill: inside them, and of a control that is itself a placeholder by
+its tag.
 
 - **Typed.** A control among a paragraph's inlines is a
   `DocxInlineContentControl`, one among the blocks of a body, a header, a
@@ -682,6 +682,18 @@ a placeholder by its tag (Task 3.4) is not.
   and a bound control loses its binding, warned
   `contentControlBindingRemoved` at save; a control nothing was filled in stays
   as read.
+- **Filled itself.** A control whose `w:tag` is one value tag, such as
+  `{{firma.unvan}}` (`tag = '{{firma.unvan}}'`, or the Tag field of Word's
+  Properties), is a placeholder, filled by its kind: a plain text, rich text or
+  combo box control with the value's text; a drop-down with the item of that
+  value, else of that text; a date control with a `DateTime` in its own format,
+  or the tag's, which wins, and with anything else as text; a check box, which
+  is checked unless the value would remove a section; a picture control as a
+  picture placeholder. What stood in it goes, its other properties stay, and
+  its `w:tag` is the bare name then (`firma.unvan`), so the filled document is
+  no template. One whose value is missing or does not fit stays and warns, and
+  the tags in it are filled as any other. `DocxTemplate.tags` lists it where
+  the control is. A `w:tag` without `{{` is never read.
 - **An inline control is a level of its own**, as a hyperlink is: both tags of
   an inline section stand in it or both outside, and a tag across its edge
   stays and warns `templateTagInContentControl`.
@@ -703,6 +715,8 @@ a placeholder by its tag (Task 3.4) is not.
   characters are of a symbol font (Wingdings) is written as text in that font,
   where Word may write a `w:sym`; Word has not been asked. A control moved in
   from another document keeps its id, also where one here has the same.
+  A control placeholder of several inline pictures, or of none, is not typed:
+  nothing says which picture the value replaces.
 
 The rules, each with its test, are in "Content controls".
 
@@ -1101,9 +1115,15 @@ The rules, each with its test, are in "Content controls".
   properties; P4 adds both.
 - **A control around a row or a cell** stays a kept child of its table, as
   "Known gaps of D3" says; Word writes one for a repeating section of rows.
-- **No setter yet.** Editing the text of a run in a control ends neither the
-  placeholder state nor the data binding, so Word shows the text as a prompt,
-  or the bound value in its place. P2's setters and P3's fill do both.
+- **Editing the text of a run in a control** ends neither the placeholder state
+  nor the data binding, so Word shows the text as a prompt, or the bound value
+  in its place. The setters and the template fill do both.
+- **A section tag in a control placeholder that is filled** goes with the
+  control's content, but is paired before that with the section tags around the
+  control, so a stray one in it can leave a section outside it malformed.
+- **`maxTags` counts too many in a repeated section**: before a section is
+  copied, a control placeholder in it and the tags in that control all count,
+  though the fill of the copy counts one. It only refuses a section early.
 - **A section break in a control** starts no section ("Known gaps of D4").
 - **A read picture or chart in a control** that goes to another document has
   no image or chart there, as outside a control.
@@ -1733,7 +1753,7 @@ A list written by `DocxListExport` follows these rules. Tests are in
 | `tool/fill_docx.dart` | fills every document of a directory with `fillDocxData()` and checks no fillable tag with data is left, every missing one still is and warned, no merge field with data is left, only the main part and the parts of filled tags changed, and `fill({})` gives the input back | CI validates what the fill saves | `test/tool/fill_docx_test.dart` (every "reports ..." case, "bad arguments: exit 2", "a truncated copy: exit 1, named") |
 | `tool/write_t1_check.dart <dir>` | writes the four fixtures and `owner/`, each `template_*.docx` of `test/fixtures/owner/docx/` filled with `fillDocxData()` (with none it says so and exits 0); exit 2 on bad arguments, 1 on an error | the owner's Word check | `test/tool/write_t1_check_test.dart` |
 | The fuzz | `tool/fuzz_docx.dart --template` and `test/docx/template/template_fuzz_test.dart` insert tags and switches into the story parts of the four templates and fill them; only `DocxReadException` may come out, and the fill of `{}` gives back the template opened, loaded and saved; the DOCX fuzz runs 1,400 cases a seed (900 before) so every part name is still mutated | the fill reads untrusted files | `test/docx/template/template_fuzz_test.dart`, `test/docx/fuzz_test.dart` ("every part name is mutated in some corpus entry") |
-| The AM/PM guard | `test/architecture/format_code_test.dart` allows `lib/src/docx/template/merge_field.dart` to hold the AM/PM marker: it translates Word's date pictures and writes the marker the number format engine reads, and scans no Excel format code. The allowlist is one path, narrow | the guard keeps Excel code scanning out of `lib/`; this file does not scan any | `test/architecture/format_code_test.dart` ("no file under lib/ holds the AM/PM markers", "the guard flags an AM/PM marker") |
+| The AM/PM guard | `test/architecture/format_code_test.dart` allows `lib/src/docx/date_picture.dart` to hold the AM/PM marker: it translates Word's date pictures and writes the marker the number format engine reads, and scans no Excel format code. The allowlist is one path, narrow | the guard keeps Excel code scanning out of `lib/`; this file does not scan any | `test/architecture/format_code_test.dart` ("no file under lib/ holds the AM/PM markers", "the guard flags an AM/PM marker") |
 
 ### T2 fixtures and tools
 
@@ -1807,8 +1827,8 @@ in P4 ("What C3 does"); they are written in one place each:
 
 ### Content controls
 
-What D7's P1 and P2 do, and the template fill in controls of its P3 (decision
-0030).
+What D7's P1 and P2 do, and the template fill in and of controls of its P3
+(decision 0030).
 
 | Case | Behaviour | Why | Test |
 |---|---|---|---|
@@ -1841,7 +1861,21 @@ What D7's P1 and P2 do, and the template fill in controls of its P3 (decision
 | A new control | what Word for Mac writes for the same one, less its ids, revision marks and `w:placeholder`; `w14` is declared on its `w:sdtPr` when the part does not bind it, without `mc:Ignorable`, which the Open XML SDK accepts; nothing selected and no text give an empty run | Rulings 9 and 12 | `test/docx/model/new_content_controls_test.dart` |
 | Its id | each save gives it one that no control of the file, or moved in from another document, has, as it gives a copy; `id` reads `null` | Ruling 9 | `test/docx/model/new_content_controls_test.dart` ("a save gives each an id no control of the file has, and keeps it nowhere", "the id of a new control is none that a control of another document brought") |
 | What it refuses | a date format that is empty or cannot be expressed, a language that is no tag, a `selected` that is no item, two items of one value, a character XML forbids in an item: `ArgumentError` | a value is never changed in silence | `test/docx/model/new_content_controls_test.dart`, group "refuses" |
-| `templateValueNotInList` | defined with its messages; the fill reports it once controls are placeholders (Task 3.4) | the code is shared by P2 and P3 | `test/architecture/warning_messages_test.dart` |
+| A control whose `w:tag` is one value tag (spaces around it aside) | a placeholder, filled by its kind as the next rows say, with the names, scopes, formats and missing-value rules of any tag; it keeps its properties but the prompt state, the binding and the braces: its `w:tag` is the bare name, none for `{{.}}`, which has no name; a lock does not stop it. The controls around it start a write too | Ruling 19; the filled document is no template | `test/docx/template/control_placeholders_test.dart` ("that shows its prompt stops showing it, and a lock stays", "of the current item has no name left", "a control around a filled one loses its prompt and binding") |
+| A text control: plain text, rich text, a combo box, no kind | shows the value's text in the tag's format; `null` and `''` empty it; a list, a map or a picture leaves it and warns `templateValueNotText` | Ruling 19 | `test/docx/template/control_placeholders_test.dart`, group "a text control" |
+| A drop-down | takes the item whose value, else whose text, is the value's text; `templateValueNotInList` when there is none, and nothing changes; `null` and `''` empty it without a warning | Ruling 19; a drop-down shows nothing it does not list | `test/docx/template/control_placeholders_test.dart`, group "a drop-down control" |
+| A date control | a `DateTime` is set as `setDate` sets it, or shown in the tag's format, which wins, with `w:fullDate` either way; anything else, the empty text and a year outside 1 to 9999 is text, and `w:fullDate` goes | Rulings 14 and 19 | `test/docx/template/control_placeholders_test.dart`, group "a date control" |
+| A check box | checked unless the value would remove a section (`null`, `false`, `''`, an empty list), so it never warns for a value; a format is ignored; `{{.}}` outside every section names no item and is missing | Ruling 19; outside a section `{{.}}` is the whole data, which would check the box even for `fill({})` | `test/docx/template/control_placeholders_test.dart`, group "a check box control" |
+| A picture control | its one picture, inline or floating, is filled as a picture placeholder is, its own alt text not read; `null` keeps it, and what is no image warns `templateValueNotPicture`; with no picture or several it is `templateTagNotTyped`, with a format in its tag `templateTagMalformed` | Ruling 19, as decision 0026 says for a placeholder | `test/docx/template/control_placeholders_test.dart`, group "a picture control" |
+| Any other kind (a gallery, a group, a repeating section, a citation, two kinds) | `templateTagNotTyped`, left; tags in it are filled | Ruling 19 | `test/docx/template/control_placeholders_test.dart`, group "a control of another kind" |
+| A missing name | the control stays and `templateValueMissing` warns; `removeMissing` empties a text, list or date control and leaves a check box and a picture | Ruling 19 | `test/docx/template/control_placeholders_test.dart`, group "a missing name" |
+| What stands in a control placeholder | goes with the old content, unreported, when the control is filled, and is filled as any other when it is not; of a section with one tag in a filled control the other tag is `templateSectionMalformed`, and one with both goes; a section over the rows or blocks the control is in keeps both and fills it in each copy | Ruling 19 | `test/docx/template/control_placeholders_test.dart` (group "what stands in a control placeholder"; "with a tag in a control of its own rows fills it per copy") |
+| A `w:tag` with `{{` that is no value tag | a section tag is `templateSectionMalformed`; text beside the tag, two tags, an unclosed one, or a control in a field's result is `templateTagMalformed`; left. One without `{{` is an ordinary control's | Ruling 19; sections by a control's tag are undecided (decision 0030) | `test/docx/template/control_placeholders_test.dart`, group "the tag of a control" |
+| A control placeholder in a section | each copy is filled in its own scope, in a repeated row too; a copy filled loses its binding, one not filled keeps it | Ruling 21 | `test/docx/template/control_placeholders_test.dart`, group "a section" |
+| Its place in `DocxTemplate.tags` | once, at the control's path (`body/sdt[0]`), or its paragraph's for an inline one, with the kind of its tag, `picture` for a picture control; tags in it follow | Ruling 20 | `test/docx/template/control_placeholders_test.dart` ("tags lists a control placeholder once") |
+| Its count | one tag against `maxTags`, the tags that go with it none; one past the limit stays and warns `templateLimitExceeded`, and so does a section in it | one value is filled | `test/docx/template/control_placeholders_test.dart`, group "maxTags" |
+| `fill({})`, undo | the template back, with a control of every kind | one fill is one edit | `test/docx/template/control_placeholders_test.dart` ("fill({}) gives the template back", "undoing a fill gives the template back") |
+| `tool/fill_docx.dart` | a control placeholder whose name the data has and that did not warn must be gone from the tags; a missing one must stay | CI fills every fixture | `test/tool/fill_docx_test.dart`, group "control placeholders" |
 | A tag, merge field or picture placeholder in a typed control | filled in place, the control stays; each control around it starts a write (`beginContentControlWrite`): no prompt, no binding; a control nothing was written in stays as read | Ruling 18; a filled value must not look like a prompt | `test/docx/template/controls_fill_test.dart` |
 | A tag across the edge of an inline control | `templateTagInContentControl`, left | the value would have no one place | `test/docx/template/controls_fill_test.dart`; `test/docx/template/paragraph_text_test.dart` ("a typed inline content control is fillable, cut on both sides") |
 | A section in or around controls | copies get ids of their own and keep the binding of a control nothing was written in; a section in a block control repeats there; tags on two sides of its edge are `templateSectionMalformed` and nothing changes | Rulings 18 and 21 | `test/docx/template/sections_fill_test.dart`, group "content controls (D7)" |

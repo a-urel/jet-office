@@ -119,6 +119,10 @@ final class InlineRegion extends TemplateRegion {
 /// can none be filled), its entries in reading order and its section tag
 /// sites.
 ///
+/// A block content control whose `w:tag` asks to be a placeholder is listed
+/// before its blocks, with its own [BlockStep] last, no paragraph and that one
+/// entry.
+///
 /// An element the model keeps around rows or cells, such as a content
 /// control, is listed as an opaque block is. One among the cells of a row has
 /// that row's [CellStep] last. One among the rows of a table has the table's
@@ -257,6 +261,9 @@ final class _RegionWalk {
   final LooseFields fields;
   final List<RegionParagraph> out = <RegionParagraph>[];
 
+  /// The innermost control placeholder around the block being walked.
+  TemplateEntry? inside;
+
   /// Walks [block], the [index]-th of [container], whose template path is
   /// [path]; [prefix] leads from the region to [container].
   void block(
@@ -297,10 +304,22 @@ final class _RegionWalk {
           }
         }
       case DocxBlockContentControl():
-        _blocks(block, block.blocks, path, <SiteStep>[
+        final List<SiteStep> steps = <SiteStep>[
           ...prefix,
           BlockStep(container, index),
-        ]);
+        ];
+        final TemplateEntry? outer = inside;
+        final TemplateEntry? entry = controlEntry(
+          block,
+          maxDepth,
+          inside: outer,
+        );
+        if (entry != null) {
+          _ofBlock(<TemplateEntry>[entry], path, steps);
+          inside = entry;
+        }
+        _blocks(block, block.blocks, path, steps);
+        inside = outer;
       case DocxOpaqueBlock():
         _opaque(opaqueBlockXml(block), path, <SiteStep>[
           ...prefix,
@@ -341,16 +360,17 @@ final class _RegionWalk {
     String path,
     List<SiteStep> steps, {
     DocxTable? rowsOf,
-  }) => _unfillable(
-    opaqueBlockEntries(xml, maxDepth),
+  }) => _ofBlock(
+    opaqueBlockEntries(xml, maxDepth, inside: inside),
     path,
     steps,
     rowsOf: rowsOf,
   );
 
-  /// Adds [entries], those of a block at [path] none of which can be filled,
-  /// when there are any.
-  void _unfillable(
+  /// Adds [entries], those of a block at [path] that is no paragraph, when
+  /// there are any: the tags of an opaque one, none of which can be filled, or
+  /// a control that is a placeholder.
+  void _ofBlock(
     List<TemplateEntry> entries,
     String path,
     List<SiteStep> steps, {
@@ -391,6 +411,21 @@ final class _RegionWalk {
     }
   }
 
+  /// How many control placeholders of its own paragraph stand around [e]. A
+  /// section tag with another beside it is not alone, as the control would go
+  /// with the tag's paragraph, however blank it is.
+  int _controlsAround(TemplateEntry e) {
+    int n = 0;
+    for (
+      TemplateEntry? c = e.inside;
+      c != null && !identical(c, inside);
+      c = c.inside
+    ) {
+      n++;
+    }
+    return n;
+  }
+
   void inlineRange(InlineRegion region) {
     final DocxParagraph paragraph = region.paragraph;
     _paragraph(
@@ -428,10 +463,12 @@ final class _RegionWalk {
       maxDepth,
       locale: locale,
       sections: true,
+      inside: inside,
     );
     final List<SectionTagSite> sites = <SectionTagSite>[];
     Map<DocxRun, Object>? levels;
     bool? field;
+    int? controls;
     for (final TemplateEntry e in entries) {
       final TagKind? kind = e.kind;
       final TagMatch? match = e.match;
@@ -444,6 +481,7 @@ final class _RegionWalk {
       }
       levels ??= _levels(inlines.sublist(start, end), owner);
       field ??= _holdsField(inlines.sublist(start, end));
+      controls ??= entries.where((TemplateEntry e) => e.control != null).length;
       final DocxRun? run = map.positions[match.start].run;
       sites.add(
         SectionTagSite(
@@ -453,7 +491,10 @@ final class _RegionWalk {
           steps: steps,
           level: (run == null ? null : levels[run]) ?? owner,
           offset: e.offset,
-          alone: !field && _blankOutside(map, match.start, match.end),
+          alone:
+              !field &&
+              _controlsAround(e) == controls &&
+              _blankOutside(map, match.start, match.end),
           breaksSection: paragraphHasBreak(paragraph),
           crossesMerge: _crossesMerge(steps, kind),
           payload: e,

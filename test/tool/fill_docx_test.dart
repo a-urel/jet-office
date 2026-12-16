@@ -726,4 +726,133 @@ void main() {
       ),
     );
   });
+
+  group('control placeholders', () {
+    String holder(String tag, String content, {String kind = '<w:text/>'}) =>
+        '<w:sdt><w:sdtPr><w:tag w:val="$tag"/>$kind</w:sdtPr>'
+        '<w:sdtContent>$content</w:sdtContent></w:sdt>';
+    String line(String tag, {String kind = '<w:text/>'}) =>
+        templateParagraph(holder(tag, templateRun('old'), kind: kind));
+    String cell(String content) => '<w:tc>$content</w:tc>';
+    const String list =
+        '<w:dropDownList><w:listItem w:displayText="Ödendi" w:value="odendi"/>'
+        '<w:listItem w:displayText="Bekliyor" w:value="bekliyor"/>'
+        '</w:dropDownList>';
+    const String box =
+        '<w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/'
+        '2010/wordml"><w14:checked w14:val="0"/></w14:checkbox>';
+
+    /// Every kind, a missing name, a value a list lacks, a repeated row and a
+    /// footer.
+    Uint8List everyKind() => templateDocx(
+      picture: true,
+      body: <String>[
+        line('{{firma.unvan}}'),
+        holder(
+          '{{musteri.ad}}',
+          templateParagraph(templateRun('{{bilinmeyen}}')),
+          kind: '',
+        ),
+        line('{{tarih}}', kind: '<w:date/>'),
+        line('{{durum}}', kind: list),
+        line('{{musteri.ad}}', kind: list),
+        line('{{onay}}', kind: box),
+        line('{{yok}}'),
+        templateParagraph(
+          holder('{{logo}}', inlinePictureRun(), kind: '<w:picture/>'),
+        ),
+        '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>'
+            '<w:gridCol w:w="3000"/><w:gridCol w:w="3000"/>'
+            '<w:gridCol w:w="3000"/></w:tblGrid><w:tr>'
+            '${cell(templateParagraph('${templateRun('{{#gorevler}}')}${holder('{{ad}}', templateRun('old'))}'))}'
+            '${cell(holder('{{durum}}', templateParagraph(templateRun('old')), kind: list))}'
+            '${cell(templateParagraph('${holder('{{onay}}', templateRun('old'), kind: box)}${templateRun('{{/gorevler}}')}'))}'
+            '</w:tr></w:tbl>',
+        templateParagraph(templateRun('son')),
+      ].join(),
+      footer: line('{{firma.adres}}'),
+    );
+
+    test('the data has a value for each kind', () {
+      final Map<String, Object?> data = fillDocxData();
+      expect(data['durum'], 'odendi');
+      expect(data['onay'], isTrue);
+      expect(data['gorevler'], hasLength(2));
+    });
+
+    test('are filled: exit 0', () {
+      put('controls.docx', everyKind());
+      final StringBuffer out = StringBuffer();
+      expect(run(out: out), 0, reason: '$out');
+      final DocxDocument filled = DocxDocument.open(
+        File('${output.path}/controls.docx').readAsBytesSync(),
+      );
+      expect(
+        <String>[
+          for (final DocxTemplateTag t in DocxTemplate.tagsOf(filled)) t.text,
+        ],
+        <String>['{{musteri.ad}}', '{{yok}}'],
+      );
+      expect(filled.body.contentControls, hasLength(14));
+    });
+
+    /// What the run prints when [tag] is put back on the control the fill gave
+    /// the bare name, or, with [removed], when a kept tag is gone.
+    String corrupted(
+      String tag, {
+      bool removed = false,
+      String part = 'word/document.xml',
+    }) {
+      put('controls.docx', everyKind());
+      final StringBuffer out = StringBuffer();
+      final String bare =
+          '<w:tag w:val="${tag.substring(2, tag.length - 2)}"/>';
+      final String braces = '<w:tag w:val="$tag"/>';
+      expect(
+        run(
+          out: out,
+          corruptForTest: (String name, Uint8List saved) =>
+              rewriteDocxPart(saved, part, (String xml) {
+                final String from = removed ? braces : bare;
+                expect(xml, contains(from));
+                return xml.replaceFirst(from, removed ? bare : braces);
+              }),
+        ),
+        1,
+      );
+      return out.toString();
+    }
+
+    test('reports one left that the data names', () {
+      for (final String tag in <String>[
+        '{{firma.unvan}}',
+        '{{tarih}}',
+        '{{durum}}',
+        '{{onay}}',
+      ]) {
+        expect(corrupted(tag), contains('$tag in /word/document.xml'));
+      }
+    });
+
+    test('reports one left in a repeated row', () {
+      expect(
+        corrupted('{{ad}}'),
+        contains('{{ad}} in a section in /word/document.xml was not filled'),
+      );
+    });
+
+    test('reports a picture control left', () {
+      expect(
+        corrupted('{{logo}}'),
+        contains('the placeholder {{logo}} in /word/document.xml'),
+      );
+    });
+
+    test('reports a missing one that is gone', () {
+      expect(
+        corrupted('{{yok}}', removed: true),
+        contains('{{yok}} is missing but is gone from /word/document.xml'),
+      );
+    });
+  });
 }

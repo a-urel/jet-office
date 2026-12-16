@@ -226,8 +226,13 @@ DocxRun _glyphRun(String text, String font) {
   );
 }
 
-/// What [DocxContentControl.setDate] does.
-void setContentControlDate(DocxContentControl control, DateTime date) {
+/// What [DocxContentControl.setDate] does. With [shown], the control shows that
+/// text for the date instead of the text of its own picture and language.
+void setContentControlDate(
+  DocxContentControl control,
+  DateTime date, {
+  String? shown,
+}) {
   final ContentControlData data = contentControlDataOf(control);
   if (data.type != DocxContentControlType.date) {
     throw StateError('A ${data.type.name} control has no date.');
@@ -238,7 +243,9 @@ void setContentControlDate(DocxContentControl control, DateTime date) {
       const ContentControlDate();
   _write(
     control,
-    <String>[contentControlDateText(value, day)],
+    shown == null
+        ? <String>[contentControlDateText(value, day)]
+        : contentControlLines(shown),
     properties: (ContentControlPropertySet p) =>
         p.setValue('date', _dated(value, day)),
   );
