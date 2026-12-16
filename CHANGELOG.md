@@ -421,6 +421,11 @@
 - DOCX: a `/` in a `MERGEFIELD`'s `\@` date picture is filled as a slash in
   every language, as Word shows it; before, Turkish and German showed a dot. A
   `{{name:format}}` tag holds an Excel format code and is filled as before.
+- DOCX: a merge field that shows nothing (an empty result, or none) right
+  before an inline section's closing tag is in the section, filled from each
+  item and gone with a removed section; before, it counted as after the tag, and
+  the fill of a complex field there threw a `StateError`. `DocxTemplate.tags`
+  lists such a field before the tag that follows it.
 - DOCX (D7): a template tag inside a typed content control is filled; before,
   it stayed and warned `templateTagInContentControl`. A typed control whose own
   `w:tag` holds `{{` is a placeholder, or is warned; before, its tag was not

@@ -415,18 +415,24 @@ List<TemplateEntry> _entries(
     ..walk(inlines, direct: true, counting: true);
   _placeInControls(entries, tags, walk.spans, inside);
   // A stable sort by offset; at one offset a control comes before what stands
-  // in it.
+  // in it, and a merge field that shows nothing before the tag after it.
   final List<int> order = List<int>.generate(entries.length, (int i) => i)
     ..sort((int a, int b) {
       final int byOffset = entries[a].offset.compareTo(entries[b].offset);
       if (byOffset != 0) return byOffset;
-      final int aControl = entries[a].control == null ? 1 : 0;
-      final int bControl = entries[b].control == null ? 1 : 0;
-      final int byControl = aControl.compareTo(bControl);
-      return byControl != 0 ? byControl : a.compareTo(b);
+      final int byRank = _rankOf(entries[a]).compareTo(_rankOf(entries[b]));
+      return byRank != 0 ? byRank : a.compareTo(b);
     });
   return <TemplateEntry>[for (final int i in order) entries[i]];
 }
+
+/// Where [e] stands among the entries of one offset: a control, then a merge
+/// field, then the tags and what else the paragraph holds.
+int _rankOf(TemplateEntry e) => e.control != null
+    ? 0
+    : e.mergeField
+    ? 1
+    : 2;
 
 /// A control placeholder and the range of the paragraph's text it holds.
 typedef _ControlSpan = ({TemplateEntry entry, int start, int end});

@@ -746,6 +746,69 @@ void main() {
     expect(r.lines, <String>['Ayşe\t', 'Can\t', 'son']);
   });
 
+  group('a merge field that shows nothing, beside an inline section tag', () {
+    const String mark = '<w:r><w:fldChar w:fldCharType=';
+    final Map<String, String> fields = <String, String>{
+      'an empty result': complexMergeField(' MERGEFIELD Ad ', ''),
+      'no result':
+          '$mark"begin"/></w:r><w:r><w:instrText xml:space="preserve"> '
+          'MERGEFIELD Ad </w:instrText></w:r>$mark"end"/></w:r>',
+      'an empty w:fldSimple': '<w:fldSimple w:instr=" MERGEFIELD Ad "/>',
+    };
+    final Map<String, Object?> data = <String, Object?>{
+      'Ad': 'Kök',
+      'kisiler': <Object?>[
+        <String, Object?>{'Ad': 'Ayşe'},
+        <String, Object?>{'Ad': 'Can'},
+      ],
+      'yok': false,
+    };
+    for (final MapEntry<String, String> f in fields.entries) {
+      test('${f.key}: before the closing tag it is in the section', () {
+        final String body = templateParagraph(
+          '${templateRun('{{#kisiler}}[')}${f.value}'
+          '${templateRun('{{/kisiler}}.')}',
+        );
+        final r = _fill(body, data);
+        expect(r.lines, <String>['[Ayşe[Can.']);
+        expect(r.warnings, isEmpty);
+        expect(_fill(body.replaceAll('kisiler', 'yok'), data).lines, <String>[
+          '.',
+        ]);
+        expect(
+          <String>[
+            for (final DocxTemplateTag t in DocxTemplate(_bytes(body)).tags)
+              t.kind.name,
+          ],
+          <String>['section', 'mergeField', 'sectionEnd'],
+        );
+      });
+
+      test('${f.key}: beside the section it is outside', () {
+        final r = _fill(
+          templateParagraph(
+            '${f.value}${templateRun('{{#kisiler}}x{{/kisiler}}')}${f.value}',
+          ),
+          data,
+        );
+        expect(r.lines, <String>['KökxxKök']);
+        expect(r.warnings, isEmpty);
+      });
+    }
+
+    test('between two closing tags it is in the outer section', () {
+      final r = _fill(
+        templateParagraph(
+          '${templateRun('{{#kisiler}}{{#yok}}x{{/yok}}')}'
+          '${fields['an empty result']}${templateRun('{{/kisiler}}')}',
+        ),
+        data,
+      );
+      expect(r.lines, <String>['AyşeCan']);
+      expect(r.warnings, isEmpty);
+    });
+  });
+
   test('a tag in the result of a field across paragraphs stays', () {
     const String run = '<w:r><w:fldChar w:fldCharType="begin"/></w:r>';
     final String body =

@@ -376,11 +376,12 @@ final class _Cover {
     final List<int>? opens = _opens[i];
     if (opens != null) {
       // Inline sections nest or follow each other: those opened before the
-      // offset, less those closed at or before it; an empty control starts
-      // where the closing tag after it does.
+      // offset, less those closed at or before it; an entry that is no tag of
+      // the text and shows nothing, such as an empty control or a merge field
+      // with an empty result, starts where the closing tag after it does.
       n +=
           _below(opens, e.offset) -
-          _below(_closes[i]!, e.control == null ? e.offset + 1 : e.offset);
+          _below(_closes[i]!, e.match == null ? e.offset : e.offset + 1);
     }
     return n;
   }
@@ -418,10 +419,11 @@ bool _fillable(TemplateEntry e) =>
 /// A site standing where the entry [e] of [p] is, to ask a pair whether it
 /// holds the entry ([SectionPair.contains]).
 ///
-/// A control has no text of its own, so one that starts where a closing tag
-/// does, an empty one, stands before it.
+/// An entry that is no tag of the paragraph's text (a control, a merge field,
+/// a picture) and starts where a closing tag does shows nothing, so it stands
+/// before that tag.
 SectionTagSite _probe(RegionParagraph p, TemplateEntry e) =>
-    _probeAt(p, p.steps, e.control == null ? e.offset : e.offset - 1);
+    _probeAt(p, p.steps, e.match == null ? e.offset - 1 : e.offset);
 
 SectionTagSite _probeAt(Object level, List<SiteStep> steps, int offset) =>
     SectionTagSite(
