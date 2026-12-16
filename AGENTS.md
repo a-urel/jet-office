@@ -60,8 +60,8 @@ notes, comments, tracked changes; and D7, DOCX content controls as typed
 containers, six kinds created, a bound one unbound when written, filled by a
 template inside and by a `w:tag` in braces, those around rows and cells
 opaque; supersedes parts of `0010` and `0024` to `0027`) and `0031`
-(`jet_core` and `jet_charts_core` go to pub.dev as `0.1.0` after E4, and every
-pubspec here names them by version; an app takes them from pub.dev and the
+(`jet_core` and `jet_charts_core` are on pub.dev, since 2026-12-16 as `0.1.0`,
+and every pubspec here names them by version; an app takes them from pub.dev and the
 other two by git at one sha; a version number promises the layout and the
 formatted text; only the owner publishes; supersedes parts of `0013` and
 `0029`) before any design change.
@@ -123,8 +123,8 @@ values") is recorded (2026-12-15). An app takes `jet_core` and
 at a commit that needs an unreleased core, all four by git with both cores
 overridden to that sha (decision 0031, point 3). `tool/consume_check.sh <sha>`
 proves the overridden form in a throwaway app, before a push too, and
-`tool/consume_check.sh --published <sha>` the released one, once the cores are
-on pub.dev (`--pubspec <overrides|hosted|git> <sha>` prints a pubspec;
+`tool/consume_check.sh --published <sha>` the newest released one
+(`--pubspec <overrides|hosted|git> <sha>` prints a pubspec;
 `test/tool/consume_check_script_test.dart` tests it).
 Publishing the cores is the owner's alone: `docs/publishing.md` is the release
 checklist. `tool/released_packages.txt` holds the digest of each core's

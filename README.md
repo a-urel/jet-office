@@ -30,11 +30,11 @@ The repository is a pub workspace: `jet_office` is at its root, and
 [`jet_core`](packages/jet_core/README.md), the number format engine, is under
 `packages/`. A project that needs only `jet_core`, or only the chart core
 [`jet_charts_core`](packages/jet_charts_core/README.md), takes it from pub.dev
-(`dart pub add jet_core`) once `0.1.0` is there. An app that draws charts and
-exports files finds its pubspec in
+(`dart pub add jet_core`). An app that draws charts and exports files finds its
+pubspec in
 [`migrating.md`](packages/jet_charts_flutter/docs/migrating.md), "Depending on
-it": `jet_office` needs both cores, so until they are on pub.dev an app
-overrides them to the same commit.
+it": `jet_office` needs both cores, and at a commit that needs a core pub.dev
+does not have yet, an app overrides them to the same commit.
 
 ## Quick start
 

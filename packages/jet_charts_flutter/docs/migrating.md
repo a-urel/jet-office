@@ -61,8 +61,8 @@ release, change every `ref:` and both versions at once.
 
 ### Between two releases
 
-A commit may need a core that is not on pub.dev yet. This is so until `0.1.0`
-of both is there, and again whenever a core has changed since its last release.
+A commit needs a core that is not on pub.dev yet whenever a core has changed
+since its last release.
 Then all four come by git at one sha, and the two cores are overridden to the
 same sha:
 

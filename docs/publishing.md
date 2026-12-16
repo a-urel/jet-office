@@ -18,12 +18,10 @@ one per package.
 
 | Package | Version | Commit | Tag | Date |
 |---|---|---|---|---|
-| `jet_core` | none yet | | | |
-| `jet_charts_core` | none yet | | | |
+| `jet_core` | 0.1.0 | `220f65790cf78421c2975107179a9641fc9421ac` | `jet-2026-12-16` | 2026-12-16 |
+| `jet_charts_core` | 0.1.0 | `220f65790cf78421c2975107179a9641fc9421ac` | `jet-2026-12-16` | 2026-12-16 |
 
 ## 1. Choose the versions
-
-Skip this for `0.1.0`: its versions are set.
 
 For each core whose `lib/` changed since its release:
 
@@ -116,6 +114,13 @@ adımını atla.
    cd jet-release && flutter pub get
    ```
 
+   Aşağıdaki `dart pub publish` komutlarının önünde `flutter --version` var;
+   onu silme. Flutter,
+   sürüm dosyasını bazen siler ve `dart` o zaman "Because jet_charts_gallery
+   requires the Flutter SDK, version solving failed." deyip durur.
+   `flutter --version` dosyayı geri yazar. Bu iletiyi yine de görürsen hiçbir
+   şey yüklenmemiştir; aynı komutu yeniden çalıştır.
+
 2. pub.dev'e giriş yap. Tarayıcı açılır; `jet_print` paketini yayımlayan
    hesapla giriş yap. Parolanı veya anahtarını kimseye verme, kimse senden
    istemez.
@@ -129,7 +134,7 @@ adımını atla.
 3. Önce deneme. Bu komut hiçbir şey yüklemez.
 
    ```bash
-   (cd packages/jet_core && dart pub publish --dry-run)
+   (cd packages/jet_core && flutter --version && dart pub publish --dry-run)
    ```
 
    Şunlara bak:
@@ -144,7 +149,7 @@ adımını atla.
    **Bundan sonra geri dönüş yok.**
 
    ```bash
-   (cd packages/jet_core && dart pub publish)
+   (cd packages/jet_core && flutter --version && dart pub publish)
    ```
 
 5. Kontrol et: <https://pub.dev/packages/jet_core> sayfasında yeni sürüm,
@@ -157,11 +162,11 @@ adımını atla.
 6. Aynı iki komut, aynı bakışla:
 
    ```bash
-   (cd packages/jet_charts_core && dart pub publish --dry-run)
+   (cd packages/jet_charts_core && flutter --version && dart pub publish --dry-run)
    ```
 
    ```bash
-   (cd packages/jet_charts_core && dart pub publish)
+   (cd packages/jet_charts_core && flutter --version && dart pub publish)
    ```
 
 7. <https://pub.dev/packages/jet_charts_core> sayfasına aynı şekilde bak ve
@@ -196,11 +201,9 @@ After that, `dart pub add jet_charts_core:^0.1.0` in the same folder. The
 1. `tool/consume_check.sh --published <sha>` exits 0.
 2. Write the commit, the tag and the date into the table above, for each
    package that was uploaded.
-3. After `0.1.0`, take out what says it is not on pub.dev yet: "Installing" in
-   the root `README.md` and "Between two releases" in `migrating.md`.
-4. Tell the packages that wait for it. For `0.1.0` that is `jet_print`, which
+3. Tell the packages that wait for it. For `0.1.0` that is `jet_print`, which
    replaces its two git entries by `^0.1.0`.
-5. The next change to a core's `lib/` gives it its next `-dev.1` version, its
+4. The next change to a core's `lib/` gives it its next `-dev.1` version, its
    changelog a first heading `## <that version>` and every pubspec that names it
    the constraint `^<that version>`, in the same commit (point 6);
    `published_packages_test.dart` and the core's `published_files_test.dart`
