@@ -12,8 +12,7 @@ Pre-release (`0.1.0-dev.1`). The package is not published to pub.dev
 phase 2 reads them, and phase 3 opens, edits and saves them (milestones W1
 to W6; the model's names are fixed). Phase 4, DOCX,
 is built (milestones D1 to D6) and each milestone is checked in Word, and so
-is the DOCX template fill (milestones T1 to T3; the owner's Word check of T3
-is open); see "DOCX" below.
+is the DOCX template fill (milestones T1 to T3); see "DOCX" below.
 
 ## Installing
 
