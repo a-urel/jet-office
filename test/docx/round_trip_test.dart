@@ -18,6 +18,7 @@ import '../../tool/src/docx_serialize.dart';
 import '../../tool/src/part_compare.dart';
 import '../../tool/src/text_compare.dart';
 import '../fixtures/docx_fixtures.dart';
+import 'support/d8_documents.dart';
 import 'support/styles_documents.dart' show readDocxText;
 
 void main() {
@@ -64,8 +65,8 @@ void main() {
         'd2_lists',
       ],
     );
-    expect(all, hasLength(50));
-    expect(<String>{for (final DocxFixture f in all) f.name}, hasLength(50));
+    expect(all, hasLength(54));
+    expect(<String>{for (final DocxFixture f in all) f.name}, hasLength(54));
   });
 
   test('the T1 fixtures are the four the plan names, before the T2 ones', () {
@@ -942,9 +943,9 @@ void main() {
         c.title: c,
     };
 
-    test('the D7 fixtures are the four the plan names, last', () {
+    test('the D7 fixtures are the four the plan names, before the D8 ones', () {
       expect(
-        <String>[for (final DocxFixture f in all.skip(46)) f.name],
+        <String>[for (final DocxFixture f in all.skip(46).take(4)) f.name],
         <String>[
           'd7_controls',
           'd7_built',
@@ -1095,6 +1096,113 @@ void main() {
       expect(<int?>{
         for (final DocxContentControl c in controls) c.id,
       }, hasLength(controls.length));
+    });
+  });
+
+  group('D8', () {
+    final Map<String, DocxFixture> d8 = <String, DocxFixture>{
+      for (final DocxFixture f in all)
+        if (f.name.startsWith('d8_')) f.name: f,
+    };
+    DocxDocument open(String name) =>
+        DocxDocument.open(d8[name]!.build().bytes);
+    List<(int?, String, String?)> entries(DocxTableOfContents t) =>
+        <(int?, String, String?)>[
+          for (final DocxContentsEntry e in t.entries)
+            (e.level, e.text, e.pageText),
+        ];
+
+    test('the D8 fixtures are the four the plan names, last', () {
+      expect(
+        <String>[for (final DocxFixture f in all.skip(50)) f.name],
+        <String>[
+          'd8_contents',
+          'd8_contents_word',
+          'd8_template',
+          'd8_template_filled',
+        ],
+      );
+    });
+
+    test('every D8 fixture builds the same bytes and the expected warnings, '
+        'and round-trips with everything read and encoded', () {
+      for (final DocxFixture f in d8.values) {
+        final DocxResult built = f.build();
+        expect(built.bytes, f.build().bytes, reason: f.name);
+        expect(built.warnings, isEmpty, reason: f.name);
+        final Uint8List input = built.bytes;
+        final DocxDocument doc = DocxDocument.open(input);
+        expect(docxFullText(doc), f.expectedText, reason: f.name);
+        expect(docxStoriesText(doc), f.headerFooterText, reason: f.name);
+        expect(readTypedProperties(doc), greaterThan(0), reason: f.name);
+        final DocxResult saved = doc.save();
+        expect(saved.warnings, isEmpty, reason: f.name);
+        expect(
+          <String>[
+            ...comparePackages(input, saved.bytes),
+            ...encodedPartDifferences(input),
+            ...encodedMainDifferences(input),
+            ...encodedStoryDifferences(input),
+            ...encodedPropertiesDifferences(input),
+          ],
+          isEmpty,
+          reason: f.name,
+        );
+      }
+    });
+
+    test('d8_contents lists the headings without page numbers, each table in '
+        'its own section, and asks Word for them', () {
+      final DocxDocument doc = open('d8_contents');
+      final List<DocxTableOfContents> tables = doc.body.tablesOfContents;
+      expect(tables.map(entries), <List<(int?, String, String?)>>[
+        <(int?, String, String?)>[
+          (1, 'Giriş', null),
+          (2, 'Amaç', null),
+          (3, 'Ayrıntı', null),
+          (1, 'Kapsam', null),
+          (2, 'Sorumluluklar', null),
+          (1, 'Ekler', null),
+        ],
+        <(int?, String, String?)>[
+          (1, 'Giriş', null),
+          (1, 'Kapsam', null),
+          (1, 'Ekler', null),
+        ],
+      ]);
+      expect(doc.updateFieldsOnOpen, isTrue);
+      expect(tables.any((DocxTableOfContents t) => t.updateEntries()), isFalse);
+    });
+
+    test('d8_contents_word holds a table in a control, a loose one and one '
+        'the library does not update', () {
+      final DocxDocument doc = open('d8_contents_word');
+      final List<DocxTableOfContents> tables = doc.body.tablesOfContents;
+      expect(tables.map((DocxTableOfContents t) => t.canUpdate), <bool>[
+        true,
+        true,
+        false,
+      ]);
+      expect(entries(tables.first), <(int?, String, String?)>[
+        (1, 'Giriş', '2'),
+        (2, 'Amaç', '2'),
+        (3, 'Ayrıntı', '2'),
+        (2, 'Özel stilli başlık', '2'),
+        (1, 'Kapsam', '3'),
+      ]);
+      expect(doc.updateFieldsOnOpen, isFalse);
+    });
+
+    test('d8_template_filled lists the filled, repeated and kept headings', () {
+      final DocxDocument doc = open('d8_template_filled');
+      expect(
+        entries(doc.body.tablesOfContents.single),
+        <(int?, String, String?)>[
+          for (final (int level, String text) in d8TemplateFilledEntries)
+            (level, text, null),
+        ],
+      );
+      expect(doc.updateFieldsOnOpen, isTrue);
     });
   });
 }
