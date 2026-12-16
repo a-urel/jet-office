@@ -12,7 +12,8 @@ Pre-release (`0.1.0-dev.1`). The package is not published to pub.dev
 phase 2 reads them, and phase 3 opens, edits and saves them (milestones W1
 to W6; the model's names are fixed). Phase 4, DOCX,
 is built (milestones D1 to D6) and each milestone is checked in Word, and so
-is the DOCX template fill (milestones T1 to T3); see "DOCX" below.
+are the DOCX template fill (milestones T1 to T3) and content controls (D7); see
+"DOCX" below.
 
 ## Installing
 
@@ -503,8 +504,10 @@ with lower bounds: time and memory follow the size of the XML.
 
 - XLSX is complete; DOCX is complete for phase 4 (paragraphs, text, formatting,
   styles, lists, tables, sections, headers, footers, fields, inline pictures,
-  hyperlinks, bookmarks, properties, `DocxListExport` and `DocxTemplate`) and
-  for its charts (C3: read, added inline, replaced, resized and removed);
+  hyperlinks, bookmarks, properties, `DocxListExport` and `DocxTemplate`),
+  for its charts (C3: read, added inline, replaced, resized and removed) and
+  for its content controls (D7: read, edited, six kinds created, and filled by
+  a template; one around a table row or cell is kept as written);
   floating pictures, notes and comments are kept as written but not typed (a
   template fill swaps the image of a floating picture placeholder). The writer
   writes no charts, pivot tables, macros or encryption.

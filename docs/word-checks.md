@@ -1515,7 +1515,8 @@ its expected text and its manifest entry. `confirmedBy` is set.
 
 This covers the body text in those lines only, not the header.
 
-Still open: what happens when one types into the `Kilitli` control.
+What happens when one types into a control with the lock of `Kilitli` was
+checked on `d7_controls.docx`: Word refuses it ("D7", step 11).
 
 ## D7 P2
 
@@ -1553,13 +1554,15 @@ A date picture's slash: in a new blank document the field
 `DATE \@ "dd/MM/yyyy"` showed `16/12/2026`, so Word kept the slash. This is a
 `DATE` field, not a content control's `w:dateFormat` and not a `MERGEFIELD`.
 
-Not checked:
+Not checked then, and answered by "D7" below, on its files (2026-12-16):
 
-- typing a value of one's own into the combo box;
-- typing into the reference file's `Kilitli` control (`Değişmez`, lock
-  `sdtContentLocked`);
-- a check box in a symbol font;
-- saving either file from Word.
+- typing a value of one's own into the combo box: Word takes it (step 10);
+- typing into a control locked as the reference file's `Kilitli` is (`Değişmez`,
+  lock `sdtContentLocked`): Word refuses it, in `d7_controls.docx` (step 11);
+- a check box in a symbol font: Word shows both marks and toggles it (steps 14
+  to 16);
+- saving from Word: not these two files, but `d7_template_filled.docx` and
+  `d7_controls.docx`, which were saved and reopened (steps 7, 8, 12 and 13).
 
 ## D7
 
@@ -1583,8 +1586,8 @@ a text control added at its end.
 The steps leave out what "D7 P2" records as passed: toggling a check box in
 Word's own font, choosing from a list and from the date picker, and typing in a
 `contentLocked` control. None needs the Developer tab, which has no content
-control in Word for Mac. Read every statement here as what to expect until the
-owner has looked.
+control in Word for Mac. The owner did the steps on 2026-12-16 ("Results"
+below), all but the table's last row in step 9.
 
 ### Adımlar: `build/d7`
 
@@ -1638,8 +1641,9 @@ Her adımda tek iş var. Beklenen sonuç `→` işaretinden sonra yazar. Farklı
 **Boşaltılan denetim**
 
 18. Aynı dosyada `Düz metin` başlıklı denetimin içindeki metnin tümünü seçip
-    silin. → Yerine Word'ün istem metni gelir ("Metin girmek için tıklayın"
-    gibi).
+    silin, sonra denetimin dışında bir yere tıklayın. → Denetim, siz dışına
+    tıklayana kadar boş durur; sonra yerine Word'ün istem metni gelir ("Metin
+    girmek için tıklayın" gibi).
 
 **Kalan dosyalar**
 
@@ -1652,19 +1656,23 @@ Her adımda tek iş var. Beklenen sonuç `→` işaretinden sonra yazar. Farklı
 
 ### Results
 
-From the owner only.
+By the owner, 2026-12-16, step by step, on the files
+`tool/write_d7_check.dart` wrote at commit `3d077f2`. Every row is ok. The Word
+version was not read again that day (the reference file was made with 16.115.2).
+Claude compared two of the owner's screenshots with the filled form and read the
+two files the owner saved in Word.
 
 | Date | Word | File | Result | Notes |
 |---|---|---|---|---|
-|  |  | `build/d7/d7_template_filled.docx` (1 to 6) | not checked |  |
-|  |  | Saved in Word: `form_kopya.docx` (7, 8) | not checked |  |
-|  |  | `build/d7/d7_controls.docx` (9 to 11) | not checked |  |
-|  |  | Saved in Word: `denetim_kopya.docx` (12, 13) | not checked |  |
-|  |  | `build/d7/d7_symbol.docx` (14) | not checked |  |
-|  |  | `build/d7/d7_symbol_edited.docx` (15, 16) | not checked |  |
-|  |  | `build/d7/reference/content_controls_reference_edited.docx` (17, 18) | not checked |  |
-|  |  | `build/d7/d7_built.docx`, `d7_template.docx`, `reference/content_controls_reference.docx` (19) | not checked |  |
-|  |  | `build/d7/owner/*.docx` (eight) (20) | not checked |  |
+| 2026-12-16 | Word for Mac | `build/d7/d7_template_filled.docx` (1 to 6) | ok | No repair prompt; the screenshots match the file, `14/11/2026` in the merge field included. A click in `Ayşe Yılmaz` did not select the value; the box of `Teslimat` toggled alone; the empty control `İndirim` was found and took `x`. |
+| 2026-12-16 | Word for Mac | Saved in Word: `form_kopya.docx` (7, 8) | ok | Reopened. The saved file holds `x`, the checked box and the bare tag names, and the missing `{{yok}}` still has its tag. |
+| 2026-12-16 | Word for Mac | `build/d7/d7_controls.docx` (9 to 11) | ok | The combo box took `Ankara`; the locked `Değişmez` refused `x`. The owner was not asked about the table's last row (step 9). |
+| 2026-12-16 | Word for Mac | Saved in Word: `denetim_kopya.docx` (12, 13) | ok | Reopened. The saved file holds `Ankara` and keeps all 22 controls. |
+| 2026-12-16 | Word for Mac | `build/d7/d7_symbol.docx` (14) | ok | The tick shows after the click. |
+| 2026-12-16 | Word for Mac | `build/d7/d7_symbol_edited.docx` (15, 16) | ok | The tick the model set shows, and the box empties on a click. |
+| 2026-12-16 | Word for Mac | `build/d7/reference/content_controls_reference_edited.docx` (17, 18) | ok | `Yeni başlık` stays. After its text was deleted, `Düz metin` stood empty until the owner clicked outside it; then Word showed its prompt. Step 18 names that click since. |
+| 2026-12-16 | Word for Mac | `build/d7/d7_built.docx`, `d7_template.docx`, `reference/content_controls_reference.docx` (19) | ok | No repair prompt. |
+| 2026-12-16 | Word for Mac | `build/d7/owner/*.docx` (eight) (20) | ok | No repair prompt; `Eklenen:` with the checked box and `Eklenen denetim` at the end of each. |
 
 ## Results
 

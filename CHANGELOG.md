@@ -350,7 +350,7 @@
   `tool/edit_docx.dart` and `tool/fill_docx.dart` in CI and in the DOCX and
   template fuzz runs, a fuzz of random nested templates
   (`tool/fuzz_docx.dart --grammar`), and `tool/write_d7_check.dart` for the
-  owner's Word check (`docs/word-checks.md`, "D7", open).
+  owner's Word check (`docs/word-checks.md`, "D7", recorded 2026-12-16).
 
 #### Phase 4, DOCX content controls, D7 (editing and creating)
 

@@ -113,8 +113,9 @@ completely (2026-12-14).
 Milestone D7 (DOCX content controls: `DocxContentControl`, typed in a
 paragraph and among blocks, edited, six kinds created, and filled by a
 template inside and by a `w:tag` in braces, decision 0030;
-`docs/docx-model.md`, "What D7 does") is built: the owner's Word check
-(`tool/write_d7_check.dart`, `docs/word-checks.md`, "D7") is open.
+`docs/docx-model.md`, "What D7 does") is done: the owner's Word check
+(`tool/write_d7_check.dart`, `docs/word-checks.md`, "D7") is recorded
+completely (2026-12-16).
 Milestone J5 (decision 0029: rounded bar ends on screen only, a pie's
 `minShare` written as deleted labels and read back as the smallest labelled
 share, font loading, `JetChartDefaults`, a git dependency at one full commit

@@ -713,7 +713,8 @@ its tag.
   `w:multiLine` there; `setText` does both. A date shows Turkish, German or
   English names, whatever other language the control names. A check box whose
   characters are of a symbol font (Wingdings) is written as text in that font,
-  where Word may write a `w:sym`; the D7 Word check asks (steps 14 to 16). A control moved in
+  where Word may write a `w:sym`; Word shows the marks written so and toggles the
+  box (the D7 Word check, steps 14 to 16). A control moved in
   from another document keeps its id, also where one here has the same.
   A control placeholder of several inline pictures, or of none, is not typed:
   nothing says which picture the value replaces.
@@ -721,7 +722,7 @@ its tag.
 P4 is the proof: the `d7_*` fixtures, controls in the round trip, edit and fill
 tools, in the DOCX and the template fuzz, a fuzz of random nested templates, and
 the owner's Word check (`tool/write_d7_check.dart`, `docs/word-checks.md`,
-"D7"), which is open.
+"D7"), recorded completely on 2026-12-16. D7 is done.
 
 The rules, each with its test, are in "Content controls".
 
