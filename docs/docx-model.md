@@ -713,10 +713,15 @@ its tag.
   `w:multiLine` there; `setText` does both. A date shows Turkish, German or
   English names, whatever other language the control names. A check box whose
   characters are of a symbol font (Wingdings) is written as text in that font,
-  where Word may write a `w:sym`; Word has not been asked. A control moved in
+  where Word may write a `w:sym`; the D7 Word check asks (steps 14 to 16). A control moved in
   from another document keeps its id, also where one here has the same.
   A control placeholder of several inline pictures, or of none, is not typed:
   nothing says which picture the value replaces.
+
+P4 is the proof: the `d7_*` fixtures, controls in the round trip, edit and fill
+tools, in the DOCX and the template fuzz, a fuzz of random nested templates, and
+the owner's Word check (`tool/write_d7_check.dart`, `docs/word-checks.md`,
+"D7"), which is open.
 
 The rules, each with its test, are in "Content controls".
 
@@ -1111,8 +1116,6 @@ The rules, each with its test, are in "Content controls".
   paragraph's; a part nothing changed keeps its bytes.
 - **One list item that cannot be read** (no text and no value, an unknown
   attribute) leaves `items` empty. The list is written as read.
-- **The fuzz corpus has no control yet**, and its walk reads no control's
-  properties; P4 adds both.
 - **A control around a row or a cell** stays a kept child of its table, as
   "Known gaps of D3" says; Word writes one for a repeating section of rows.
 - **Editing the text of a run in a control** ends neither the placeholder state
@@ -1882,6 +1885,9 @@ What D7's P1 and P2 do, and the template fill in and of controls of its P3
 | A section in or around controls | copies get ids of their own and keep the binding of a control nothing was written in; a section in a block control repeats there; tags on two sides of its edge are `templateSectionMalformed` and nothing changes | Rulings 18 and 21 | `test/docx/template/sections_fill_test.dart`, group "content controls (D7)" |
 | A control a removed section emptied | gets an empty paragraph, also when only marks are left; one that keeps a block, even a table alone, gets none, but the cell, header or footer around it then gets one when it has none (a cell, at its end) | Word wants a block in `w:sdtContent` and a paragraph at a cell's end | `test/docx/template/sections_fill_test.dart` ("a removed section that empties a control leaves it a paragraph", "a removed section leaves a control its table alone", "a control left with marks alone gets a paragraph", "a header left with a table in a control gets a paragraph"; group "a cell keeps a paragraph at its end, past a control") |
 | Half a bookmark or comment range in a control | goes when a section removed its other half, and is left out of copies, as elsewhere | half a mark is a broken file to Word | `test/docx/template/sections_fill_test.dart` ("half a bookmark in a control goes with its other half", "a repeated control keeps its bookmark once and warns") |
+| The D7 fixtures | `d7_controls` (every kind in every place, as Word writes them), `d7_built` (the kinds the model makes, as made and edited), `d7_template` and `d7_template_filled`; each builds the same bytes, round-trips and shows the same text in LibreOffice and after its re-save, which drops the controls around a cell and a row (`<name>.resaved.txt`) | the proof set | `test/docx/round_trip_test.dart`, `test/tool/docx_tools_test.dart` |
+| Controls in `tool/edit_docx.dart` | a check box and a text control are added to every document and the first text control is set, and all are read back | real files, the SDK and Word see them | `test/tool/edit_docx_test.dart` |
+| The fuzz | the DOCX fuzz takes `d7_controls` and `d7_template_filled`, sets every control and adds one of each kind, and reads them back; a part no seed mutates gets cases of its own; the template fuzz takes `d7_template` and sets `w:tag`s; the grammar fuzz fills random nestings of controls, sections, fields and tables | the typed exception is the contract, and byte mutation seldom nests | `test/docx/fuzz_test.dart`, `test/docx/template/template_fuzz_test.dart`, `test/docx/template/template_grammar_fuzz_test.dart` |
 
 ### Checks outside the unit tests
 

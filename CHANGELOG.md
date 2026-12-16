@@ -344,6 +344,14 @@
   DOCX, chart and template fuzz runs, and `tool/write_c3_check.dart` for the
   owner's Word check (`docs/word-checks.md`, "C3", open).
 
+#### Phase 4, DOCX content controls, D7 (verification)
+
+- The `d7_*` fixtures, content controls in `tool/round_trip_docx.dart`,
+  `tool/edit_docx.dart` and `tool/fill_docx.dart` in CI and in the DOCX and
+  template fuzz runs, a fuzz of random nested templates
+  (`tool/fuzz_docx.dart --grammar`), and `tool/write_d7_check.dart` for the
+  owner's Word check (`docs/word-checks.md`, "D7", open).
+
 #### Phase 4, DOCX content controls, D7 (editing and creating)
 
 - A `DocxContentControl` is given a value with `setText`, `isChecked`,
