@@ -1839,8 +1839,7 @@ so Word must fill them in, and two marks ask Word to do that when it opens a
 document: `w:updateFields` in the settings part, for every field, and
 `w:dirty` on one field. The first round (files 1 to 4, results below) showed
 what Word for Mac does with each; files 5 and 6 look for a way with fewer
-questions. The answer decides how the library asks, so this check comes before
-that part is built.
+questions. The answer decided how the library asks: decision 0032, point 4.
 
 ```bash
 dart run tool/write_d8_check.dart --probe build/d8-probe
@@ -1858,43 +1857,15 @@ The files differ only in the marks and in their first line:
 | `deneme_5.docx` | `Deneme 5` | no | on each `PAGEREF` field | no |
 | `deneme_6.docx` | `Deneme 6` | yes | no | on the `TOC` field |
 
-`deneme_5.docx` asks for the page numbers alone, so Word may not ask about the
-table. `deneme_6.docx` asks for every field but locks the table, so Word may
-leave the table alone and still fill in the page numbers inside it. A locked
+`deneme_5.docx` asks for the page numbers alone, to see whether Word then leaves
+out the question about the table. `deneme_6.docx` asks for every field but locks
+the table, to see whether Word fills in the page numbers inside it. A locked
 table must be unlocked before a reader can update it by hand.
 
 Each has three entries without a page number; the headings stand on pages 2, 3
 and 4. The third heading has an automatic number, `Madde 1.`, which its entry
 lacks. If it appears in the table, Word has rebuilt the entries and not only
 the page numbers.
-
-The steps are in Turkish, one action each.
-
-### Adımlar: `deneme_5.docx`, sonra aynı adımlarla `deneme_6.docx`
-
-Word dosyayı onarmak isterse durun ve bunu yazın.
-
-1. Dosyaya çift tıklayın.
-2. Word bir soru sordu mu? **Yazın (A):** evet ya da hayır.
-3. Soru çıktıysa "Evet"e basın. Çıkmadıysa bu adımı atlayın.
-4. "İçindekiler Tablosunu Güncelleştir" penceresi açıldı mı? **Yazın (B):**
-   evet ya da hayır.
-5. Pencere açıldıysa seçimi değiştirmeden "Tamam"a basın. Açılmadıysa bu adımı
-   atlayın.
-6. İlk satırı okuyun. Dosyanın numarasıyla aynı olmalı (`Deneme 5` gibi).
-7. Tablodaki üç satırın sağ ucuna bakın. **Yazın (C):** gördüğünüz sayılar ya
-   da "boş".
-8. Cmd+S ile kaydedin.
-9. Cmd+W ile belgeyi kapatın. Kaydetmek isteyip istemediğinizi sorarsa bunu
-   yazın ve "Kaydet"i seçin.
-10. Aynı dosyaya yeniden çift tıklayın.
-11. Word yine soru sordu mu? **Yazın (D):** evet ya da hayır.
-12. Soru çıktıysa "Hayır"a basın. Çıkmadıysa bu adımı atlayın.
-13. Tablodaki sayılara yeniden bakın. **Yazın (E):** gördüğünüz sayılar ya da
-    "boş".
-14. Cmd+W ile kapatın. Sorarsa "Kaydetme"yi seçin.
-
-Dosyaları silmeyin: oturum kaydedilen kopyalara bakacak.
 
 ### Results
 
@@ -1925,6 +1896,10 @@ Claude.
 numbers came with page numbers only; Cmd+S left the file byte for byte as it
 was, `w:dirty` included. The whole table was not tried.
 
+`deneme_5.docx` (`w:dirty` on each `PAGEREF` field): the same question at open
+and the same second window after "Evet", so it spares neither. The owner went no
+further with it.
+
 The owner was told that a reader sees two windows at every open until the
 document is changed and saved, and keeps the decision that Word asks ("a, yine
 sorsun"), with a note to improve it later.
@@ -1932,12 +1907,10 @@ sorsun"), with a note to improve it later.
 Not checked:
 
 - `deneme_1.docx` (updating by hand) and `deneme_4.docx` (both marks);
-- `deneme_5.docx` and `deneme_6.docx`:
+- `deneme_6.docx` (the locked table): not opened, as a reader cannot update a
+  locked table and it never gets automatic heading numbers, so it would not be
+  chosen;
+- `deneme_5.docx` past the second window.
 
-| | Deneme 5 | Deneme 6 |
-|---|---|---|
-| A: Word asked at open | | |
-| B: the table's window came | | |
-| C: page numbers | | |
-| D: asked again at the second open | | |
-| E: page numbers at the second open | | |
+How to spare the reader the two windows is tracked in the public issue
+a-urel/jet-office#13.
