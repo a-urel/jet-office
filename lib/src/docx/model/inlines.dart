@@ -228,7 +228,7 @@ final class DocxRun extends DocxInline {
   String get text {
     final StringBuffer out = StringBuffer();
     for (final DocxRunContent c in _content) {
-      out.write(_textOf(c));
+      out.write(textOfRunContent(c));
     }
     return out.toString();
   }
@@ -304,7 +304,7 @@ final class DocxOpaqueInline extends DocxInline {
 }
 
 /// The text of one piece of run content.
-String _textOf(DocxRunContent content) => switch (content) {
+String textOfRunContent(DocxRunContent content) => switch (content) {
   DocxText(:final String text) => text,
   DocxTab() => '\t',
   DocxBreak() || DocxCarriageReturn() => '\n',

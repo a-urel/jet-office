@@ -73,6 +73,7 @@ import 'model/section_formatting.dart' show DocxSectionStart;
 import 'model/sections.dart';
 import 'model/styles.dart';
 import 'model/table_of_contents.dart';
+import 'model/table_of_contents_edits.dart' show bookmarkNamesIn;
 import 'numbering_part.dart';
 import 'numbering_schemas.dart' show maxListLevel;
 import 'properties_source.dart';
@@ -108,6 +109,31 @@ ChangeLog changeLogOf(DocxDocument document) => document._edits.log;
 /// folds into that one and its set cannot be undone alone.
 ChangeSet documentTransaction(DocxDocument document, void Function() body) =>
     document._edits.log.transaction(body, keep: true);
+
+/// What the tables of contents of [document] are read and made from.
+ContentsSource contentsSourceOf(DocxDocument document) => (
+  blocks: document.body._blocks,
+  styles: () => document.styles,
+  maxDepth: document._package.limits.maxDepth,
+  bookmarkNames: () => <String>{
+    ...SaveIds(document._package).fileBookmarkNames(),
+    for (final _Story story in <_Story>{
+      ...document._stories.values,
+      // One no save has made a part for is in a section's reference alone.
+      for (final DocxSection section in document.sections)
+        for (final bool isHeader in const <bool>[true, false])
+          for (final SectionReference ref in sectionReferencesOf(
+            section,
+            isHeader: isHeader,
+          ))
+            if (ref is AddedSectionReference) ref.story as _Story,
+    })
+      ...bookmarkNamesIn(
+        story.part?.blocks ?? const <DocxBlock>[],
+        document._package.limits.maxDepth,
+      ),
+  },
+);
 
 /// A saved file of [bytes] with [warnings], as [DocxDocument.save] gives it,
 /// for a save made outside the document (the template fill's). The list is
@@ -1455,11 +1481,8 @@ final class DocxBody extends DocxStory {
   /// marks stand in different block lists (two cells), one written as
   /// `w:fldSimple`, one inside another field, and a table typed by hand, which
   /// has no field. Each call reads the body once. The list cannot be modified.
-  List<DocxTableOfContents> get tablesOfContents => tablesOfContentsIn((
-    blocks: _blocks,
-    styles: () => _document.styles,
-    maxDepth: _document._package.limits.maxDepth,
-  ));
+  List<DocxTableOfContents> get tablesOfContents =>
+      tablesOfContentsIn(contentsSourceOf(_document));
 
   @override
   void _checkBlock(DocxBlock block) => checkBreakFits(block, _edits);

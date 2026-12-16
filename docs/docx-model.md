@@ -742,6 +742,11 @@ Decision 0032. Milestone P1, reading:
 - **Built-in styles** `toc1` to `toc9` and `tocHeading`. The values of `toc1`
   are Word's; the indents of the others and all of `tocHeading` are estimates
   until a file Word saved holds them.
+
+Milestone P2, so far inside the library only (nothing public uses it yet): the
+headings a table would list, and the bookmark each entry would link to. Their
+rules are in "Tables of contents (D8)" below.
+
 - **Not yet:** adding a table, making its entries anew, and refreshing one in a
   template fill.
 
@@ -1930,6 +1935,9 @@ What D7's P1 and P2 do, and the template fill in and of controls of its P3
 | A view | finds its field by its `begin` mark on each use; `StateError` once it is gone | blocks may be edited beside it | group "a view" |
 | The outline level of a style | its own, else the first along `basedOn`; a cycle ends the walk | a custom style based on a heading is one for `\u` | `test/docx/model/outline_level_test.dart` |
 | `updateFieldsOnOpen` | read, set, undone and refused as `evenAndOddHeaders`; the library never clears it | only Word knows the pages | `test/docx/settings_part_test.dart`, group "updateFieldsOnOpen" |
+| Which paragraphs are headings | `\o`: a style named `heading N` in the range; `\u`: an outline level, the paragraph's own, else its style's, in the range; in reading order through cells and content controls; not in headers, in a contents table, or without visible text. Cells, empty headings and a custom style's level are estimates until a file Word saved is compared | style ids are localized, names are not | `test/docx/model/table_of_contents_edit_test.dart`, groups "which paragraphs are headings" and "around a contents table" |
+| The text of a heading | its visible text, each break and tab a space, no space around it, and without its list number; in a paragraph where a contents table begins or ends, the text outside that table. An old entry of a numbered heading is compared without what stands before its first tab | an entry is one line, and Word writes the number before a tab | group "the text of a heading" |
+| The bookmark of an entry | one that starts in the heading and an entry links to now, else the last `_Toc…` there, else a new one around the text, the smallest free name from `_Toc100000001` in every story of the model and of the file, without case; none is removed. One without an end, or whose name an earlier bookmark has, is not used | the same on every run; Word keeps the first bookmark of a name | group "bookmarks" |
 
 ## Port map
 

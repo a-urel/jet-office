@@ -45,6 +45,7 @@ import '../properties.dart';
 import '../property_codec.dart' show parseOnOff;
 import '../style_schemas.dart';
 import 'edit_sink.dart';
+import 'formatting.dart' show DocxNumberingRef;
 import 'paragraph_properties.dart';
 import 'primitives.dart';
 import 'property_set.dart';
@@ -941,7 +942,28 @@ bool definesStyle(DocxStyles styles, String id, DocxStyleType type) =>
 /// Without a [styleId] it is the default paragraph style's. An id that names no
 /// paragraph style gives `null`, and styles that a file bases on each other end
 /// the walk.
-int? outlineLevelOfStyle(DocxStyles styles, String? styleId) {
+int? outlineLevelOfStyle(DocxStyles styles, String? styleId) => _firstInStyles(
+  styles,
+  styleId,
+  (DocxParagraphProperties properties) => properties.outlineLevel,
+);
+
+/// The list the paragraph style [styleId] gives (`w:numPr`), found as
+/// [outlineLevelOfStyle] finds its level; one with `numId` 0 gives none.
+DocxNumberingRef? numberingOfStyle(DocxStyles styles, String? styleId) =>
+    _firstInStyles(
+      styles,
+      styleId,
+      (DocxParagraphProperties properties) => properties.numbering,
+    );
+
+/// The first value [read] gives of the paragraph style [styleId], or of the
+/// default one, and those it is based on.
+T? _firstInStyles<T extends Object>(
+  DocxStyles styles,
+  String? styleId,
+  T? Function(DocxParagraphProperties properties) read,
+) {
   final Set<DocxStyle> seen = Set<DocxStyle>.identity();
   String? id = styleId ?? styles._defaultIdOf(DocxStyleType.paragraph);
   while (id != null) {
@@ -951,8 +973,8 @@ int? outlineLevelOfStyle(DocxStyles styles, String? styleId) {
         !seen.add(style)) {
       return null;
     }
-    final int? level = style.paragraphProperties.outlineLevel;
-    if (level != null) return level;
+    final T? value = read(style.paragraphProperties);
+    if (value != null) return value;
     id = style.basedOn;
   }
   return null;

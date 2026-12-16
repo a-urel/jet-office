@@ -191,26 +191,7 @@ final class SaveIds {
     final _IdSpace drawing = _IdSpace(1, _maxUnsignedInt);
     final _IdSpace annotation = _IdSpace(0, _maxInt32);
     final _IdSpace contentControl = _IdSpace(1, _maxInt32);
-    final OpcPackage opc = _package.package;
-    final String main = _package.mainPart;
-    // D4 accepts a header or footer part of any content type when a
-    // relationship of the main part names it, so its ids count too.
-    final Set<String> named = <String>{};
-    for (final OpcRelationship rel in opc.relationshipsOf(main)) {
-      if (rel.external ||
-          (rel.type != RelType.header && rel.type != RelType.footer)) {
-        continue;
-      }
-      final String? name = opc.canonicalPartName(opc.resolve(main, rel.target));
-      if (name != null) named.add(name);
-    }
-    for (final String part in opc.partNames) {
-      // The main part is read as a Word main part whatever its type.
-      if (part != main &&
-          !storyTypes.contains(opc.contentTypeOf(part)) &&
-          !named.contains(part)) {
-        continue;
-      }
+    for (final String part in _storyPartNames()) {
       _scan(part, (XmlPullReader r) {
         final String ns = r.namespaceUri;
         final String name = r.localName;
@@ -235,6 +216,46 @@ final class SaveIds {
     _drawing ??= drawing;
     _annotation ??= annotation;
     _contentControl ??= contentControl;
+  }
+
+  /// The name of every bookmark in the original bytes of every story part, as
+  /// written; a new one of a table of contents takes none of them.
+  Set<String> fileBookmarkNames() {
+    final Set<String> names = <String>{};
+    for (final String part in _storyPartNames()) {
+      _scan(part, (XmlPullReader r) {
+        if (r.localName != 'bookmarkStart' || r.namespaceUri != Ns.w) return;
+        final String? name = r.getAttribute('name', namespaceUri: Ns.w);
+        if (name != null) names.add(name);
+      });
+    }
+    return names;
+  }
+
+  /// The names of the story parts of the package: the main part, those of
+  /// [storyTypes], and those the main part names as a header or footer.
+  List<String> _storyPartNames() {
+    final OpcPackage opc = _package.package;
+    final String main = _package.mainPart;
+    // D4 accepts a header or footer part of any content type when a
+    // relationship of the main part names it, so its ids count too.
+    final Set<String> named = <String>{};
+    for (final OpcRelationship rel in opc.relationshipsOf(main)) {
+      if (rel.external ||
+          (rel.type != RelType.header && rel.type != RelType.footer)) {
+        continue;
+      }
+      final String? name = opc.canonicalPartName(opc.resolve(main, rel.target));
+      if (name != null) named.add(name);
+    }
+    return <String>[
+      for (final String part in opc.partNames)
+        // The main part is read as a Word main part whatever its type.
+        if (part == main ||
+            storyTypes.contains(opc.contentTypeOf(part)) ||
+            named.contains(part))
+          part,
+    ];
   }
 
   /// Calls [onStart] on every start element of the original bytes of

@@ -24,12 +24,14 @@ import 'run_content.dart';
 import 'styles.dart';
 
 /// What a view reads its field from: the blocks of the body now, the styles,
-/// which may throw a [DocxReadException], and the depth limit the document was
-/// read with.
+/// which may throw a [DocxReadException], the depth limit the document was read
+/// with, and the bookmark names of every story of the document and of its file,
+/// which a new one must not take (the blocks' own need not be among them).
 typedef ContentsSource = ({
   List<DocxBlock> blocks,
   DocxStyles Function() styles,
   int maxDepth,
+  Set<String> Function() bookmarkNames,
 });
 
 /// A table of contents of a document: a `TOC` field and the entries cached in
@@ -70,7 +72,7 @@ final class DocxTableOfContents {
   ///   around a table row or cell;
   /// * the styles part cannot be read.
   bool get canUpdate {
-    final _ContentsField field = _find();
+    final ContentsField field = _find();
     final TocInstruction toc = parseTocInstruction(field.instruction)!;
     if (!toc.isKnown || !field.instructionReads) return false;
     if (_isLocked(_begin, _source.maxDepth)) return false;
@@ -81,7 +83,7 @@ final class DocxTableOfContents {
         ?entry.anchor,
     };
     bool hides = false;
-    _visitOpaque(_source.blocks, (OpaqueXml xml) {
+    visitKeptXml(_source.blocks, (OpaqueXml xml) {
       hides =
           hides ||
           _hidesHeading(
@@ -94,8 +96,8 @@ final class DocxTableOfContents {
     return !hides;
   }
 
-  _ContentsField _find() {
-    for (final _ContentsField field in _contentsFields(
+  ContentsField _find() {
+    for (final ContentsField field in contentsFieldsIn(
       _source.blocks,
       _source.maxDepth,
     )) {
@@ -162,24 +164,27 @@ final class DocxContentsEntry {
 /// paragraphs of one block list.
 List<DocxTableOfContents> tablesOfContentsIn(ContentsSource source) =>
     List<DocxTableOfContents>.unmodifiable(<DocxTableOfContents>[
-      for (final _ContentsField field in _contentsFields(
+      for (final ContentsField field in contentsFieldsIn(
         source.blocks,
         source.maxDepth,
       ))
         DocxTableOfContents._(source, field.begin),
     ]);
 
-/// A `TOC` field found: its `begin` mark, its instruction, whether nothing but
-/// instruction text makes that up, and the blocks from the one that holds the
-/// `begin` to the one that holds the `end`.
-typedef _ContentsField = ({
+/// A `TOC` field found: its `begin` and `end` marks, its instruction, whether
+/// nothing but instruction text makes that up, and the blocks from the
+/// paragraph that holds the `begin` to the one that holds the `end`.
+typedef ContentsField = ({
   DocxFieldMark begin,
+  DocxFieldMark end,
   String instruction,
   bool instructionReads,
   List<DocxBlock> blocks,
 });
 
-List<_ContentsField> _contentsFields(List<DocxBlock> blocks, int maxDepth) =>
+/// The `TOC` fields of [blocks] a [DocxTableOfContents] can show, in reading
+/// order.
+List<ContentsField> contentsFieldsIn(List<DocxBlock> blocks, int maxDepth) =>
     (_FieldFinder(maxDepth)..list(blocks)).found;
 
 /// A field whose `begin` was met and whose `end` was not.
@@ -205,7 +210,7 @@ final class _FieldFinder {
 
   final int _maxDepth;
 
-  final List<_ContentsField> found = <_ContentsField>[];
+  final List<ContentsField> found = <ContentsField>[];
 
   final List<_OpenField> _open = <_OpenField>[];
 
@@ -287,7 +292,7 @@ final class _FieldFinder {
         if (_deeper > 0) {
           _deeper--;
         } else if (_open.isNotEmpty) {
-          _close(_open.removeLast(), blocks, index);
+          _close(_open.removeLast(), content, blocks, index);
         }
       case DocxFieldInstruction(:final String text):
         if (top != null && !top.separated) top.instruction.write(text);
@@ -302,9 +307,14 @@ final class _FieldFinder {
     }
   }
 
-  /// Keeps [field], whose `end` is in the block at [index] of [blocks], when
-  /// it is a table of contents.
-  void _close(_OpenField field, List<DocxBlock> blocks, int index) {
+  /// Keeps [field], whose `end` is [end], in the block at [index] of [blocks],
+  /// when it is a table of contents.
+  void _close(
+    _OpenField field,
+    DocxFieldMark end,
+    List<DocxBlock> blocks,
+    int index,
+  ) {
     if (_open.isNotEmpty || field.broken || !identical(field.blocks, blocks)) {
       return;
     }
@@ -312,6 +322,7 @@ final class _FieldFinder {
     if (parseTocInstruction(instruction) == null) return;
     found.add((
       begin: field.begin,
+      end: end,
       instruction: instruction,
       instructionReads: field.instructionReads,
       blocks: blocks.sublist(field.index, index + 1),
@@ -347,7 +358,7 @@ bool _marksPair(XmlPullReader r) {
 /// Calls [visit] with every element of [blocks] the model keeps without
 /// reading its paragraphs: an opaque block, and a child of a table or a row
 /// that is no row or cell.
-void _visitOpaque(List<DocxBlock> blocks, void Function(OpaqueXml xml) visit) {
+void visitKeptXml(List<DocxBlock> blocks, void Function(OpaqueXml xml) visit) {
   for (final DocxBlock top in blocks) {
     visitBlocks(top, (DocxBlock block) {
       switch (block) {
@@ -391,9 +402,10 @@ int? _numberInName(DocxStyles? styles, String? id, RegExp pattern) {
   return number == null ? null : int.parse(number);
 }
 
-/// Whether [toc] lists a paragraph of the style [styleId] whose own outline
-/// level is [ownLevel] (0 to 9).
-bool _lists(
+/// The level, 1 to 9, at which [toc] lists a paragraph of the style [styleId]
+/// whose own outline level is [ownLevel] (0 to 9), or `null` when it does not
+/// list it. A heading style's number goes before an outline level.
+int? contentsLevelOf(
   TocInstruction toc,
   DocxStyles styles,
   String? styleId,
@@ -402,11 +414,13 @@ bool _lists(
   bool inRange(int level) => level >= toc.firstLevel && level <= toc.lastLevel;
   if (toc.headingStyles) {
     final int? level = _numberInName(styles, styleId, _headingName);
-    if (level != null && inRange(level)) return true;
+    if (level != null && inRange(level)) return level;
   }
-  if (!toc.outlineLevels) return false;
+  if (!toc.outlineLevels) return null;
   final int? outline = ownLevel ?? outlineLevelOfStyle(styles, styleId);
-  return outline != null && outline < 9 && inRange(outline + 1);
+  return outline != null && outline < 9 && inRange(outline + 1)
+      ? outline + 1
+      : null;
 }
 
 /// Whether the kept element [r] is on holds a paragraph [toc] lists, or a
@@ -454,7 +468,9 @@ bool _hidesHeading(
         if (open.isEmpty) return false;
         if (open.removeLast() == 'p') {
           final ({String? style, int? level}) p = paragraphs.removeLast();
-          if (_lists(toc, styles, p.style, p.level)) return true;
+          if (contentsLevelOf(toc, styles, p.style, p.level) != null) {
+            return true;
+          }
         }
       default:
         break;
@@ -475,7 +491,7 @@ final RegExp _pageTarget = RegExp(
 );
 
 /// The entries in the result of [field].
-List<DocxContentsEntry> _entriesOf(_ContentsField field, DocxStyles? styles) {
+List<DocxContentsEntry> _entriesOf(ContentsField field, DocxStyles? styles) {
   final _EntryReader reader = _EntryReader(field, styles);
   for (final DocxBlock top in field.blocks) {
     visitBlocks(top, (DocxBlock block) {
@@ -490,7 +506,7 @@ final class _EntryReader {
   _EntryReader(this._field, this._styles)
     : _omitsPages = parseTocInstruction(_field.instruction)!.omitsPages;
 
-  final _ContentsField _field;
+  final ContentsField _field;
   final DocxStyles? _styles;
 
   /// Whether the instruction leaves page numbers out, so that the last tab of

@@ -122,6 +122,12 @@ DocxBookmarkStart newBookmarkStart(String name) {
   return DocxBookmarkStart._built(repaired, repaired == name ? null : name);
 }
 
+/// A start for a bookmark a table of contents links to, named [name] as it is.
+/// Word names them `_Toc` and nine digits, and [repairBookmarkName], which
+/// asks for a letter first as Word's dialog does, would change that.
+DocxBookmarkStart newContentsBookmarkStart(String name) =>
+    DocxBookmarkStart._built(name, null);
+
 /// An end for [start].
 DocxBookmarkEnd newBookmarkEnd(DocxBookmarkStart start) =>
     DocxBookmarkEnd._built(start);
