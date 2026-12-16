@@ -126,6 +126,23 @@ void main() {
       expect(written, contains('d2_lists.libreoffice.txt'));
     });
 
+    test('writes what LibreOffice re-saves, only where it differs', () {
+      write_fixtures.main(<String>[dir.path]);
+      final List<String> written = names(dir);
+      for (final DocxFixture f in docxFixtures()) {
+        final String file = '${f.name}.resaved.txt';
+        if (f.resavedText == f.expectedText) {
+          expect(written, isNot(contains(file)), reason: f.name);
+        } else {
+          expect(
+            File('${dir.path}/$file').readAsStringSync(),
+            '${f.resavedText}\n',
+          );
+        }
+      }
+      expect(written, contains('d7_controls.resaved.txt'));
+    });
+
     test('writes the reason of a skipped LibreOffice text, only for those', () {
       write_fixtures.main(<String>[dir.path]);
       final List<String> written = names(dir);
@@ -568,6 +585,50 @@ void main() {
       );
       expect(code, 1);
       expect(out.toString(), contains('d1_corrupt: line 1: expected'));
+    });
+
+    test('a fixture LibreOffice re-saves with another text is compared with '
+        'that text', () {
+      writeOnly(dir, <String>{
+        'd7_controls.expected.txt',
+        'd7_controls.resaved.txt',
+        'd7_controls.docx',
+      });
+      final File copy = File('${resaved.path}/d7_controls.docx');
+      // What LibreOffice does: the controls around a cell and a row go.
+      copy.writeAsBytesSync(
+        rewriteDocxPart(
+          File('${dir.path}/d7_controls.docx').readAsBytesSync(),
+          'word/document.xml',
+          (String x) => x
+              .replaceAllMapped(
+                RegExp(
+                  r'<w:sdt>(?:(?!<w:tc>|<w:p[ >]|</w:sdt>).)*?'
+                  r'<w:sdtContent>(<w:tc>.*?</w:tc>)</w:sdtContent></w:sdt>',
+                ),
+                (Match m) => m[1]!,
+              )
+              .replaceAllMapped(
+                RegExp(
+                  r'<w:sdt>(?:(?!</w:sdt>|<w:p[ >]).)*'
+                  r'(<w:tr>(?:(?!</w:tr>).)*</w:tr>)'
+                  r'(?:</w:sdtContent></w:sdt>){2}',
+                ),
+                (Match m) => m[1]!,
+              ),
+        ),
+      );
+      final StringBuffer out = StringBuffer();
+      int run() => compareResavedDocx(
+        <String>[dir.path, resaved.path],
+        out: out,
+        err: StringBuffer(),
+      );
+      expect(run(), 0, reason: '$out');
+      // The model's own text is not what LibreOffice writes.
+      File('${dir.path}/d7_controls.docx').copySync(copy.path);
+      expect(run(), 1);
+      expect(out.toString(), contains('d7_controls: line 21: expected'));
     });
 
     test('a story that differs: exit 1 naming the line', () {

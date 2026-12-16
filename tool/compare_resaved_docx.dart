@@ -12,8 +12,9 @@
 /// body and compares `docxResavedText` (the body's paragraphs and tables, less
 /// the empty paragraphs and page breaks LibreOffice ends sections and pages
 /// with: `tool/src/text_compare.dart`) with the expected text by
-/// `textDifferences` (`tool/src/text_compare.dart`). A fixture with a
-/// `<name>.stories.txt` has what its headers and footers show compared too, by
+/// `textDifferences` (`tool/src/text_compare.dart`), or with its
+/// `<name>.resaved.txt` when it has one, for what LibreOffice's re-save reads
+/// differently. A fixture with a `<name>.stories.txt` has what its headers and footers show compared too, by
 /// `docxStoriesText`, each difference as `stories: <line>`. Every warning
 /// opening and reading the re-save reports is a mismatch unless
 /// `docxResaveAllowedWarnings` in
@@ -65,8 +66,10 @@ int compareResavedDocx(
   }
   int failed = 0;
   for (final String name in names) {
+    final File other = File('${dir.path}/$name.resaved.txt');
     final String expected = readExpectedText(
-      File('${dir.path}/$name.expected.txt').readAsStringSync(),
+      (other.existsSync() ? other : File('${dir.path}/$name.expected.txt'))
+          .readAsStringSync(),
     );
     final File stories = File('${dir.path}/$name.stories.txt');
     final List<String> problems = _compare(

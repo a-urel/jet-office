@@ -64,8 +64,8 @@ void main() {
         'd2_lists',
       ],
     );
-    expect(all, hasLength(46));
-    expect(<String>{for (final DocxFixture f in all) f.name}, hasLength(46));
+    expect(all, hasLength(50));
+    expect(<String>{for (final DocxFixture f in all) f.name}, hasLength(50));
   });
 
   test('the T1 fixtures are the four the plan names, before the T2 ones', () {
@@ -253,7 +253,14 @@ void main() {
         expect(f.libreOfficeText, contains('    \u2022 Bullet one'));
         expect(f.libreOfficeText, contains('    1. Num one'));
         for (final DocxFixture other in all) {
-          if (other.name == 'd2_lists' || other.name == 'd3_nested') continue;
+          // `d7_controls`: LibreOffice drops a control around a cell or a row.
+          if (const <String>{
+            'd2_lists',
+            'd3_nested',
+            'd7_controls',
+          }.contains(other.name)) {
+            continue;
+          }
           expect(other.libreOfficeText, other.expectedText, reason: other.name);
         }
       },
@@ -764,9 +771,9 @@ void main() {
     Iterable<String> named(Map<String, Uint8List> parts, String pattern) =>
         parts.keys.where((String k) => RegExp(pattern).hasMatch(k));
 
-    test('the C3 fixtures are the five the plan names, last', () {
+    test('the C3 fixtures are the five the plan names, before the D7 ones', () {
       expect(
-        <String>[for (final DocxFixture f in all.skip(41)) f.name],
+        <String>[for (final DocxFixture f in all.skip(41).take(5)) f.name],
         <String>[
           'c3_charts',
           'c3_options',
@@ -916,6 +923,175 @@ void main() {
         copies.map((DocxChartDrawing c) => c.typed!.chart.title?.text).toSet(),
         <String>{'Kalem'},
       );
+    });
+  });
+
+  group('D7', () {
+    final Map<String, DocxFixture> d7 = <String, DocxFixture>{
+      for (final DocxFixture f in all)
+        if (f.name.startsWith('d7_')) f.name: f,
+    };
+    DocxDocument open(String name) =>
+        DocxDocument.open(d7[name]!.build().bytes);
+    Map<String?, DocxContentControl> byTitle(
+      DocxDocument doc,
+    ) => <String?, DocxContentControl>{
+      for (final DocxContentControl c in doc.body.contentControls) c.title: c,
+      for (final DocxContentControl c
+          in doc.sections.single.header.contentControls)
+        c.title: c,
+    };
+
+    test('the D7 fixtures are the four the plan names, last', () {
+      expect(
+        <String>[for (final DocxFixture f in all.skip(46)) f.name],
+        <String>[
+          'd7_controls',
+          'd7_built',
+          'd7_template',
+          'd7_template_filled',
+        ],
+      );
+      expect(d7, hasLength(4));
+    });
+
+    test('every D7 fixture builds the same bytes and the expected warnings, '
+        'and round-trips with everything read and encoded', () {
+      for (final DocxFixture f in d7.values) {
+        final DocxResult built = f.build();
+        expect(built.bytes, f.build().bytes, reason: f.name);
+        expect(
+          <DocxWarningCode, int>{
+            for (final DocxWarning w in built.warnings) w.code: w.count,
+          },
+          f.expectedWarnings,
+          reason: f.name,
+        );
+        final Uint8List input = built.bytes;
+        final DocxDocument doc = DocxDocument.open(input);
+        expect(docxFullText(doc), f.expectedText, reason: f.name);
+        expect(docxStoriesText(doc), f.headerFooterText, reason: f.name);
+        expect(readTypedProperties(doc), greaterThan(0), reason: f.name);
+        final DocxResult saved = doc.save();
+        expect(saved.warnings, isEmpty, reason: f.name);
+        expect(
+          <String>[
+            ...comparePackages(input, saved.bytes),
+            ...encodedPartDifferences(input),
+            ...encodedMainDifferences(input),
+            ...encodedStoryDifferences(input),
+            ...encodedPropertiesDifferences(input),
+          ],
+          isEmpty,
+          reason: f.name,
+        );
+      }
+    });
+
+    test('d7_controls holds a control of every kind, each with its title', () {
+      final Map<String?, DocxContentControl> controls = byTitle(
+        open('d7_controls'),
+      );
+      expect(
+        controls.map(
+          (String? title, DocxContentControl c) =>
+              MapEntry<String?, DocxContentControlType>(title, c.type),
+        ),
+        <String?, DocxContentControlType>{
+          'Düz metin': DocxContentControlType.plainText,
+          'İki satır': DocxContentControlType.plainText,
+          'Zengin metin': DocxContentControlType.richText,
+          'İşaretli kutu': DocxContentControlType.checkBox,
+          'Boş kutu': DocxContentControlType.checkBox,
+          'Açılır liste': DocxContentControlType.dropDownList,
+          'Birleşik kutu': DocxContentControlType.comboBox,
+          'Tarih': DocxContentControlType.date,
+          'Resim': DocxContentControlType.picture,
+          'Kilitli': DocxContentControlType.plainText,
+          'İstem': DocxContentControlType.plainText,
+          'Etiketli': DocxContentControlType.plainText,
+          'Dış': DocxContentControlType.richText,
+          'İç': DocxContentControlType.plainText,
+          'Blok': DocxContentControlType.richText,
+          'İç blok': DocxContentControlType.richText,
+          'Hücre içi': DocxContentControlType.plainText,
+          'Hücre bloğu': DocxContentControlType.richText,
+          'Bağlı': DocxContentControlType.plainText,
+          'Üst bilgi': DocxContentControlType.plainText,
+        },
+      );
+      expect(controls['İstem']!.isShowingPlaceholder, isTrue);
+      expect(controls['Bağlı']!.isBound, isTrue);
+      expect(
+        controls['Kilitli']!.lock,
+        DocxContentControlLock.controlAndContent,
+      );
+      expect(controls['Tarih']!.date, DateTime.utc(2026, 12, 15));
+    });
+
+    test('d7_controls keeps its custom XML part, and a written bound control '
+        'lets go of it', () {
+      final Uint8List input = d7['d7_controls']!.build().bytes;
+      final DocxDocument doc = DocxDocument.open(input);
+      byTitle(doc)['Bağlı']!.setText('2026-18');
+      final DocxResult saved = doc.save();
+      expect(saved.warnings.map((DocxWarning w) => w.code), <DocxWarningCode>[
+        DocxWarningCode.contentControlBindingRemoved,
+      ]);
+      expect(
+        readDocxText(saved.bytes).keys,
+        containsAll(<String>[
+          'customXml/item1.xml',
+          'customXml/itemProps1.xml',
+        ]),
+      );
+      expect(
+        comparePackages(input, saved.bytes),
+        everyElement(startsWith('word/document.xml')),
+      );
+    });
+
+    test('d7_built reads back each kind as made and as edited', () {
+      final Map<String?, DocxContentControl> controls = byTitle(
+        open('d7_built'),
+      );
+      expect(controls['Kutu']!.isChecked, isTrue);
+      expect(controls['Tarih']!.date, DateTime.utc(2027));
+      expect(controls['Birleşik']!.text, 'listede yok');
+      expect(controls['Zengin, yeni']!.text, 'yeni metin');
+      expect(
+        controls['Blok'],
+        isA<DocxBlockContentControl>().having(
+          (DocxBlockContentControl c) => c.blocks.whereType<DocxTable>(),
+          'tables',
+          hasLength(1),
+        ),
+      );
+    });
+
+    test('d7_template_filled keeps each control, its tag the bare name, and '
+        'ids of their own in the repeated rows', () {
+      final List<DocxContentControl> controls = open(
+        'd7_template_filled',
+      ).body.contentControls.toList();
+      expect(
+        <String?>[for (final DocxContentControl c in controls) c.tag],
+        <String?>[
+          'musteri.ad',
+          'firma.adres',
+          'tarih',
+          'durum',
+          'onay',
+          'imza',
+          '{{yok}}',
+          null,
+          ...<String>['ad', 'durum', 'onay', 'ad', 'durum', 'onay'],
+          null,
+        ],
+      );
+      expect(<int?>{
+        for (final DocxContentControl c in controls) c.id,
+      }, hasLength(controls.length));
     });
   });
 }

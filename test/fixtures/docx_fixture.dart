@@ -19,9 +19,11 @@ final class DocxFixture {
     this.build, {
     String? libreOfficeText,
     this.libreOfficeTextSkip,
+    String? resavedText,
     this.headerFooterText,
     this.expectedWarnings = const <DocxWarningCode, int>{},
-  }) : libreOfficeText = libreOfficeText ?? expectedText;
+  }) : libreOfficeText = libreOfficeText ?? expectedText,
+       resavedText = resavedText ?? expectedText;
 
   /// The fixture's name, also its file name stem.
   final String name;
@@ -56,6 +58,13 @@ final class DocxFixture {
   /// is not a reading of the document that can be pinned (it differs by
   /// version); the fixture's re-save is still compared.
   final String? libreOfficeTextSkip;
+
+  /// The body text the model reads from LibreOffice's re-save of the document:
+  /// [expectedText] unless LibreOffice drops an element whose content the model
+  /// keeps opaque, such as a content control around a table row or a cell,
+  /// which leaves that content as plain rows and cells. Pinned from a
+  /// LibreOffice run; `tool/compare_resaved_docx.dart` compares with it.
+  final String resavedText;
 
   /// What the document's headers and footers show, as `docxStoriesText`
   /// (`tool/src/text_compare.dart`) reads it: a line for each paragraph of each

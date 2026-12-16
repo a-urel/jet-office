@@ -20,7 +20,10 @@
 /// differently (a list's labels, which the model's text does not have) also
 /// gets `<dir>/<name>.libreoffice.txt`, that text, which
 /// `tool/compare_text.dart` prefers. A fixture with a `libreOfficeTextSkip`
-/// reason gets `<dir>/<name>.libreoffice-skip.txt`, the reason. A fixture with
+/// reason gets `<dir>/<name>.libreoffice-skip.txt`, the reason. A fixture whose
+/// re-save by LibreOffice reads differently (`resavedText`: content controls
+/// around rows and cells, which it drops) gets `<dir>/<name>.resaved.txt`, that
+/// text, which `tool/compare_resaved_docx.dart` prefers. A fixture with
 /// a `headerFooterText` gets `<dir>/<name>.stories.txt`, that text, which
 /// `tool/compare_resaved_docx.dart` compares with what the re-save's headers
 /// and footers show.
@@ -90,6 +93,7 @@ void main(List<String> args) {
       fixture.expectedText,
       libreOfficeText: fixture.libreOfficeText,
       libreOfficeTextSkip: fixture.libreOfficeTextSkip,
+      resavedText: fixture.resavedText,
       headerFooterText: fixture.headerFooterText,
     );
   }
@@ -160,6 +164,7 @@ void _writeDocx(
   String text, {
   String? libreOfficeText,
   String? libreOfficeTextSkip,
+  String? resavedText,
   String? headerFooterText,
 }) {
   File('${dir.path}/$name.docx').writeAsBytesSync(bytes);
@@ -173,6 +178,9 @@ void _writeDocx(
     File(
       '${dir.path}/$name.libreoffice-skip.txt',
     ).writeAsStringSync('$libreOfficeTextSkip\n');
+  }
+  if (resavedText != null && resavedText != text) {
+    File('${dir.path}/$name.resaved.txt').writeAsStringSync('$resavedText\n');
   }
   if (headerFooterText != null) {
     File(
