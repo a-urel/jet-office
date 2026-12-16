@@ -350,7 +350,7 @@ List<String> _edit(
       return at < 0 ? null : at;
     }
 
-    final int controlNow = body.contentControls.indexWhere(
+    final int controlNow = body.contentControls.toList().indexWhere(
       (DocxContentControl c) => identical(c, control),
     );
     final int? runNow = now(run?.block);

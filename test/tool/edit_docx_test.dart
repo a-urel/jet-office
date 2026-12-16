@@ -440,7 +440,7 @@ void main() {
       expect(run(out: out), 0, reason: '$out');
       final List<DocxBlock> blocks = edited('d1_paragraphs.docx').body.blocks;
       final List<DocxInlineContentControl> controls =
-          (blocks[blocks.length - 4] as DocxParagraph).inlines
+          (blocks[blocks.length - 5] as DocxParagraph).inlines
               .whereType<DocxInlineContentControl>()
               .toList();
       expect(controls, hasLength(2));
