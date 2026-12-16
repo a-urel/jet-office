@@ -1,11 +1,11 @@
-/// The settings part, `word/settings.xml`: one typed child,
-/// `w:evenAndOddHeaders`, over the part as read.
+/// The settings part, `word/settings.xml`: two typed children,
+/// `w:evenAndOddHeaders` and `w:updateFields`, over the part as read.
 ///
 /// Not ported from Quds; written for jet_office.
 ///
 /// [SettingsPart.read] reads the root `w:settings` as one property container
 /// ([settingsSchema]): every child is kept as written, in place, and only
-/// `w:evenAndOddHeaders` has a view. Elements match by namespace URI and
+/// the typed two have a view. Elements match by namespace URI and
 /// local name, never by prefix. [SettingsPart.encode] writes the root as
 /// read with the children merged with what was set, so an unchanged read
 /// writes a part that means the same and `w:compat` and every other child
@@ -28,14 +28,18 @@ import 'read_exception.dart';
 import 'run_property_codecs.dart' show OnOffCodec;
 import 'schema_order.dart';
 
-/// The name of the typed child.
+/// The names of the typed children.
 const String _evenAndOdd = 'evenAndOddHeaders';
+const String _updateFields = 'updateFields';
 
 /// The schema of the root `w:settings`: [settingsOrder], typing
-/// `w:evenAndOddHeaders`.
+/// `w:evenAndOddHeaders` and `w:updateFields`.
 const ContainerSchema settingsSchema = ContainerSchema(
   settingsOrder,
-  codecs: <String, PropertyCodec<Object>>{_evenAndOdd: OnOffCodec(_evenAndOdd)},
+  codecs: <String, PropertyCodec<Object>>{
+    _evenAndOdd: OnOffCodec(_evenAndOdd),
+    _updateFields: OnOffCodec(_updateFields),
+  },
 );
 
 final class _SettingsSet extends PropertySet {
@@ -129,22 +133,32 @@ final class SettingsPart implements PartContent {
   /// A root that binds WordprocessingML only as its default namespace cannot
   /// take the child: setting `true` throws a [DocxReadException] naming the
   /// part, and nothing changes.
-  set evenAndOddHeaders(bool value) {
-    if (value == evenAndOddHeaders) return;
+  set evenAndOddHeaders(bool value) => _setOnOff(_evenAndOdd, value);
+
+  /// Whether Word is to update the document's fields when it opens the file:
+  /// a `w:updateFields` read as [evenAndOddHeaders] reads its child.
+  bool get updateFieldsOnOpen => _set.valueOf(_updateFields) == true;
+
+  /// Sets it, with the rules and the [DocxReadException] of
+  /// [evenAndOddHeaders].
+  set updateFieldsOnOpen(bool value) => _setOnOff(_updateFields, value);
+
+  void _setOnOff(String name, bool value) {
+    if (value == (_set.valueOf(name) == true)) return;
     if (value && _prefix == null) {
       throw DocxReadException(
         DocxReadFailure.malformedXml,
         'The settings part binds WordprocessingML only as the default '
-        'namespace, so w:evenAndOddHeaders cannot be written to it.',
+        'namespace, so w:$name cannot be written to it.',
         part: _partName,
       );
     }
-    _set.setValue(_evenAndOdd, value ? true : null);
+    _set.setValue(name, value ? true : null);
   }
 
   /// Whether the part holds something a file must keep, so a document
   /// without the part gains it at save (plan Ruling 7).
-  bool get holdsSomething => evenAndOddHeaders;
+  bool get holdsSomething => evenAndOddHeaders || updateFieldsOnOpen;
 
   /// Writes the part from the model.
   @override

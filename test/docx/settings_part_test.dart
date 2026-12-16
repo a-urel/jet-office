@@ -493,4 +493,84 @@ void main() {
       expect(comparePackages(input, out), isEmpty);
     });
   });
+
+  group('updateFieldsOnOpen', () {
+    test('it reads as the other setting does', () {
+      for (final (String child, bool value) in <(String, bool)>[
+        ('', false),
+        ('<w:updateFields/>', true),
+        ('<w:updateFields w:val="true"/>', true),
+        ('<w:updateFields w:val="0"/>', false),
+        ('<w:updateFields w:val="maybe"/>', false),
+        ('<w:updateFields/><w:updateFields/>', false),
+      ]) {
+        expect(
+          DocxDocument.open(_docx(_settings(child))).updateFieldsOnOpen,
+          value,
+          reason: child,
+        );
+      }
+      expect(DocxDocument.open(_docx(null)).updateFieldsOnOpen, isFalse);
+      expect(DocxDocument().updateFieldsOnOpen, isFalse);
+    });
+
+    test('set, read back, undone; other children stay', () {
+      final Uint8List input = _docx(
+        _settings(
+          '<w:zoom w:percent="100"/><w:evenAndOddHeaders/>'
+          '<w:characterSpacingControl w:val="doNotCompress"/>'
+          '<w:compat><w:x/></w:compat>',
+        ),
+      );
+      final DocxDocument doc = DocxDocument.open(input);
+      final ChangeSet set = changeLogOf(doc).transaction(() {
+        doc.updateFieldsOnOpen = true;
+      });
+      final Uint8List out = doc.save().bytes;
+      expect(_children(out), <String>[
+        'zoom',
+        'evenAndOddHeaders',
+        'characterSpacingControl',
+        'updateFields',
+        'compat',
+        'x',
+      ]);
+      expect(_part(out, 'word/settings.xml'), contains('<w:updateFields/>'));
+      final DocxDocument reopened = DocxDocument.open(out);
+      expect(reopened.updateFieldsOnOpen, isTrue);
+      expect(reopened.evenAndOddHeaders, isTrue);
+
+      changeLogOf(doc).revertSet(set);
+      expect(doc.updateFieldsOnOpen, isFalse);
+      expect(comparePackages(input, doc.save().bytes), isEmpty);
+
+      reopened.updateFieldsOnOpen = false;
+      expect(comparePackages(input, reopened.save().bytes), isEmpty);
+    });
+
+    test('a document without the part gains it, holding only the child', () {
+      final DocxDocument doc = DocxDocument.open(_docx(null));
+      doc.updateFieldsOnOpen = false;
+      expect(_part(doc.save().bytes, 'word/settings.xml'), isEmpty);
+      doc.updateFieldsOnOpen = true;
+      expect(_children(doc.save().bytes), <String>['updateFields']);
+    });
+
+    test('a root that cannot take the child throws, naming it', () {
+      final DocxDocument doc = DocxDocument.open(
+        _docx('<settings xmlns="${Ns.w}"/>'),
+      );
+      expect(
+        () => doc.updateFieldsOnOpen = true,
+        throwsA(
+          isA<DocxReadException>().having(
+            (DocxReadException e) => e.message,
+            'message',
+            contains('w:updateFields'),
+          ),
+        ),
+      );
+      expect(doc.updateFieldsOnOpen, isFalse);
+    });
+  });
 }

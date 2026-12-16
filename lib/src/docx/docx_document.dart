@@ -318,6 +318,25 @@ final class DocxDocument {
     _edits.transaction(() => part.evenAndOddHeaders = value);
   }
 
+  /// Whether Word is to update the document's fields when it opens the file
+  /// (`w:updateFields` of `word/settings.xml`), such as the page numbers of a
+  /// table of contents, which only Word can know.
+  ///
+  /// Word for Mac does not do it silently. It asks in two windows at every
+  /// open, until the document is changed and saved there, and what it then
+  /// updates is every field: a `DATE` field shows today, and a result set by
+  /// hand is computed anew. Answering no leaves the fields as they are.
+  ///
+  /// It reads and sets as [evenAndOddHeaders] does, with the same errors: the
+  /// bare `<w:updateFields/>` for `true`, no child for `false`. The library
+  /// never clears it by itself.
+  bool get updateFieldsOnOpen => _settingsPart().updateFieldsOnOpen;
+
+  set updateFieldsOnOpen(bool value) {
+    final SettingsPart part = _settingsPart();
+    _edits.transaction(() => part.updateFieldsOnOpen = value);
+  }
+
   /// The document properties: core (`docProps/core.xml`), extended
   /// (`docProps/app.xml`) and custom (`docProps/custom.xml`), each found by
   /// its relationship in the package root.
