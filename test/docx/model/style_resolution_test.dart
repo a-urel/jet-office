@@ -1131,6 +1131,34 @@ void main() {
       expect(doc.styles.idOf(DocxBuiltInStyle.heading1), 'Balk1');
     });
   });
+
+  group('the styles of a table of contents', () {
+    test('a document finds its own toc style by its name', () {
+      final DocxDocument doc = DocxDocument.open(
+        docxWithStyles(
+          styles: stylesXmlOf(<String>[
+            styleXml(
+              'paragraph',
+              'Normal',
+              'Normal',
+              attributes: ' w:default="1"',
+            ),
+            styleXml('paragraph', 'T2', 'toc 2'),
+          ]),
+        ),
+      );
+      expect(doc.styles.ensure(DocxBuiltInStyle.toc2), 'T2');
+      expect(_ids(doc), <String>['Normal', 'T2']);
+    });
+
+    test('a new document gets Word\'s', () {
+      final DocxDocument doc = DocxDocument();
+      expect(doc.styles.ensure(DocxBuiltInStyle.toc2), 'TOC2');
+      expect(doc.styles.byId('TOC2')!.name, 'toc 2');
+      expect(doc.styles.ensure(DocxBuiltInStyle.tocHeading), 'TOCHeading');
+      expect(_savedStyles(doc), contains('<w:autoRedefine/>'));
+    });
+  });
 }
 
 /// How many changes [body] records in [doc].

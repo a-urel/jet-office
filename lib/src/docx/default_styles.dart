@@ -44,6 +44,7 @@ String _style(
   String? basedOn,
   String? next,
   String? link,
+  bool autoRedefine = false,
   int? priority,
   bool semiHidden = false,
   bool unhideWhenUsed = false,
@@ -59,6 +60,7 @@ String _style(
   if (basedOn != null) xml.write('<w:basedOn w:val="$basedOn"/>');
   if (next != null) xml.write('<w:next w:val="$next"/>');
   if (link != null) xml.write('<w:link w:val="$link"/>');
+  if (autoRedefine) xml.write('<w:autoRedefine/>');
   if (priority != null) xml.write('<w:uiPriority w:val="$priority"/>');
   if (semiHidden) xml.write('<w:semiHidden/>');
   if (unhideWhenUsed) xml.write('<w:unhideWhenUsed/>');
@@ -325,6 +327,24 @@ Map<String, String> _pageStyle(String id, String name) => <String, String>{
   ),
 };
 
+/// An entry of level [level] in a table of contents.
+///
+/// Level 1 is what `long.docx` has. The indent of the others is an estimate,
+/// 240 twips a level, as no file of the owner holds them yet (decision 0032).
+String _contentsEntry(int level) => _style(
+  'paragraph',
+  'TOC$level',
+  'toc $level',
+  basedOn: 'Normal',
+  next: 'Normal',
+  autoRedefine: true,
+  priority: 39,
+  unhideWhenUsed: true,
+  paragraph:
+      '<w:spacing w:after="100"/>'
+      '${level == 1 ? '' : '<w:ind w:left="${240 * (level - 1)}"/>'}',
+);
+
 /// A single border of the table grid.
 String _gridLine(String side) =>
     '<w:$side w:val="single" w:sz="4" w:space="0" w:color="auto"/>';
@@ -362,6 +382,20 @@ final Map<String, String> catalogStyleDefinitions = <String, String>{
     unhideWhenUsed: true,
     run:
         '<w:color w:val="467886" w:themeColor="hyperlink"/><w:u w:val="single"/>',
+  ),
+  for (int level = 1; level <= 9; level++) 'TOC$level': _contentsEntry(level),
+  // An estimate, as no file of the owner holds it yet (decision 0032): what
+  // matters is the outline level 9, which keeps it out of the table.
+  'TOCHeading': _style(
+    'paragraph',
+    'TOCHeading',
+    'TOC Heading',
+    basedOn: 'Heading1',
+    next: 'Normal',
+    priority: 39,
+    unhideWhenUsed: true,
+    quick: true,
+    paragraph: '<w:outlineLvl w:val="9"/>',
   ),
   ..._pageStyle('Header', 'header'),
   ..._pageStyle('Footer', 'footer'),

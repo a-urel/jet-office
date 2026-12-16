@@ -196,7 +196,7 @@ final DocxResult out = DocxListExport(
   `DocxBody` is, so it holds the same blocks, tables and lists among them, and
   takes the same edits. `ownHeader`, `ownFooter`, `removeHeader` and
   `removeFooter` unlink and link a section again.
-  `DocxDocument.evenAndOddHeaders` is the one typed child of `settings.xml`.
+  `DocxDocument.evenAndOddHeaders` is a typed child of `settings.xml`.
 - **Complex fields, typed.** A plain field of one paragraph is one `DocxField`
   among its inlines: `instruction`, `name`, `result`, `resultText` and
   `properties`. `DocxField.new` builds any field, and `.page()`, `.numPages()`,
@@ -210,7 +210,8 @@ final DocxResult out = DocxListExport(
   `w:pgBorders`, `w:paperSrc`, `w:docGrid`, `w:footnotePr`, `w:endnotePr`,
   `w:formProt`, `w:noEndnote`, `w:textDirection`, `w:bidi`, `w:rtlGutter`,
   `w:printerSettings`, `w:sectPrChange` and the chapter attributes of
-  `w:pgNumType`; every child of `settings.xml` but `w:evenAndOddHeaders`.
+  `w:pgNumType`; every child of `settings.xml` but `w:evenAndOddHeaders` (and,
+  since D8, `w:updateFields`).
 - **No new read limit and no new warning code.** Story parts are bounded by
   `maxEntries` and each part by the part limits, a broken reference is kept
   silently, and an instruction's forbidden characters report
@@ -726,6 +727,24 @@ the owner's Word check (`tool/write_d7_check.dart`, `docs/word-checks.md`,
 
 The rules, each with its test, are in "Content controls".
 
+## What D8 does
+
+Decision 0032. Milestone P1, reading:
+
+- **Tables of contents, as a view.** `DocxBody.tablesOfContents` lists the
+  `TOC` fields of the body, those in cells and content controls among them, as
+  `DocxTableOfContents`: `instruction`, `entries` and `canUpdate`. A
+  `DocxContentsEntry` has its `text`, `level`, `anchor` and `pageText` as the
+  file has them. The paragraphs stay blocks, and reading changes nothing.
+- **`DocxDocument.updateFieldsOnOpen`** (`w:updateFields`) makes Word ask
+  whether to update the fields when it opens the file. It is the second typed
+  child of `settings.xml`, beside `w:evenAndOddHeaders`.
+- **Built-in styles** `toc1` to `toc9` and `tocHeading`. The values of `toc1`
+  are Word's; the indents of the others and all of `tocHeading` are estimates
+  until a file Word saved holds them.
+- **Not yet:** adding a table, making its entries anew, and refreshing one in a
+  template fill.
+
 ## Known gaps
 
 - **Visible text of some opaque inlines.** `mc:AlternateContent` and the text
@@ -857,7 +876,8 @@ The rules, each with its test, are in "Content controls".
   `test/docx/model/sections_test.dart`, "a sectPr in a cell or a content control
   starts no section", "a mid-body sectPr stays an opaque block and starts no
   section"). Its references are still kept, and a new part's id avoids them.
-- **Fields across paragraphs stay runs**, as the `TOC` of `long.docx` does:
+- **Fields across paragraphs stay runs**, as the `TOC` of `long.docx` does
+  (since D8 `DocxBody.tablesOfContents` reads it, beside the runs):
   their marks are typed run content, and `resultText` and the rest of
   `DocxField` are out of reach (test: `test/docx/owner_files_test.dart`, "long.docx
   keeps its TOC as runs, its PAGEREFs in hyperlinks").
@@ -1898,6 +1918,18 @@ What D7's P1 and P2 do, and the template fill in and of controls of its P3
 | The five D1 fixtures (`d1_blank`, `d1_paragraphs`, `d1_text_rules`, `d1_unicode`, `d1_large`) | build the same bytes every time, with exactly their expected warnings, and round-trip | the CI validation starts from them | `test/docx/round_trip_test.dart` |
 | The layering | `lib/src/docx/` never imports `lib/src/xlsx/`, `lib/src/common/` imports neither, and nothing under `lib/src/` imports the barrel | shared machinery stays shared | `test/architecture/layering_test.dart` |
 | The fuzz corpus | the pinned bytes, the same on every run; every part name is mutated in some entry | a failing case is reproducible | `test/docx/fuzz_test.dart` |
+
+### Tables of contents (D8)
+
+| Case | Behaviour | Why | Test |
+|---|---|---|---|
+| Which fields are listed | each `TOC` whose `begin` and `end` marks stand in paragraphs of one block list: the body's, a cell's or a content control's; not one that ends in another list, a `w:fldSimple`, one inside another field, or a table typed by hand | the paragraphs of the table must be one range of blocks | `test/docx/model/table_of_contents_read_test.dart`, group "which fields are listed" |
+| Marks that do not pair | the field is not listed; a mark in kept content that does not pair there ends every field open around it, so a later table is still found; fields open past `maxFieldNesting` (32) are only counted | one pass, and nothing throws | the same group ("broken marks list nothing and throw nothing", "many fields that never end are read in one pass") |
+| An entry | one for each paragraph of the result with text: the text before the last tab, the level from the name of the `toc N` style, the text after the tab as the page, and the bookmark of the link, else of a `HYPERLINK \l`, else of the `PAGEREF`; with `\n` the last tab is the page's only before a `PAGEREF` | a heading's number has a tab of its own | group "entries" |
+| `canUpdate` | `false` for a switch other than `\o`, `\u`, `\h`, `\z` and `\* MERGEFORMAT`, a range that does not read, neither `\o` nor `\u`, a field in the instruction, `w:fldLock`, a styles part that cannot be read, and a listed heading or an entry's bookmark in content the model keeps without reading its paragraphs | an update would lose or miss entries | group "canUpdate" |
+| A view | finds its field by its `begin` mark on each use; `StateError` once it is gone | blocks may be edited beside it | group "a view" |
+| The outline level of a style | its own, else the first along `basedOn`; a cycle ends the walk | a custom style based on a heading is one for `\u` | `test/docx/model/outline_level_test.dart` |
+| `updateFieldsOnOpen` | read, set, undone and refused as `evenAndOddHeaders`; the library never clears it | only Word knows the pages | `test/docx/settings_part_test.dart`, group "updateFieldsOnOpen" |
 
 ## Port map
 

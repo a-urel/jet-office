@@ -138,6 +138,32 @@ void main() {
       }
     });
 
+    test('the styles of a table of contents are Word\'s', () {
+      // `toc 1` as `long.docx` has it, without its rsid.
+      expect(
+        builtInStyleXml('TOC1'),
+        endsWith(
+          ' w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/>'
+          '<w:basedOn w:val="Normal"/><w:next w:val="Normal"/>'
+          '<w:autoRedefine/><w:uiPriority w:val="39"/><w:unhideWhenUsed/>'
+          '<w:pPr><w:spacing w:after="100"/></w:pPr></w:style>',
+        ),
+      );
+      expect(
+        builtInStyleXml('TOC3'),
+        contains('<w:spacing w:after="100"/><w:ind w:left="480"/>'),
+      );
+      expect(DocxBuiltInStyle.toc9.name, 'toc 9');
+      expect(DocxBuiltInStyle.tocHeading.name, 'TOC Heading');
+      expect(
+        builtInStyleXml('TOCHeading'),
+        allOf(
+          contains('<w:basedOn w:val="Heading1"/>'),
+          contains('<w:outlineLvl w:val="9"/>'),
+        ),
+      );
+    });
+
     test('an id outside the catalog is an ArgumentError', () {
       expect(() => builtInStyleXml('Balk1'), throwsArgumentError);
     });

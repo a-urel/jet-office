@@ -392,6 +392,16 @@
   template fill report, and `templateValueNotInList`, for a value a drop-down
   does not list.
 
+#### Phase 4, DOCX table of contents, D8 (reading)
+
+- `DocxBody.tablesOfContents` lists the body's `TOC` fields as
+  `DocxTableOfContents` (`instruction`, `entries`, `canUpdate`), each entry a
+  `DocxContentsEntry` (`text`, `level`, `anchor`, `pageText`). It is a view:
+  the paragraphs stay as they are (decision 0032).
+- `DocxDocument.updateFieldsOnOpen` (`w:updateFields`) makes Word ask whether
+  to update the fields when it opens the file.
+- `DocxBuiltInStyle.toc1` to `toc9` and `tocHeading`.
+
 #### J5, a pie's label threshold in files
 
 - A pie's or doughnut's `ChartDataLabels.minShare` is written to XLSX and

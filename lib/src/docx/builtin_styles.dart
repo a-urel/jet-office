@@ -109,6 +109,36 @@ enum DocxBuiltInStyle {
   /// The paragraph style of a page footer.
   footer('Footer', 'footer', DocxStyleType.paragraph),
 
+  /// An entry of level 1 in a table of contents.
+  toc1('TOC1', 'toc 1', DocxStyleType.paragraph),
+
+  /// An entry of level 2 in a table of contents.
+  toc2('TOC2', 'toc 2', DocxStyleType.paragraph),
+
+  /// An entry of level 3 in a table of contents.
+  toc3('TOC3', 'toc 3', DocxStyleType.paragraph),
+
+  /// An entry of level 4 in a table of contents.
+  toc4('TOC4', 'toc 4', DocxStyleType.paragraph),
+
+  /// An entry of level 5 in a table of contents.
+  toc5('TOC5', 'toc 5', DocxStyleType.paragraph),
+
+  /// An entry of level 6 in a table of contents.
+  toc6('TOC6', 'toc 6', DocxStyleType.paragraph),
+
+  /// An entry of level 7 in a table of contents.
+  toc7('TOC7', 'toc 7', DocxStyleType.paragraph),
+
+  /// An entry of level 8 in a table of contents.
+  toc8('TOC8', 'toc 8', DocxStyleType.paragraph),
+
+  /// An entry of level 9 in a table of contents.
+  toc9('TOC9', 'toc 9', DocxStyleType.paragraph),
+
+  /// The title above a table of contents, which the table does not list.
+  tocHeading('TOCHeading', 'TOC Heading', DocxStyleType.paragraph),
+
   /// The character style of a link.
   hyperlink('Hyperlink', 'Hyperlink', DocxStyleType.character);
 
