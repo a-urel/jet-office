@@ -1,14 +1,17 @@
 // Tests tool/write_d8_check.dart: the probe files of D8, which ask Word for
-// Mac in six ways to update a table of contents, and the document Word puts
-// its own table in. It writes files, so it runs on the VM only.
+// Mac in six ways to update a table of contents, the document Word puts its
+// own table in, and the files of D8's Word check. It writes files, so it runs
+// on the VM only.
 @TestOn('vm')
 library;
 
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:jet_office/jet_office.dart';
 import 'package:test/test.dart';
 
+import '../../tool/src/part_compare.dart';
 import '../../tool/write_d8_check.dart';
 import '../support/read_xlsx.dart';
 
@@ -194,13 +197,99 @@ void main() {
     }
   });
 
+  group('the Word check', () {
+    /// The owner files the check would find: `long.docx`, and in the place of
+    /// the reference file the start document with a table the library made.
+    String owner() {
+      final String dir = '${temp.path}/owner';
+      Directory(dir).createSync();
+      File('test/fixtures/owner/docx/long.docx').copySync('$dir/long.docx');
+      final DocxDocument doc = DocxDocument.open(
+        File(writeD8Start(dir)).readAsBytesSync(),
+      )..body.insertTableOfContents(0, title: 'İçindekiler Tablosu');
+      File('$dir/contents_reference.docx').writeAsBytesSync(doc.save().bytes);
+      return dir;
+    }
+
+    List<String> entries(DocxDocument doc) => <String>[
+      for (final DocxContentsEntry e
+          in doc.body.tablesOfContents.single.entries)
+        '${e.text}|${e.pageText ?? ''}',
+    ];
+
+    test('writes the fixtures and the owner files saved and updated', () {
+      final String dir = owner();
+      final StringBuffer out = StringBuffer();
+      final StringBuffer err = StringBuffer();
+      final int code = runD8Check(
+        <String>['${temp.path}/d8'],
+        out: out,
+        err: err,
+        ownerDir: dir,
+      );
+      expect(code, 0, reason: '$err');
+      final List<String> paths = out.toString().trim().split('\n');
+      expect(paths, <String>[
+        for (final String name in <String>[
+          'd8_contents',
+          'd8_contents_word',
+          'd8_template',
+          'd8_template_filled',
+          'owner/contents_reference',
+          'owner/contents_reference_updated',
+          'owner/long',
+          'owner/long_updated',
+        ])
+          '${temp.path}/d8/$name.docx',
+      ]);
+      for (final String name in contentsFiles) {
+        final Uint8List before = File('$dir/$name').readAsBytesSync();
+        expect(
+          comparePackages(
+            before,
+            File('${temp.path}/d8/owner/$name').readAsBytesSync(),
+          ),
+          isEmpty,
+        );
+        final List<String> old = entries(DocxDocument.open(before));
+        final DocxDocument updated = DocxDocument.open(
+          File(
+            '${temp.path}/d8/owner/${name.replaceFirst('.', '_updated.')}',
+          ).readAsBytesSync(),
+        );
+        expect(updated.updateFieldsOnOpen, isTrue);
+        // The page numbers are dropped, as only Word knows them.
+        expect(entries(updated), <String>[
+          '${old.first.split('|').first}$renamedSuffix|',
+          for (final String e in old.skip(1)) '${e.split('|').first}|',
+          '$addedHeading|',
+        ]);
+      }
+    });
+
+    test('names the owner files that are not there', () {
+      final StringBuffer out = StringBuffer();
+      final int code = runD8Check(
+        <String>['${temp.path}/d8'],
+        out: out,
+        err: StringBuffer(),
+        ownerDir: '${temp.path}/none',
+      );
+      expect(code, 0);
+      expect(out.toString().trim().split('\n').skip(4), <String>[
+        for (final String name in contentsFiles)
+          'no owner contents file: ${temp.path}/none/$name is not there',
+      ]);
+    });
+  });
+
   test('exit code 2 on unusable arguments', () {
     for (final List<String> args in <List<String>>[
       <String>[],
       <String>['--probe'],
       <String>['--start'],
-      <String>['out'],
       <String>['out', '--probe'],
+      <String>['out', 'other'],
       <String>['--probe', 'a', 'b'],
     ]) {
       final StringBuffer err = StringBuffer();

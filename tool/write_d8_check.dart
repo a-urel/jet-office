@@ -2,9 +2,18 @@
 /// in Word for Mac, to a directory that is created.
 ///
 /// ```bash
+/// dart run tool/write_d8_check.dart build/d8
 /// dart run tool/write_d8_check.dart --probe build/d8-probe
 /// dart run tool/write_d8_check.dart --start build/d8-start
 /// ```
+///
+/// With a directory alone it writes the files of D8's Word check
+/// ([writeD8Check]): the four `d8_*` fixtures, and from the owner's files with
+/// a contents table, `contents_reference.docx` and `long.docx`, each saved
+/// unchanged and, as `<name>_updated.docx`, with its first heading renamed, a
+/// heading added on a page of its own at the end, the table updated and Word
+/// asked to fill in the page numbers. A file that is not there is named and
+/// left out. The steps are in `docs/word-checks.md`, "D8" (Turkish).
 ///
 /// `--start` writes `contents_start.docx`, a document of headings in which the
 /// owner has Word put its automatic contents table ([writeD8Start]). `--probe`
@@ -50,40 +59,121 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/opc/ooxml.dart';
 
+import '../test/fixtures/d8_fixtures.dart';
+import '../test/fixtures/docx_fixture.dart';
 import '../test/xlsx/read/support/zip_builder.dart';
+
+/// The folder of the owner's Word files.
+const String _ownerFolder = 'test/fixtures/owner/docx';
+
+/// The owner's files that have a contents table: D8's reference file and the
+/// long document.
+const List<String> contentsFiles = <String>[
+  'contents_reference.docx',
+  'long.docx',
+];
+
+/// What the first heading of an updated file has after its old text.
+const String renamedSuffix = ' (yeni ad)';
+
+/// The heading added at the end of an updated file.
+const String addedHeading = 'Eklenen başlık';
 
 void main(List<String> args) {
   exitCode = runD8Check(args, out: stdout, err: stderr);
 }
 
 /// Runs the tool with [args], printing each file written to [out] and
-/// problems to [err]; returns the exit code.
+/// problems to [err]; returns the exit code. [ownerDir] is where the owner's
+/// Word files are looked for.
 int runD8Check(
   List<String> args, {
   required StringSink out,
   required StringSink err,
+  String ownerDir = _ownerFolder,
 }) {
-  if (args.length != 2 || !<String>['--probe', '--start'].contains(args[0])) {
+  final bool usable = switch (args) {
+    [final String dir] => !dir.startsWith('-'),
+    ['--probe' || '--start', _] => true,
+    _ => false,
+  };
+  if (!usable) {
     err.writeln(
-      'usage: dart run tool/write_d8_check.dart --probe|--start <outDir>',
+      'usage: dart run tool/write_d8_check.dart [--probe|--start] <outDir>',
     );
     return 2;
   }
   try {
-    if (args.first == '--probe') {
-      writeD8Probe(args.last).forEach(out.writeln);
-    } else {
-      out.writeln(writeD8Start(args.last));
+    switch (args.first) {
+      case '--probe':
+        writeD8Probe(args.last).forEach(out.writeln);
+      case '--start':
+        out.writeln(writeD8Start(args.last));
+      default:
+        writeD8Check(args.single, ownerDir: ownerDir).forEach(out.writeln);
+        for (final String name in contentsFiles) {
+          if (File('$ownerDir/$name').existsSync()) continue;
+          out.writeln('no owner contents file: $ownerDir/$name is not there');
+        }
     }
   } on Object catch (e) {
     err.writeln('write_d8_check failed: $e');
     return 1;
   }
   return 0;
+}
+
+/// Writes the files of the Word check to [dir], the owner's under `owner/`,
+/// and returns their paths, in the order of the library comment.
+List<String> writeD8Check(String dir, {String ownerDir = _ownerFolder}) {
+  final List<String> paths = <String>[
+    for (final DocxFixture f in d8Fixtures())
+      _save('$dir/${f.name}.docx', f.build().bytes),
+  ];
+  for (final String name in contentsFiles) {
+    final File file = File('$ownerDir/$name');
+    if (!file.existsSync()) continue;
+    final Uint8List bytes = file.readAsBytesSync();
+    final String stem = name.substring(0, name.length - '.docx'.length);
+    paths
+      ..add(_save('$dir/owner/$name', DocxDocument.open(bytes).save().bytes))
+      ..add(_save('$dir/owner/${stem}_updated.docx', _updated(name, bytes)));
+  }
+  return paths;
+}
+
+/// The owner's file [name] ([bytes]) with its first heading renamed, a heading
+/// added, its contents table updated and Word asked for the page numbers.
+Uint8List _updated(String name, Uint8List bytes) {
+  final DocxDocument doc = DocxDocument.open(bytes);
+  final String style = doc.styles.ensure(DocxBuiltInStyle.heading1);
+  final DocxRun last = doc.body.blocks
+      .whereType<DocxParagraph>()
+      .firstWhere((DocxParagraph p) => p.style == style)
+      .inlines
+      .whereType<DocxRun>()
+      .last;
+  last.text = '${last.text}$renamedSuffix';
+  (doc.body.addParagraph(
+    addedHeading,
+  )..style = style).properties.pageBreakBefore = true;
+  if (!doc.body.tablesOfContents.single.updateEntries()) {
+    throw StateError('$name: the contents table did not change');
+  }
+  doc.updateFieldsOnOpen = true;
+  return doc.save().bytes;
+}
+
+String _save(String path, Uint8List bytes) {
+  File(path)
+    ..parent.createSync(recursive: true)
+    ..writeAsBytesSync(bytes);
+  return path;
 }
 
 /// Writes the six probe files to [dir] and returns their paths, in the order
