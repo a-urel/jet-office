@@ -200,12 +200,14 @@ final class OpcPackage {
   final Map<String, List<OpcRelationship>> _peeked =
       <String, List<OpcRelationship>>{};
 
-  // How many parts live in each folder, at any depth, by lower-cased name
-  // without slashes at its ends; `null` until [isNewPartName] asks.
-  Map<String, int>? _folders;
+  // A number ([_hashUpTo]) for every folder a part has lived in, at any
+  // depth; `null` until [isNewPartName] asks. Never the folders' names: those
+  // of one part name of a hostile file can take gigabytes.
+  Set<int>? _folders;
   // The numbers the parts below a folder end their names with, by the folder
   // [highestNumberBelow] was asked about.
-  final Map<String, NumberTally> _numbers = <String, NumberTally>{};
+  final Map<String, ({RegExp names, NumberTally tally})> _numbers =
+      <String, ({RegExp names, NumberTally tally})>{};
 
   /// The names of the parts, in original ZIP order, then added parts in the
   /// order they were added. Absolute, as stored.
@@ -408,30 +410,52 @@ final class OpcPackage {
     if (_parts.containsKey(key)) {
       return false;
     }
-    // A part below it, or a part it would be below.
-    return !_folderCounts().containsKey(key) &&
-        !_foldersOf(key).any(_parts.containsKey);
-  }
-
-  /// The folders the lower-cased part name [key] is in, at any depth: each
-  /// beginning of it that a `/` follows.
-  static Iterable<String> _foldersOf(String key) sync* {
+    if (key.length > _longName) return !_touchesPart(key);
+    // A part it would be below.
     for (int at = key.indexOf('/'); at >= 0; at = key.indexOf('/', at + 1)) {
-      yield key.substring(0, at);
+      if (_parts.containsKey(key.substring(0, at))) return false;
     }
-  }
-
-  Map<String, int> _folderCounts() {
-    final Map<String, int>? known = _folders;
-    if (known != null) return known;
-    final Map<String, int> folders = _folders = <String, int>{};
-    for (final String key in _parts.keys) {
-      visits++;
-      for (final String folder in _foldersOf(key)) {
-        folders[folder] = (folders[folder] ?? 0) + 1;
+    // A part below it. Two folders may share a number, and a part may have
+    // left its folder, so a number known is looked up in the names.
+    Set<int>? folders = _folders;
+    if (folders == null) {
+      folders = _folders = <int>{};
+      for (final String other in _parts.keys) {
+        visits++;
+        _addFolders(folders, other);
       }
     }
-    return folders;
+    return !folders.contains(_hashUpTo(key, (_) {})) || !_touchesPart(key);
+  }
+
+  /// The longest name [isNewPartName] looks up folder by folder: cutting a
+  /// long name at each `/` takes time with the square of its length.
+  static const int _longName = 256;
+
+  /// Whether a part lives under the lower-cased name [key], or [key] under a
+  /// part: a walk over every part.
+  bool _touchesPart(String key) {
+    final String below = '$key/';
+    for (final String other in _parts.keys) {
+      visits++;
+      if (other.startsWith(below) || key.startsWith('$other/')) return true;
+    }
+    return false;
+  }
+
+  static void _addFolders(Set<int> folders, String key) =>
+      _hashUpTo(key, folders.add);
+
+  /// A hash of [key]. [onFolder] gets the hash of each folder it is in, the
+  /// beginnings of [key] that a `/` follows, on the way.
+  static int _hashUpTo(String key, void Function(int hash) onFolder) {
+    int hash = 7;
+    for (int i = 0; i < key.length; i++) {
+      final int unit = key.codeUnitAt(i);
+      if (unit == 0x2F) onFolder(hash);
+      hash = (hash * 31 + unit) & 0x3FFFFFFF;
+    }
+    return hash;
   }
 
   static final RegExp _trailingNumber = RegExp(r'(\d+)\.[^/.]*$');
@@ -448,15 +472,19 @@ final class OpcPackage {
   /// The first call for a folder walks the parts; the package keeps the
   /// answer true from then on.
   int highestNumberBelow(String folder) {
-    NumberTally? tally = _numbers[folder];
-    if (tally == null) {
-      tally = _numbers[folder] = NumberTally();
-      for (final String key in _parts.keys) {
-        visits++;
-        if (!key.startsWith('$folder/')) continue;
-        final int? number = _numberOf(key);
-        if (number != null) tally.add(number);
-      }
+    final known = _numbers[folder];
+    if (known != null) return known.tally.highest ?? 0;
+    final RegExp names = RegExp(
+      '^/${RegExp.escape(folder)}/',
+      caseSensitive: false,
+    );
+    final NumberTally tally = NumberTally();
+    _numbers[folder] = (names: names, tally: tally);
+    for (final _Part part in _parts.values) {
+      visits++;
+      if (!names.hasMatch(part.name)) continue;
+      final int? number = _numberOf(part.name);
+      if (number != null) tally.add(number);
     }
     return tally.highest ?? 0;
   }
@@ -465,36 +493,31 @@ final class OpcPackage {
   /// counts it.
   void _insertPart(String key, _Part part) {
     _parts[key] = part;
-    _count(key, joined: true);
+    _joined(key, part);
+  }
+
+  /// Follows [part], which just joined the package as [key], in the counts
+  /// made so far.
+  void _joined(String key, _Part part) {
+    final Set<int>? folders = _folders;
+    if (folders != null) _addFolders(folders, key);
+    _countNumber(part, (NumberTally tally) => tally.add);
   }
 
   /// Takes the part [key], which the package has, out of it and of the
   /// counts.
-  void _takePart(String key) {
-    _parts.remove(key);
-    _count(key, joined: false);
-  }
+  void _takePart(String key) =>
+      _countNumber(_parts.remove(key)!, (NumberTally tally) => tally.remove);
 
-  /// Follows the part [key], which just [joined] the package or left it, in
-  /// the counts made so far.
-  void _count(String key, {required bool joined}) {
-    final Map<String, int>? folders = _folders;
-    if (folders != null) {
-      for (final String folder in _foldersOf(key)) {
-        final int count = (folders[folder] ?? 0) + (joined ? 1 : -1);
-        if (count == 0) {
-          folders.remove(folder);
-        } else {
-          folders[folder] = count;
-        }
-      }
+  void _countNumber(
+    _Part part,
+    void Function(int number) Function(NumberTally tally) count,
+  ) {
+    for (final (:RegExp names, :NumberTally tally) in _numbers.values) {
+      if (!names.hasMatch(part.name)) continue;
+      final int? number = _numberOf(part.name);
+      if (number != null) count(tally)(number);
     }
-    _numbers.forEach((String folder, NumberTally tally) {
-      if (!key.startsWith('$folder/')) return;
-      final int? number = _numberOf(key);
-      if (number == null) return;
-      joined ? tally.add(number) : tally.remove(number);
-    });
   }
 
   /// Adds a part of [contentType] with [content] and returns its name.
@@ -640,7 +663,7 @@ final class OpcPackage {
       _parts
         ..clear()
         ..addEntries(entries);
-      _count(key, joined: true);
+      _joined(key, part._part);
     }
     final String? type = part._overrideType;
     if (type != null) _contentTypes.replaceOverride(part.name, type);

@@ -283,6 +283,34 @@ void main() {
     }
   });
 
+  test('a part name of many folders costs no more than its length', () {
+    // The names of the folders of these eight would take eight gigabytes.
+    final OpcPackage package = OpcPackage.empty();
+    for (int i = 0; i < 8; i++) {
+      package.addPart(
+        '/$i${'/a' * 32000}',
+        'image/png',
+        DrawingMediaContent(png4x2),
+      );
+    }
+    expect(package.isNewPartName('/word/media/image1.png'), isTrue);
+    expect(package.isNewPartName('/0/a/a'), isFalse);
+    expect(package.isNewPartName('/0${'/a' * 31999}'), isFalse);
+    expect(package.isNewPartName('/0${'/a' * 32001}'), isFalse);
+    expect(package.isNewPartName('/8${'/a' * 32000}'), isTrue);
+  });
+
+  test('a media folder is told by the case folding of a pattern', () {
+    final OpcPackage package = OpcPackage.empty();
+    for (final String name in <String>[
+      '/xl/med\u0130a/image7.png',
+      '/XL/Media/image2.png',
+    ]) {
+      package.addPart(name, 'image/png', DrawingMediaContent(png4x2));
+    }
+    expect(DrawingMediaIndex(package).nextNumber(), 3);
+  });
+
   test('a part given another image is no more found by its old one', () {
     final OpcPackage package = OpcPackage.empty();
     final DrawingMediaIndex index = DrawingMediaIndex(package);
