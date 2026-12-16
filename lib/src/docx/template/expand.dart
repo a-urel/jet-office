@@ -718,8 +718,10 @@ void _removeRowTags(SectionPair pair) {
 }
 
 /// The regions of the original [content] and of each of [copies], which
-/// follow it in [list]: the original is looked for once, and each copy starts
-/// where the one before it ends, so many copies cost no search each.
+/// follow it in [list]: the original and the first copy are looked for once,
+/// and each other copy starts where the one before it ends, so many copies
+/// cost no search each. Marks that stood between the closing tag's runs
+/// stay between the original and the first copy.
 List<TemplateRegion> _inlineRegions(
   SectionPair pair,
   List<DocxInline> list,
@@ -740,8 +742,13 @@ List<TemplateRegion> _inlineRegions(
   // A copy may be shorter than the original: it leaves bookmarks out.
   int start = _indexIn(list, content.first);
   final List<TemplateRegion> out = <TemplateRegion>[];
+  bool placed = false;
   for (int k = 0; k <= copies.length; k++) {
     final int length = k == 0 ? content.length : copies[k - 1].length;
+    if (k > 0 && !placed && length > 0) {
+      start = _indexIn(list, copies[k - 1].first);
+      placed = true;
+    }
     out.add(InlineRegion(paragraph, list, start, start + length, path));
     start += length;
   }

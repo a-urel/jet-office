@@ -434,6 +434,10 @@
   item and gone with a removed section; before, it counted as after the tag, and
   the fill of a complex field there threw a `StateError`. `DocxTemplate.tags`
   lists such a field before the tag that follows it.
+- DOCX: a repeated inline section whose closing tag is in several runs, as Word
+  splits one, is filled from its own item in every copy; before, the marks
+  Word leaves between those runs shifted the copies, so tags stayed unfilled or
+  an item was lost, with no warning.
 - DOCX (D7): a template tag inside a typed content control is filled; before,
   it stayed and warned `templateTagInContentControl`. A typed control whose own
   `w:tag` holds `{{` is a placeholder, or is warned; before, its tag was not

@@ -809,6 +809,33 @@ void main() {
     });
   });
 
+  group('a repeated inline section whose closing tag is in several runs', () {
+    final Map<String, Object?> data = <String, Object?>{
+      'kisiler': <Object?>[
+        for (final String ad in <String>['Ayşe', 'Can', 'Ece'])
+          <String, Object?>{'Ad': ad},
+      ],
+    };
+    final Map<String, String> held = <String, String>{
+      'a value tag': templateRun('{{Ad}}'),
+      'a merge field': complexMergeField(' MERGEFIELD Ad ', '«Ad»'),
+      'an empty merge field': complexMergeField(' MERGEFIELD Ad ', ''),
+    };
+    for (final MapEntry<String, String> h in held.entries) {
+      test('${h.key} is filled in every copy', () {
+        final r = _fill(
+          templateParagraph(
+            '${templateRun('{{#kisiler}}[')}${h.value}'
+            '${wordSplitTag('{{/kisiler}}')}${templateRun('.')}',
+          ),
+          data,
+        );
+        expect(r.lines, <String>['[Ayşe[Can[Ece.']);
+        expect(r.warnings, isEmpty);
+      });
+    }
+  });
+
   test('a tag in the result of a field across paragraphs stays', () {
     const String run = '<w:r><w:fldChar w:fldCharType="begin"/></w:r>';
     final String body =
