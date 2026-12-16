@@ -64,7 +64,11 @@ opaque; supersedes parts of `0010` and `0024` to `0027`) and `0031`
 and every pubspec here names them by version; an app takes them from pub.dev and the
 other two by git at one sha; a version number promises the layout and the
 formatted text; only the owner publishes; supersedes parts of `0013` and
-`0029`) before any design change.
+`0029`) and `0032` (D8: a table of contents read as a view of its `TOC` field,
+created and its entries made anew from the headings, by a template fill too; the
+library writes no page number, Word asks to fill them in) and `0033` (a created
+table stands in the content control of Word's gallery; supersedes point 7 of
+`0032`) before any design change.
 
 Phase 3, the workbook model, is complete at W6 (proof and release readiness):
 its names are fixed, so a rename of a public name of `XlsxWorkbook` is breaking
@@ -116,6 +120,16 @@ template inside and by a `w:tag` in braces, decision 0030;
 `docs/docx-model.md`, "What D7 does") is done: the owner's Word check
 (`tool/write_d7_check.dart`, `docs/word-checks.md`, "D7") is recorded
 completely (2026-12-16).
+Milestone D8 (DOCX tables of contents: `DocxBody.tablesOfContents`,
+`DocxTableOfContents` with `updateEntries`, `insertTableOfContents`,
+`DocxDocument.updateFieldsOnOpen`, and a template fill that makes a table's
+entries anew when it changed its headings, `DocxContentsUpdate`; decisions
+0032 and 0033; `docs/docx-model.md`, "What D8 does") is built: the owner's
+Word check (`tool/write_d8_check.dart`, `docs/word-checks.md`, "D8") is open,
+and so is the native check of the German and Turkish message of
+`templateContentsNotUpdated`. Word asks twice at every open until the
+document is changed and saved; ways around it are in "What D8 does" and the
+public issue a-urel/jet-office#13.
 Milestone J5 (decision 0029: rounded bar ends on screen only, a pie's
 `minShare` written as deleted labels and read back as the smallest labelled
 share, font loading, `JetChartDefaults`, a git dependency at one full commit
@@ -335,13 +349,21 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   one among the body's blocks, in a cell and in the header; `d7_template`, a
   Turkish form whose controls are placeholders by their `w:tag`, one row
   repeating, with a `MERGEFIELD` date and a section removed in a control; and
-  `d7_template_filled`, it filled with `fillDocxData()` in Turkish). A fixture
-  with a
+  `d7_template_filled`, it filled with `fillDocxData()` in Turkish) and the D8
+  tables of contents' (`d8_contents`, made by the library: six headings of three
+  levels over two sections, a titled table of levels 1 to 3 on the first page
+  and one of level 1 alone on the landscape page, Word asked to update;
+  `d8_contents_word`, written by hand in Word's form, a table in a content
+  control, a loose one of levels 1 and 2 and one with a `\t` switch that cannot
+  be updated, all with page numbers; `d8_template`, a Turkish contract whose
+  headings hold tags, repeat with `gruplar` and `kalemler` and go with
+  `iskonto`; and `d8_template_filled`, it filled with `fillDocxData()` in
+  Turkish). A fixture with a
   `DocxFixture.headerFooterText` (`d4_headers`, `d4_fields`, `d5_pictures`,
   `d5_links`, `d6_list`, `d6_list_landscape`, the four `t1_*`, `t2_template`,
   `t2_values`, `t2_empty`, the eight `t3_invoice*`, `t3_contract*`,
-  `t3_pictures*`, `t3_anchored*`, `c3_charts` and the four `d7_*`) also
-  gets
+  `t3_pictures*`, `t3_anchored*`, `c3_charts`, the four `d7_*` and the four
+  `d8_*`) also gets
   `<name>.stories.txt`,
   what its headers and footers show. No fixture ends in a table, because
   LibreOffice's text export of one never ends (see below), or in a section
@@ -584,6 +606,19 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   build/d7/owner` validate its output, and the owner's steps are in
   `docs/word-checks.md`, "D7". Exit 2 on unusable arguments, 1 on any error.
   `test/tool/write_d7_check_test.dart` (VM) tests it.
+- `tool/write_d8_check.dart <out-dir>` writes the files of the owner's D8
+  Word check (`build/d8`): the four `d8_*` fixtures and, in `owner/`, the
+  owner's `contents_reference.docx` and `long.docx`, each saved unchanged and,
+  as `<name>_updated.docx`, with its first heading renamed, a heading added on
+  a page of its own at the end, the table updated and Word asked for the page
+  numbers; it names an owner file that is not there and exits 0. `--probe
+  <out-dir>` writes the six files that showed how Word asks to update a table,
+  `--start <out-dir>` the document the owner made the reference file from
+  (`docs/word-checks.md`, "D8 probe", "D8 reference file"). It is not part of
+  the CI chain; `dotnet run --project tool/ooxml_validate -- build/d8` and
+  `... -- build/d8/owner` validate its output, and the owner's steps are in
+  `docs/word-checks.md`, "D8". Exit 2 on unusable arguments, 1 on any error.
+  `test/tool/write_d8_check_test.dart` (VM) tests it.
 - `tool/write_j5_check.dart <out-dir>` writes the files of the owner's J5
   Excel check E4 (`build/j5`): `j5_charts.xlsx` (the fixture: a pie and a
   donut whose small slices' labels are deleted by `minShare`, and a column
@@ -622,8 +657,9 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   with a reason. Exit codes as above.
 - `tool/round_trip_docx.dart` opens every `.docx` of a directory with
   `DocxDocument`, reads the body, every typed property, every picture,
-  chart (its size, name, alt text, view and typed form), content control,
-  hyperlink and bookmark, every section value and story and the document
+  chart (its size, name, alt text, view and typed form), content control, table
+  of contents (its instruction, entries and `canUpdate`), hyperlink and
+  bookmark, every section value and story and the document
   properties (which loads `styles`, `numbering`, `settings`, the headers and
   footers and the `docProps` parts), saves to the second directory and prints
   each `comparePackages` difference (`tool/src/part_compare.dart`) as
@@ -672,24 +708,32 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   Word's definition when the file has none), its text inside the bookmark
   `Model_edit` (`addBookmarkStart`, `addBookmarkEnd`); and a bullet list
   (`numbering.addBulletList`) of two items, `First item` and `Second item` at
-  level 1 (`addListItem`). It sets the document properties' title to `Edited
+  level 1 (`addListItem`). Before that heading it adds a table of contents
+  titled `Added contents` (`insertTableOfContents`, D8, which sets
+  `updateFieldsOnOpen`), and it updates every other table of the body that can
+  be (`updateEntries`). It sets the document properties' title to `Edited
   by the model`, keeping every other property (`OfficeProperties`). It saves
   to the second directory, reads the saved file back and checks the text, bold
   and accent of the run, the replacing paragraph, the heading's style and its
   bookmark (start and end sharing an id), the picture (the PNG at its size),
   the two links' targets, the chart (typed, a column chart of two series
   bound to `Sheet1`), the two added controls and the edited one, each item's
-  text, list number and level, the cell
+  text, list number and level, the added table of contents (it lists the
+  heading, every table reads back as it was and a second update changes
+  nothing), the cell
   text, the new row, the added table's rows (header flag, texts, merge) and
   width, the section count, the new section's page and start, the break before
   the table, the footer paragraph in the section that was last and, inherited,
-  in the new one, the title, and that the body has five blocks more (the
-  table, the paragraph of the picture and links, the heading, the two items),
-  or six when its last block could not take the break (a table, or a paragraph
+  in the new one, the title, and that the body has six blocks more (the table,
+  the paragraph of the picture and links, the contents table's control, the
+  heading, the two items), less or more what the updates of the document's own
+  tables of contents changed, or seven when its last block could not take the
+  break (a table, or a paragraph
   with a break) and `addSection` added a paragraph. `comparePackages` must
   find differences only in the main part (named by the root relationship), the
-  numbering part, the styles part when `ensure` added a style (`Heading1`,
-  `TableGrid` and `Normal Table`, or `Hyperlink`), one footer part, the core
+  numbering part, the styles part when a style was added (`Heading1`,
+  `TableGrid` and `Normal Table`, `Hyperlink`, `TOCHeading` or `TOC1` to
+  `TOC3`), the settings part, one footer part, the core
   properties part (and, when the file lacks it, `_rels/.rels` and the extended
   properties part when the file lacks that too), at most one media part the
   file lacked (none when it has the PNG: the picture shares it), one chart
@@ -741,7 +785,11 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   saved story, with their relationships parts and the parts those name
   (their embedded workbooks), the stories' relationships parts gaining chart
   relationships to them, and `[Content_Types].xml` their overrides and the
-  `xlsx` `Default`; a chart part the template had may not change; and
+  `xlsx` `Default`; a chart part the template had may not change; and for tables
+  of contents (decision 0032) the settings part (`w:updateFields`) and the
+  styles part (added styles), only when the fill changed a heading of a table;
+  the entries of every table the fill updated must be the headings of the saved
+  document; and
   `fill({})`
   must give the input back, with no difference at all. It prints each problem
   as `<file>: <problem>` and exits 1 on any (a file that cannot be read is
@@ -946,8 +994,10 @@ in `test/xlsx/formula/formula_lexer_test.dart` first.
 `test/docx/fuzz_test.dart` does the same for `DocxDocument` (seeds 1 to 4, 1900
 cases each, over the fixtures (the `d3_*`, `d4_*`, `d5_*`, `d6_*`, `t1_*`,
 `t2_*` and `t3_*` ones and `c3_charts`, `c3_floating`, `c3_template_filled`,
-`d7_controls` and `d7_template_filled` among them; `c3_options`, `c3_template`,
-`d7_built` and `d7_template` are left out, as what they hold is covered), a hand-made table with every element of the table values, a hand-made
+`d7_controls`, `d7_template_filled` and `d8_contents_word` among them;
+`c3_options`, `c3_template`, `d7_built`, `d7_template`, `d8_contents`,
+`d8_template` and `d8_template_filled` are left out, as what they hold is
+covered), a hand-made table with every element of the table values, a hand-made
 `sections_by_hand` (every section child, six stories, broken references and
 broken fields), a hand-made `drawings_by_hand` (inline, anchored, linked and
 broken pictures, external, anchor and broken hyperlinks, bookmarks with bad ids,
@@ -971,7 +1021,11 @@ cannot be read, as from a load); call `styles.ensure` and
 replace and remove the body's charts in turn (nothing may come out); set the
 title, tag, lock and value of every content control (a setter of another kind
 must throw `StateError` and change nothing), and read the same values back from
-the saved file; add a row to
+the saved file; update every table of contents that says it can be (a second
+update must change nothing, one that cannot be must throw `StateError` and
+change nothing), add one before the first block (only a `DocxReadException` for
+a styles or settings part may come out), and read the same entries back from the
+saved file; add a row to
 each loaded table and merge ranges of its cells (only `ArgumentError` may come
 out of those two); set every field's `resultText`, add a footer paragraph and
 call `addSection` (nothing but that `DocxReadException` may come out of them);
@@ -1007,8 +1061,9 @@ three media parts unmutated, and with every C3 fixture about 3,000 were
 needed, so `c3_options` and `c3_template` stay out and 1900 covered the rest).
 With the two D7 documents it would take 3,049, for one 80 byte picture of
 `t3_pictures`, so the count stays and `docxRarePartCases` gives each part no
-seed mutates five cases of its own, which the part name test runs. That test
-allows five such parts: raise the count when a new entry leaves more.
+seed mutates five cases of its own, which the part name test runs.
+`d8_contents_word` (D8) needed no more. That test allows five such parts: raise
+the count when a new entry leaves more.
 
 `test/docx/template/template_fuzz_test.dart` fuzzes `DocxTemplate` (T1 to
 T3, decisions 0024 to 0026; seeds 1 to 4, 300 cases each, the same cases on the VM and in
@@ -1023,8 +1078,9 @@ cases (`sections_by_hand`: crossing, unclosed, a stray closer, across a
 hyperlink edge, a section break, a tag paragraph with other text, a vertical
 merge, 34 levels deep, a bookmark half inside an inline section), and the
 templates of `t3_invoice`, `t3_contract`, `t3_pictures` and `t3_anchored`,
-`c3_template` (a chart in a repeated block; C3) and `d7_template` (controls of
-every kind as placeholders; D7). The
+`c3_template` (a chart in a repeated block; C3), `d7_template` (controls of
+every kind as placeholders; D7) and `d8_template` (a table of contents over
+headings that hold tags, repeat and go; D8). The
 mutations are the DOCX fuzz's (the archive and byte mutations with its tokens,
 and the attribute mutation) and, on the main, header and footer parts, `{{`,
 `}}`, `{{a}}`, `{{#a}}`, `{{/a}}`, `{{^a}}` or a random tag body inserted into a `w:t` text and a
@@ -1034,8 +1090,9 @@ into a `w:instrText` text, and a `wp:docPr/@descr` or `@name` set to
 body, and a content control's `w:tag` set in the same way (D7). Only `DocxReadException` may come out of
 `DocxTemplate(...)` or a fill (with the invoice's and the contract's data,
 `a`, a list of two maps that each have an `a`, and `kotu`, an image of three
-bytes); the tags read, the filled file must read back
-(body and every story) and write no drawing, revision or content control id
+bytes); the tags read, the filled file must read back (body and every story)
+with its tables of contents updated and one added, and write no drawing,
+revision or content control id
 twice in the filled file, nor two charts naming one chart part, and `fill({})` must change nothing: `comparePackages`
 finds no difference from the template opened, its stories loaded and saved
 unchanged, which is the template itself unless the model's own save rewrites a
@@ -1083,6 +1140,19 @@ part name held the thread for 11 seconds on its own, and on 2026-12-16, on a
 busy machine, `test/docx/model/body_model_test.dart` failed to load. A new long
 synchronous loop must do the same, and its test needs a timeout of its own: once
 it awaits, the default 30 seconds can run out, which a busy machine reaches.
+
+`test/docx/model/contents_random_test.dart` updates a table of contents in
+random documents (D8; seeds 1 to 4, 150 documents each, pinned by a digest).
+`contentsCases` (`test/docx/support/contents_random.dart`) sets one `TOC` field
+from one point to another of a body of headings, bookmarks whole and half,
+content controls, cells and section breaks. An update must lose no text,
+bookmark or section break outside the field, change nothing the second time,
+read back the same from the saved file, and be undone and redone whole. Longer
+runs, by hand:
+
+```bash
+dart run tool/fuzz_docx.dart --contents --seeds 1-200 --cases 1000
+```
 
 ## Hard rules
 
