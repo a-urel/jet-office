@@ -1,0 +1,14 @@
+İçerik denetimleri referans belgesi.
+Düz metin: Kuzey Yapı
+Zengin metin: Bu kelime kalın
+İşaretli kutu: ☒
+Boş kutu: ☐
+Açılır liste: Güney
+Birleşik kutu: Batı
+Tarih: 15 Aralık 2026
+Resim: 
+Kilitli: Değişmez
+İstem: Metin girmek için buraya tıklayın veya dokunun.
+Etiketli: Firma adı
+Belge başlığı: Referans başlığı
+Son.

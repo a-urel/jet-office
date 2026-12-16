@@ -411,6 +411,7 @@ export 'src/docx/model/inlines.dart'
         DocxOpaqueInline,
         DocxRun,
         repairBookmarkName;
+export 'src/docx/model/new_content_controls.dart' show DocxNewContentControl;
 export 'src/docx/model/numbering.dart'
     show
         DocxAbstractNumbering,

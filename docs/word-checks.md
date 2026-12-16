@@ -1508,7 +1508,58 @@ the manifest entry and the commit follow then, with the owner's approval.
 
 ### Results
 
-Not recorded yet.
+2026-12-16: the owner compared the 14 lines of
+`content_controls_reference.expected.txt` with `content_controls_reference.docx`
+open in Word and answered "aynı" (the same), which approves committing the file,
+its expected text and its manifest entry. `confirmedBy` is set.
+
+This covers the body text in those lines only, not the header.
+
+Still open: what happens when one types into the `Kilitli` control.
+
+## D7 P2
+
+The two files D7's P2 wrote with the model: `d7_p2_new.docx`, a new document
+with content controls of the kinds P2 creates, and `d7_p2_edited.docx`,
+`content_controls_reference.docx` with its body's controls edited and locked
+and new ones added. The owner opened them and clicked and typed in them; the
+owner's screenshots were compared with each file's `word/document.xml` by
+Claude.
+
+### Results
+
+2026-12-16, Word for Mac (its version not read again that day; the reference
+file was made with 16.115.2), by the owner:
+
+`d7_p2_new.docx`:
+
+- it opened with no repair prompt; the text, the two check boxes, the list
+  values, the date, the blocks, the empty block control, the table and the
+  header match the file;
+- clicking each check box toggled it;
+- the drop-down showing `Güney` opened and `Kuzey` could be chosen;
+- the empty drop-down could be reached and `Güney` chosen;
+- the date picker opened, and choosing 20 December gave `20 Aralık 2026`.
+
+`d7_p2_edited.docx`:
+
+- it opened with no repair prompt; the whole document, its picture and its
+  header included, matches the file;
+- the former prompt of `İstem` shows its new value as normal text, not greyed;
+- typing `x` inside the value of `Düz metin`, whose lock is `contentLocked`,
+  was refused.
+
+A date picture's slash: in a new blank document the field
+`DATE \@ "dd/MM/yyyy"` showed `16/12/2026`, so Word kept the slash. This is a
+`DATE` field, not a content control's `w:dateFormat` and not a `MERGEFIELD`.
+
+Not checked:
+
+- typing a value of one's own into the combo box;
+- typing into the reference file's `Kilitli` control (`Değişmez`, lock
+  `sdtContentLocked`);
+- a check box in a symbol font;
+- saving either file from Word.
 
 ## Results
 

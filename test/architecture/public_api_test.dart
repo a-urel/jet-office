@@ -104,6 +104,9 @@ void main() {
       'DocxContentControlLock',
       'DocxContentControlType',
     });
+    expect(exports['src/docx/model/new_content_controls.dart'], <String>{
+      'DocxNewContentControl',
+    });
     expect(
       exports['src/docx/model/inlines.dart'],
       contains('DocxInlineContentControl'),

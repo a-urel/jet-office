@@ -230,11 +230,14 @@ final class StoryWriter {
           }
         case DocxBlockContentControl():
           final String at = '$path/sdt[${controls++}]';
-          void write() => _control(
-            blockContentControlDataOf(block),
-            at,
-            () => writeBlocks(block.blocks, at),
-          );
+          void write() => _control(blockContentControlDataOf(block), at, () {
+            writeBlocks(block.blocks, at);
+            if (controlNeedsParagraph(block)) {
+              _w
+                ..start('$_prefix:p')
+                ..end();
+            }
+          });
           if (_copies) {
             _unit(block, write);
           } else {
@@ -256,8 +259,9 @@ final class StoryWriter {
 
   /// Writes the `w:sdt` of [data], at the location [path], around what
   /// [content] writes: its start tag as read, its `w:sdtPr` with the values
-  /// set, its `w:sdtEndPr` as read and its `w:sdtContent`. Reports a binding
-  /// a write removed.
+  /// set, its `w:sdtEndPr` as read and its `w:sdtContent`. One the library
+  /// made gets an id, which is stored nowhere (plan D7, Ruling 9). Reports a
+  /// binding a write removed.
   void _control(ContentControlData data, String path, void Function() content) {
     if (data.bindingRemoved) {
       _warnings.add(
@@ -270,7 +274,16 @@ final class StoryWriter {
     final Map<String, String> around = scope;
     _open('sdt', data.namespaces, data.attributes);
     final ContentControlPropertySet sdtPr = data.properties;
-    if (!sdtPr.writesNothing) {
+    if (data.isNew) {
+      final int id = _copyIds?.contentControl() ?? ++_ownContentControl;
+      sdtPr.writeTo(
+        _w,
+        '${_p}sdtPr',
+        prefix: _prefix,
+        declaredAbove: scope,
+        also: <String, Object>{'id': id},
+      );
+    } else if (!sdtPr.writesNothing) {
       writePropertySet(sdtPr, 'sdtPr');
     }
     data.endProperties?.writeTo(_w, declaredAbove: scope);

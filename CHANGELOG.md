@@ -344,6 +344,21 @@
   DOCX, chart and template fuzz runs, and `tool/write_c3_check.dart` for the
   owner's Word check (`docs/word-checks.md`, "C3", open).
 
+#### Phase 4, DOCX content controls, D7 (editing and creating)
+
+- A `DocxContentControl` is given a value with `setText`, `isChecked`,
+  `selectItem` and `setDate`. Each is one edit, ends the placeholder state and
+  removes a data binding, with a `contentControlBindingRemoved` warning at each
+  save. A date is shown by the control's own format, with Turkish, German or
+  English names.
+- `title`, `tag` and `lock` can be set, and a `DocxBlockContentControl` has
+  `addParagraph`, `addTable`, `insertBlock`, `removeBlockAt` and
+  `replaceBlockAt`.
+- `DocxParagraph.addContentControl` adds a `DocxNewContentControl`: plain text,
+  rich text, a check box, a drop-down list, a combo box or a date.
+  `addContentControl` of a body, a header, a footer or a cell adds a rich text
+  control among its blocks.
+
 #### Phase 4, DOCX content controls, D7 (reading)
 
 - Content controls (`w:sdt`, decision 0030) read typed: `DocxContentControl`,

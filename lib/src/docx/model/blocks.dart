@@ -37,9 +37,11 @@ import '../builtin_styles.dart' show DocxBuiltInStyle;
 import '../docx_document.dart' show DocxBody;
 import '../properties.dart';
 import '../units.dart';
+import 'content_control_edits.dart';
 import 'content_controls.dart';
 import 'edit_sink.dart';
 import 'inlines.dart';
+import 'new_content_controls.dart';
 import 'paragraph_properties.dart';
 import 'primitives.dart' as primitives;
 import 'property_set.dart';
@@ -290,6 +292,17 @@ final class DocxParagraph extends DocxBlock {
       insertInline(_inlines.length, link);
     });
     return link;
+  }
+
+  /// Appends a content control as [control] describes it, and returns it.
+  ///
+  /// Each save gives it an id no other control of the document has
+  /// (`w:sdtPr/w:id`); [DocxContentControl.id] stays `null`. The add is one
+  /// edit.
+  DocxInlineContentControl addContentControl(DocxNewContentControl control) {
+    final DocxInlineContentControl added = buildContentControl(control);
+    insertInline(_inlines.length, added);
+    return added;
   }
 
   /// Appends a run holding an inline picture of [image] and returns the
@@ -1320,6 +1333,22 @@ final class DocxTableCell {
     return paragraph;
   }
 
+  /// Appends a rich text content control that holds one paragraph of [text],
+  /// and returns it; `DocxBody.addContentControl` has the rules.
+  DocxBlockContentControl addContentControl({
+    String text = '',
+    String? title,
+    String? tag,
+  }) {
+    final DocxBlockContentControl control = buildBlockContentControl(
+      text: text,
+      title: title,
+      tag: tag,
+    );
+    insertBlock(_blocks.length, control);
+    return control;
+  }
+
   /// Appends a new table of [columns] columns, with no rows yet, and returns
   /// it; `DocxBody.addTable` has the rules and what it throws, but that without
   /// [columnWidthsPt] the columns share the cell's own width, when it has one
@@ -1749,6 +1778,7 @@ DocxBlock? _copyBlock(DocxBlock block, Set<String> dropped, int maxDepth) {
           sink: sink,
         ),
         _copyBlockList(block._blocks, dropped, maxDepth),
+        closes: controlNeedsParagraph(block),
       );
     case DocxOpaqueBlock():
       final OpaqueXml? xml = _withoutAnnotations(block._xml, dropped, maxDepth);

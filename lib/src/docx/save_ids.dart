@@ -29,6 +29,7 @@ import '../opc/package.dart'
     show OpcPackage, OpcRelationship, RelationshipsMark;
 import '../xml/xml_pull_reader.dart';
 import 'docx_package.dart';
+import 'model/content_controls.dart' show DocxContentControl;
 import 'read_exception.dart';
 
 /// The ids of one save, found in the package of a [DocxPackage].
@@ -46,6 +47,9 @@ final class SaveIds {
   _IdSpace? _annotation;
 
   _IdSpace? _contentControl;
+
+  /// Whether [nextContentControlId] counted the controls of the model.
+  bool _heldTaken = false;
   final Map<String, Set<String>> _references = <String, Set<String>>{};
 
   /// The relationships of each part [addRelationship] added to, as they were
@@ -102,8 +106,19 @@ final class SaveIds {
   /// lowest id from 1 that no part holds and this save did not give. A
   /// negative id, which Word also writes, is below it anyway; `w:id` is an
   /// element of `w:sdtPr` alone, so every one counts.
-  int nextContentControlId() {
+  ///
+  /// The ids of [held] count too, the controls the model has now: one that
+  /// came from another document is in no part of this one yet. It is read on
+  /// the first call only.
+  int nextContentControlId(Iterable<DocxContentControl> Function() held) {
     if (_contentControl == null) _scanIds();
+    if (!_heldTaken) {
+      _heldTaken = true;
+      for (final DocxContentControl control in held()) {
+        final int? id = control.id;
+        if (id != null) _contentControl!.take(id);
+      }
+    }
     return _contentControl!.next();
   }
 

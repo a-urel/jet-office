@@ -15,7 +15,9 @@
 /// interface is answered there.
 library;
 
+import '../../opc/ooxml.dart' show Ns;
 import '../../opc/opaque_xml.dart';
+import '../../xml/xml_escape.dart';
 import '../content_control_codecs.dart';
 import '../properties.dart';
 import 'blocks.dart';
@@ -125,11 +127,15 @@ abstract interface class DocxContentControl {
   DocxContentControlType get type;
 
   /// The title Word shows on the control (`w:alias`), or `null`.
-  String? get title;
+  ///
+  /// Setting one is one edit, and `null` removes it. A title over 64
+  /// characters, which is all Word takes, or one holding a character XML
+  /// forbids throws [ArgumentError], and nothing changes.
+  abstract String? title;
 
   /// The tag, a name for programs that Word shows only in the control's
-  /// properties (`w:tag`), or `null`.
-  String? get tag;
+  /// properties (`w:tag`), or `null`. It is set by the rules of [title].
+  abstract String? tag;
 
   /// The control's id as read (`w:id`), or `null`.
   ///
@@ -137,8 +143,12 @@ abstract interface class DocxContentControl {
   /// gives a copy an id of its own, which the model does not keep.
   int? get id;
 
-  /// What Word lets a user change. It binds Word only, not this library.
-  DocxContentControlLock get lock;
+  /// What Word lets a user change. It binds Word only, not this library: a
+  /// locked control is edited here as any other, and stays locked.
+  ///
+  /// Setting it is one edit; [DocxContentControlLock.unlocked] removes the
+  /// `w:lock`.
+  abstract DocxContentControlLock lock;
 
   /// Whether the control shows its prompt, such as "Click to enter text",
   /// and no content of its own (`w:showingPlcHdr`).
@@ -153,19 +163,73 @@ abstract interface class DocxContentControl {
   /// joined with line feeds. A prompt counts ([isShowingPlaceholder]).
   String get text;
 
+  /// Sets the text the control shows, as one edit.
+  ///
+  /// The text takes the place of everything the control holds: hyperlinks,
+  /// pictures, marks of bookmarks, comments and fields, and the controls inside
+  /// it go. Each line is a run of its own, after a line break (`w:br`), and a
+  /// block control keeps its first paragraph alone, with that one's properties.
+  /// The runs take the formatting of the control's first run outside a
+  /// hyperlink. A plain text control given several lines takes line breaks
+  /// from then on (`w:multiLine`). Characters XML forbids are removed, as
+  /// `DocxRun.text` says.
+  ///
+  /// This is how to give a control a value, and so are [isChecked],
+  /// [selectItem] and [setDate]: each ends the placeholder state
+  /// ([isShowingPlaceholder]), so the text takes the formatting Word keeps for
+  /// typed text (`w:sdtPr/w:rPr`), if any, and not the prompt's; and each
+  /// removes a data binding ([isBound]), because Word would show the bound
+  /// value again when it opens the file. Every save then reports the control
+  /// with `DocxWarningCode.contentControlBindingRemoved`; the bound data
+  /// itself is not changed. A [lock] does not stop them, and stays. Setting
+  /// the text of a run inside does neither.
+  ///
+  /// In a drop-down any text is taken; [selectItem] checks it. The text of a
+  /// date control takes its [date] away.
+  ///
+  /// A control that is none of [DocxContentControlType.plainText],
+  /// [DocxContentControlType.richText], [DocxContentControlType.comboBox],
+  /// [DocxContentControlType.dropDownList] and [DocxContentControlType.date]
+  /// throws [StateError], and nothing changes.
+  void setText(String text);
+
   /// The items of a [DocxContentControlType.comboBox] or
   /// [DocxContentControlType.dropDownList], in order; empty for another kind,
   /// and when one of the items cannot be read. The list cannot be modified.
   List<DocxContentControlItem> get items;
 
+  /// Chooses the item whose value is [valueOrText], else the first one that
+  /// shows it, and shows its text; the rest is as for [setText].
+  ///
+  /// A [DocxContentControlType.comboBox] without such an item shows
+  /// [valueOrText]; a [DocxContentControlType.dropDownList] throws
+  /// [ArgumentError], and a control of another kind [StateError], and nothing
+  /// changes.
+  void selectItem(String valueOrText);
+
   /// Whether a [DocxContentControlType.checkBox] is checked; `null` for
   /// another kind.
-  bool? get isChecked;
+  ///
+  /// Setting it shows the character the control names for that state, in its
+  /// font, or Word's own (`☒` and `☐` in MS Gothic) when it names none; the
+  /// rest is as for [setText]. Setting it on a control of another kind throws
+  /// [StateError], and `null` [ArgumentError], and nothing changes.
+  abstract bool? isChecked;
 
   /// The date of a [DocxContentControlType.date] (`w:fullDate`), or `null`
   /// for none and for another kind. Its fields are those the file writes, in
   /// a UTC [DateTime]; the file names no time zone Word would respect.
   DateTime? get date;
+
+  /// Sets the date to the day [date]'s own fields name, without its time, and
+  /// shows it by the control's date picture (`w:dateFormat`) in its language
+  /// (`w:lid`): Turkish, German, or English for every other. Without a
+  /// picture, or with one that cannot be expressed, it shows the language's
+  /// short date. The rest is as for [setText].
+  ///
+  /// A control of another kind throws [StateError], and a year outside 1 to
+  /// 9999 [ArgumentError], and nothing changes.
+  void setDate(DateTime date);
 }
 
 /// What the file holds of a control besides its content, and what both forms
@@ -185,6 +249,7 @@ final class ContentControlData {
     required this.contentNamespaces,
     required DocxEditSink Function() sink,
     this.isCopy = false,
+    this.isNew = false,
   }) : _sink = sink,
        properties = ContentControlPropertySet(properties, sink);
 
@@ -205,9 +270,13 @@ final class ContentControlData {
        namespaces = source.namespaces,
        contentAttributes = source.contentAttributes,
        contentNamespaces = source.contentNamespaces,
+       isNew = source.isNew,
        isCopy = true;
 
   final DocxEditSink Function() _sink;
+
+  /// Where the control's edits go.
+  DocxEditSink get sink => _sink();
 
   /// The `w:sdtPr`: as read, with the values set.
   final ContentControlPropertySet properties;
@@ -230,14 +299,32 @@ final class ContentControlData {
   /// Whether this is a copy the library made, so a save renews its id.
   final bool isCopy;
 
+  /// Whether the library made the control, or the one this is a copy of, so a
+  /// save writes an id its properties do not have.
+  final bool isNew;
+
   /// What [DocxContentControl.type] says.
   DocxContentControlType get type => contentControlTypeOf(properties);
 
   /// What [DocxContentControl.title] says.
   String? get title => properties.valueOf('alias') as String?;
 
+  set title(String? value) => _setLabel('alias', 'title', value);
+
   /// What [DocxContentControl.tag] says.
   String? get tag => properties.valueOf('tag') as String?;
+
+  set tag(String? value) => _setLabel('tag', 'tag', value);
+
+  /// Sets the child [name], the [label] of the control, or removes it.
+  void _setLabel(String name, String label, String? value) {
+    checkContentControlLabel(value, label);
+    if (value == null) {
+      properties.clearChild(name);
+    } else {
+      properties.setValue(name, value);
+    }
+  }
 
   /// What [DocxContentControl.id] says.
   int? get id => isCopy ? null : properties.valueOf('id') as int?;
@@ -247,9 +334,32 @@ final class ContentControlData {
       properties.valueOf('lock') as DocxContentControlLock? ??
       DocxContentControlLock.unlocked;
 
+  set lock(DocxContentControlLock value) {
+    if (value != DocxContentControlLock.unlocked) {
+      properties.setValue('lock', value);
+    } else if (properties.valueOf('lock') != value) {
+      properties.clearChild('lock');
+    }
+  }
+
   /// What [DocxContentControl.isShowingPlaceholder] says.
   bool get isShowingPlaceholder =>
       properties.valueOf('showingPlcHdr') as bool? ?? false;
+
+  /// Whether the control may show its prompt: [isShowingPlaceholder], or a
+  /// `w:showingPlcHdr` that cannot be read.
+  bool get mayShowPlaceholder =>
+      properties.holds('showingPlcHdr') &&
+      properties.valueOf('showingPlcHdr') != false;
+
+  /// The `w:rPr` of the `w:sdtPr` as read, the formatting of what a user types
+  /// in place of the prompt, or `null`.
+  OpaqueXml? get runProperties {
+    for (final OpaqueXml child in properties.source.kept) {
+      if (child.localName == 'rPr' && child.namespaceUri == Ns.w) return child;
+    }
+    return null;
+  }
 
   /// What [DocxContentControl.isBound] says.
   bool get isBound =>
@@ -286,6 +396,23 @@ final class ContentControlData {
       : null;
 }
 
+/// The longest title or tag Word takes, in characters.
+const int _maxLabelLength = 64;
+
+/// Throws [ArgumentError] when [value], a control's title or tag called
+/// [name], is longer than Word takes or holds a character XML forbids.
+void checkContentControlLabel(String? value, String name) {
+  if (value == null) return;
+  if (value.length > _maxLabelLength || scrubXmlText(value).removed > 0) {
+    throw ArgumentError.value(
+      value,
+      name,
+      'must be at most $_maxLabelLength characters, none of them one XML '
+      'forbids',
+    );
+  }
+}
+
 /// The name of the built-in style Word gives a control's prompt; its id is
 /// localized.
 const String _promptStyleName = 'placeholder text';
@@ -313,16 +440,10 @@ void beginContentControlWrite(DocxContentControl control) {
   final DocxEditSink sink = data._sink();
   sink.atomically(() {
     // One that cannot be read may mean the state, and goes as well.
-    if (data.properties.holds('showingPlcHdr') &&
-        data.properties.valueOf('showingPlcHdr') != false) {
+    if (data.mayShowPlaceholder) {
       for (final DocxRun run in _ownRunsOf(control)) {
         final PropertySet properties = runPropertySetOf(run);
-        final Object? id = properties.valueOf('rStyle');
-        if (id is! String) continue;
-        final String? name = sink.styleNameOf(id);
-        if (name == null
-            ? id == _promptStyleId
-            : name.toLowerCase() == _promptStyleName) {
+        if (isPromptStyle(sink, properties.valueOf('rStyle'))) {
           properties.clearChild('rStyle');
         }
       }
@@ -332,6 +453,26 @@ void beginContentControlWrite(DocxContentControl control) {
       ..clearChild('dataBinding')
       ..clearChild('w15:dataBinding');
   });
+}
+
+/// Whether [id], a `w:rStyle`, is the style of a prompt in the document of
+/// [sink]: the one named `Placeholder Text`, or in a document that does not
+/// define it, the id `PlaceholderText`.
+bool isPromptStyle(DocxEditSink sink, Object? id) {
+  if (id is! String) return false;
+  final String? name = sink.styleNameOf(id);
+  return name == null
+      ? id == _promptStyleId
+      : name.toLowerCase() == _promptStyleName;
+}
+
+/// The first run of [control] outside a hyperlink and a control inside it, or
+/// `null`.
+DocxRun? firstTextRunOf(DocxContentControl control) {
+  for (final DocxRun run in _ownRunsOf(control, inLinks: false)) {
+    return run;
+  }
+  return null;
 }
 
 /// What the file holds of [control] besides its content.
@@ -346,13 +487,18 @@ ContentControlData contentControlDataOf(DocxContentControl control) =>
       ),
     };
 
-/// The runs of [control] in file order, without those of the controls in it.
-Iterable<DocxRun> _ownRunsOf(DocxContentControl control) sync* {
+/// The runs of [control] in file order, without those of the controls in it,
+/// and without those of its hyperlinks unless [inLinks].
+Iterable<DocxRun> _ownRunsOf(
+  DocxContentControl control, {
+  bool inLinks = true,
+}) sync* {
   Iterable<DocxRun> ofInlines(Iterable<DocxInline> inlines) sync* {
     for (final DocxInline inline in inlines) {
       if (inline is DocxRun) {
         yield inline;
-      } else if (inline is! DocxInlineContentControl) {
+      } else if (inline is! DocxInlineContentControl &&
+          (inLinks || inline is! DocxHyperlink)) {
         yield* ofInlines(heldInlinesOf(inline) ?? const <DocxInline>[]);
       }
     }

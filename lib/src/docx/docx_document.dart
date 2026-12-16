@@ -59,6 +59,7 @@ import 'model/blocks.dart';
 import 'model/content_controls.dart' show DocxContentControl;
 import 'model/edit_sink.dart';
 import 'model/inlines.dart' show DocxBookmarkStart;
+import 'model/new_content_controls.dart' show buildBlockContentControl;
 import 'model/numbering.dart';
 import 'model/primitives.dart' as primitives;
 import 'model/primitives.dart' show DocxEdits;
@@ -1100,7 +1101,13 @@ final class DocxDocument {
       final CopyIds copyIds = CopyIds(
         ids.nextDrawingId,
         ids.nextAnnotationId,
-        ids.nextContentControlId,
+        () => ids.nextContentControlId(
+          () => <DocxContentControl>[
+            ...contentControlsIn(main.blocks),
+            for (final StoryPart story in _storyParts)
+              ...contentControlsIn(story.blocks),
+          ],
+        ),
       );
       main
         ..listDefined = listDefined
@@ -1237,6 +1244,31 @@ abstract base class DocxStory {
     final DocxParagraph paragraph = DocxParagraph.text(text);
     insertBlock(_blocks.length, paragraph);
     return paragraph;
+  }
+
+  /// Appends a rich text content control that holds one paragraph of [text],
+  /// split and scrubbed as [addParagraph] does, and returns it: more goes in
+  /// with its own `addParagraph`, `addTable` and `insertBlock`. A control of
+  /// another kind goes in a paragraph ([DocxParagraph.addContentControl]).
+  ///
+  /// Word shows [title] on the control; [tag] is a name for programs. One
+  /// over 64 characters or holding a character XML forbids throws
+  /// [ArgumentError], and so does a control that would nest past 80 deep, in a
+  /// cell in other controls; nothing changes then. Each save gives the control an id
+  /// no other control of the document has (`w:sdtPr/w:id`);
+  /// [DocxContentControl.id] stays `null`.
+  DocxBlockContentControl addContentControl({
+    String text = '',
+    String? title,
+    String? tag,
+  }) {
+    final DocxBlockContentControl control = buildBlockContentControl(
+      text: text,
+      title: title,
+      tag: tag,
+    );
+    insertBlock(_blocks.length, control);
+    return control;
   }
 
   /// Appends a paragraph that holds [text] as an item of [list], at [level]

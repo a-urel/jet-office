@@ -179,7 +179,7 @@ void main() {
     }
   });
 
-  test('content controls are read only and expose no internals', () {
+  test('content controls expose no internals and only their setters', () {
     final DocxDocument doc = DocxDocument.open(
       buildDocx(
         document:
@@ -198,10 +198,13 @@ void main() {
           in <String, void Function()>{
             'data': () => c.data,
             'properties': () => c.properties,
-            'tag': () => c.tag = 'a',
-            'title': () => c.title = 'a',
+            'type': () => c.type = DocxContentControlType.date,
+            'id': () => c.id = 1,
             'text': () => c.text = 'a',
-            'lock': () => c.lock = DocxContentControlLock.unlocked,
+            'isBound': () => c.isBound = false,
+            'isShowingPlaceholder': () => c.isShowingPlaceholder = false,
+            'items': () => c.items = <DocxContentControlItem>[],
+            'date': () => c.date = DateTime(2026),
           }.entries) {
         expect(e.value, throwsA(isA<NoSuchMethodError>()), reason: e.key);
       }

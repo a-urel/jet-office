@@ -302,7 +302,8 @@ abstract base class PropertySet implements NestedProperties {
   /// Writes the properties as [qualifiedName]: [source]'s children merged
   /// with the values set, in [schema]'s order ([PropertyContainer.writeTo]
   /// has the rules). [attributes], when given, are written in place of
-  /// [source]'s own.
+  /// [source]'s own. [also] holds values, by local name, written as if set
+  /// too: what only a save knows, such as an id.
   @override
   void writeTo(
     XmlWriter w,
@@ -310,11 +311,14 @@ abstract base class PropertySet implements NestedProperties {
     String prefix = 'w',
     Map<String, String> declaredAbove = const <String, String>{},
     List<KeptAttribute>? attributes,
+    Map<String, Object> also = const <String, Object>{},
   }) => source.writeTo(
     w,
     qualifiedName,
     schema,
-    overrides: _overrides,
+    overrides: also.isEmpty
+        ? _overrides
+        : <String, Object?>{..._overrides, ...also},
     nested: nested,
     repeated: _repeated,
     prefix: prefix,

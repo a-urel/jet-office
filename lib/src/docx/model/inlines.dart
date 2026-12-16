@@ -31,6 +31,7 @@ import '../properties.dart';
 import '../run_property_codecs.dart' show runPropertiesSchema;
 import '../story_reader.dart' show eachChild, isW, readerOfCaptured;
 import 'blocks.dart';
+import 'content_control_edits.dart';
 import 'content_controls.dart';
 import 'edit_sink.dart';
 import 'property_set.dart';
@@ -480,6 +481,18 @@ DocxRun runOfSimpleField(
   return run;
 }
 
+/// A new run without text of the properties [rPr], a `w:rPr` captured from the
+/// part; it counts as read in the document of [readIn], if that is one.
+DocxRun runOfCapturedProperties(
+  OpaqueXml rPr, {
+  DocxEditSink? readIn,
+  int maxDepth = 256,
+}) => DocxRun._read(
+  PropertyContainer.read(readerOfCaptured(rPr, maxDepth), runPropertiesSchema),
+  const <KeptAttribute>[],
+  const <DocxRunContent>[],
+).._readIn = identical(readIn, DocxEditSink.none) ? null : readIn;
+
 /// The `w:rPr` of the first `w:r` inside [xml], or `null` when it holds no
 /// run or that run has no `w:rPr`.
 PropertyContainer? _firstRunPropertiesIn(OpaqueXml xml, int maxDepth) {
@@ -903,6 +916,10 @@ const List<String> _runRevisionNames = <String>[
 /// runs must not share.
 bool _holdsRevision(PropertyContainer properties) =>
     _runRevisionNames.any(properties.holds);
+
+/// Whether the `w:rPr` of [run] as read holds a revision, with a `w:id` that
+/// a copy of the run must not share.
+bool runHoldsRevision(DocxRun run) => _holdsRevision(run._source);
 
 /// The local names, in WordprocessingML, of the marks a filled field keeps
 /// ([fieldMarkCopies]): elements that hold no content and may be one half of

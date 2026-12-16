@@ -22,9 +22,10 @@ part of 'inlines.dart';
 /// (`p[i]/r[j]`), in file order. An inline stays in its control: it cannot
 /// be inserted elsewhere, even after the control left its paragraph.
 ///
-/// Setting the text of a run inside does not end the placeholder state
-/// ([isShowingPlaceholder]) or a binding ([isBound]): Word then still shows
-/// the text as a prompt, or replaces it by the bound value.
+/// Use [setText] to give the control a value: setting the text of a run inside
+/// ends neither the placeholder state ([isShowingPlaceholder]) nor a binding
+/// ([isBound]), and Word then still shows the text as a prompt, or replaces it
+/// by the bound value.
 final class DocxInlineContentControl extends DocxInline
     with _InlineContainer
     implements DocxContentControl {
@@ -78,7 +79,13 @@ final class DocxInlineContentControl extends DocxInline
   String? get title => _data.title;
 
   @override
+  set title(String? value) => _data.title = value;
+
+  @override
   String? get tag => _data.tag;
+
+  @override
+  set tag(String? value) => _data.tag = value;
 
   @override
   int? get id => _data.id;
@@ -87,19 +94,35 @@ final class DocxInlineContentControl extends DocxInline
   DocxContentControlLock get lock => _data.lock;
 
   @override
+  set lock(DocxContentControlLock value) => _data.lock = value;
+
+  @override
   bool get isShowingPlaceholder => _data.isShowingPlaceholder;
 
   @override
   bool get isBound => _data.isBound;
 
   @override
+  void setText(String text) => setContentControlText(this, text);
+
+  @override
   List<DocxContentControlItem> get items => _data.items;
+
+  @override
+  void selectItem(String valueOrText) =>
+      selectContentControlItem(this, valueOrText);
 
   @override
   bool? get isChecked => _data.isChecked;
 
   @override
+  set isChecked(bool? value) => setContentControlChecked(this, value);
+
+  @override
   DateTime? get date => _data.date;
+
+  @override
+  void setDate(DateTime date) => setContentControlDate(this, date);
 
   @override
   String toString() =>
@@ -117,6 +140,14 @@ DocxInlineContentControl readInlineContentControl({
   required bool holdsRuns,
   required bool breaksFields,
 }) => DocxInlineContentControl._read(data, inlines, holdsRuns, breaksFields);
+
+/// Puts [inlines], which nothing may hold, in place of everything [control]
+/// holds, as one change. Their styles are not resolved: they are the
+/// document's own.
+void replaceControlInlines(
+  DocxInlineContentControl control,
+  List<DocxInline> inlines,
+) => control._splice(0, control._inlines.length, inlines);
 
 /// What the file holds of [control] besides its content.
 ContentControlData inlineContentControlDataOf(

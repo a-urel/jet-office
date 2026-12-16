@@ -649,9 +649,9 @@ What the owner's `chart_reference.docx` settled (P4; `docs/word-checks.md`,
 ## What D7 does
 
 D7 is the content controls (`w:sdt`, decision 0030). Its first package, P1,
-reads, keeps, writes and copies them. Of P3 the template fill inside them is
-built (Tasks 3.2 and 3.3); editing and creating them (P2) and a control that is
-itself a placeholder by its tag (Task 3.4, after P2) are not.
+reads, keeps, writes and copies them. P2 edits and creates them. Of P3 the
+template fill inside them is built (Tasks 3.2 and 3.3); a control that is itself
+a placeholder by its tag (Task 3.4) is not.
 
 - **Typed.** A control among a paragraph's inlines is a
   `DocxInlineContentControl`, one among the blocks of a body, a header, a
@@ -666,6 +666,16 @@ itself a placeholder by its tag (Task 3.4, after P2) are not.
   `w:sdt` and `w:sdtContent` are written as read.
 - **Opaque still.** A control around a table row or a table cell, one that is
   not the schema's form, and one inside an opaque element.
+- **Set.** `setText`, `isChecked`, `selectItem` and `setDate` give a control a
+  value, each as one edit. They end the placeholder state, take the formatting
+  Word keeps for typed text, and remove a data binding, warned
+  `contentControlBindingRemoved` at save. A title, a tag and a lock are set
+  without either, and a lock stops no edit. Setting a run inside ends neither.
+- **Created.** `DocxParagraph.addContentControl` adds one of the six kinds of
+  `DocxNewContentControl`, and `addContentControl` of a body, a header, a
+  footer or a cell a rich text control among its blocks. Each is what Word for
+  Mac writes for the same one, without `w:placeholder`: a drop-down nothing is
+  selected in shows nothing until a user chooses, not a prompt.
 - **Filled inside.** Value tags, merge fields and picture placeholders in a
   typed control are filled in place and the control stays, with its title, tag
   and lock (a lock does not stop the fill). What was a prompt is one no more,
@@ -685,9 +695,14 @@ itself a placeholder by its tag (Task 3.4, after P2) are not.
   The marks a control in a merge field's old result holds stay after its value,
   as those outside a control do.
 
-- **Not settled.** A filled date control keeps the date its properties name
-  (`w:fullDate`), so `DocxContentControl.date` may differ from its text, and a
-  value of several lines in a plain text control does not make it `w:multiLine`.
+- **Not settled.** A date control a tag inside was filled in keeps the date its
+  properties name (`w:fullDate`), so `DocxContentControl.date` may differ from
+  its text, and a value of several lines does not make a plain text control
+  `w:multiLine` there; `setText` does both. A date shows Turkish, German or
+  English names, whatever other language the control names. A check box whose
+  characters are of a symbol font (Wingdings) is written as text in that font,
+  where Word may write a `w:sym`; Word has not been asked. A control moved in
+  from another document keeps its id, also where one here has the same.
 
 The rules, each with its test, are in "Content controls".
 
@@ -1791,7 +1806,8 @@ in P4 ("What C3 does"); they are written in one place each:
 
 ### Content controls
 
-What D7's P1 does, and the template fill in controls of its P3 (decision 0030).
+What D7's P1 and P2 do, and the template fill in controls of its P3 (decision
+0030).
 
 | Case | Behaviour | Why | Test |
 |---|---|---|---|
@@ -1812,6 +1828,18 @@ What D7's P1 does, and the template fill in controls of its P3 (decision 0030).
 | A copy | annotations inside are dropped from it as from any copy; each save gives it an id of its own and its `id` reads `null`; its binding and other properties stay; the original keeps its id | two controls must not share an id | `test/docx/model/content_controls_walks_test.dart`, group "a copy of a control" |
 | What a write starts with (internal, `beginContentControlWrite`) | `w:showingPlcHdr` goes, and so does the run style named `Placeholder Text` whatever its id, but for controls inside; `w:placeholder` stays; the bindings (`w:dataBinding`, `w15:dataBinding`) go; one undo takes all back | content must not look like a prompt, nor be replaced by the bound value | `test/docx/model/content_controls_write_test.dart` |
 | A binding a write removed | `contentControlBindingRemoved` at the control at every save of a document that holds it, with its tag, or its title; the custom XML is not changed | the link to the data is gone | `test/docx/model/content_controls_write_test.dart` ("loses its binding, warned at each save until undone", "a control taken out warns only when it is saved in a document") |
+| `title`, `tag`, `lock` | each set is one edit; `null`, or `unlocked`, removes the element; a title or tag over 64 characters or with a character XML forbids is an `ArgumentError`; the prompt and the binding stay | Word takes 64 characters | `test/docx/model/content_controls_edit_test.dart` |
+| The blocks of a block control | `addParagraph`, `addTable`, `insertBlock`, `removeBlockAt` and `replaceBlockAt` as in a cell, but a paragraph with a section break is an `ArgumentError`; a control an edit left without content is written with an empty `w:p`, one read so as read | Ruling 7; Word wants a block in `w:sdtContent` | `test/docx/model/content_controls_edit_test.dart` |
+| `setText` | one run per line, each later one after a `w:br`, with the properties of the first run outside a hyperlink and an inner control; a prompt's text takes `w:sdtPr/w:rPr` instead, if any; a block control keeps its first paragraph with its properties and drops its other blocks; several lines set `w:multiLine` of a plain text control, which stays. Marks, links, pictures and controls inside go. The text a control shows already changes nothing | Ruling 10 | `test/docx/model/content_controls_values_test.dart`, group "setText" |
+| The end of a prompt | `setText`, `isChecked`, `selectItem` and `setDate` start as a write does (`beginContentControlWrite`, above) | Rulings 11 and 17 | `test/docx/model/content_controls_values_test.dart` ("ends the placeholder of a Turkish document, whose style id is not PlaceholderText", "drops its binding and warns, and undo brings it back") |
+| `isChecked` | sets `w14:checked` and shows the one character the control names for the state, in its font; U+2612 or U+2610 in MS Gothic when it names none, or one no text can hold; the state it already shows is no edit, so Word's `w:sym` stays; `null` is an `ArgumentError` | Ruling 12 | `test/docx/model/content_controls_values_test.dart`, group "isChecked" |
+| `selectItem` | the item of that value, else the first that shows that text; in a combo box anything else is free text, in a drop-down an `ArgumentError`. `w:lastValue` follows only where the file has one | Ruling 13; Word writes none | `test/docx/model/content_controls_values_test.dart`, group "selectItem" |
+| `setDate` | the day's own fields as `w:fullDate` at `00:00:00Z`, shown by `w:dateFormat` in the language of `w:lid`: Turkish, German, else English, its `/` kept in every language; without a picture, or with one `wordDatePicture` cannot express, the language's short date. A date before 1901, which Excel's calendar lacks or gives a wrong weekday, is right too; a year outside 1 to 9999 is an `ArgumentError`. `setText` of a date control removes `w:fullDate` | Ruling 14 | `test/docx/model/content_controls_values_test.dart`, group "setDate" |
+| The wrong kind | a `StateError`, and the log stays empty: `setText` on any but plain text, rich text, the lists and a date, the others on any but their own kind | Ruling 15 | `test/docx/model/content_controls_values_test.dart` ("on a group throws and leaves the log empty") |
+| A lock | stops no edit of the API and stays | Ruling 16: it is for a user | `test/docx/model/content_controls_values_test.dart` ("a content-locked control is set and stays locked") |
+| A new control | what Word for Mac writes for the same one, less its ids, revision marks and `w:placeholder`; `w14` is declared on its `w:sdtPr` when the part does not bind it, without `mc:Ignorable`, which the Open XML SDK accepts; nothing selected and no text give an empty run | Rulings 9 and 12 | `test/docx/model/new_content_controls_test.dart` |
+| Its id | each save gives it one that no control of the file, or moved in from another document, has, as it gives a copy; `id` reads `null` | Ruling 9 | `test/docx/model/new_content_controls_test.dart` ("a save gives each an id no control of the file has, and keeps it nowhere", "the id of a new control is none that a control of another document brought") |
+| What it refuses | a date format that is empty or cannot be expressed, a language that is no tag, a `selected` that is no item, two items of one value, a character XML forbids in an item: `ArgumentError` | a value is never changed in silence | `test/docx/model/new_content_controls_test.dart`, group "refuses" |
 | `templateValueNotInList` | defined with its messages; the fill reports it once controls are placeholders (Task 3.4) | the code is shared by P2 and P3 | `test/architecture/warning_messages_test.dart` |
 | A tag, merge field or picture placeholder in a typed control | filled in place, the control stays; each control around it starts a write (`beginContentControlWrite`): no prompt, no binding; a control nothing was written in stays as read | Ruling 18; a filled value must not look like a prompt | `test/docx/template/controls_fill_test.dart` |
 | A tag across the edge of an inline control | `templateTagInContentControl`, left | the value would have no one place | `test/docx/template/controls_fill_test.dart`; `test/docx/template/paragraph_text_test.dart` ("a typed inline content control is fillable, cut on both sides") |
