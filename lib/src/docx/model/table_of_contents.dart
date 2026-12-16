@@ -8,7 +8,7 @@
 /// share one, and its `end` mark often stands in a paragraph of its own. The
 /// model keeps those paragraphs as blocks and the marks as run content
 /// (`fields.dart`), and this library reads them: it pairs the marks over the
-/// body in one pass, holds no state but the `begin` mark of the field found,
+/// body in one pass, keeps what it read until the next edit ([ContentsIndex]),
 /// and changes nothing.
 library;
 
@@ -25,12 +25,14 @@ import 'styles.dart';
 
 /// What a view reads its field from: the blocks of the body now, the styles,
 /// which may throw a [DocxReadException], the depth limit the document was read
-/// with, and the bookmark names of every story of the document and of its file,
-/// which a new one must not take (the blocks' own need not be among them).
+/// with, a number that changes with every edit of the document, and the bookmark
+/// names of every story of the document and of its file, which a new one must
+/// not take (the blocks' own need not be among them).
 typedef ContentsSource = ({
   List<DocxBlock> blocks,
   DocxStyles Function() styles,
   int maxDepth,
+  int Function() revision,
   Set<String> Function() bookmarkNames,
 });
 
@@ -39,25 +41,25 @@ typedef ContentsSource = ({
 ///
 /// It is a view. The paragraphs of the table stay blocks of the body
 /// ([DocxTable] cells and content controls included), which can be edited as
-/// any other, and the view finds its field anew on each use, with a pass over
-/// the body. Once the field's `begin` mark is out of the body, or its marks no
+/// any other, and the view follows them: the first use after an edit reads the
+/// body again, once for every view. Once the field's `begin` mark is out of the body, or its marks no
 /// longer pair, every member throws a [StateError].
 ///
 /// Two views of the same field are equal.
 final class DocxTableOfContents {
-  DocxTableOfContents._(this._source, this._begin);
+  DocxTableOfContents._(this._index, this._begin);
 
-  final ContentsSource _source;
+  final ContentsIndex _index;
 
   final DocxFieldMark _begin;
 
   /// The instruction of the field, as read, such as ` TOC \o "1-3" \h \z \u `.
-  String get instruction => _find().instruction;
+  String get instruction => _index.fieldOf(_begin).instruction;
 
   /// The entries cached in the field, in order: one for each paragraph of its
   /// result that shows any text. The list cannot be modified.
   List<DocxContentsEntry> get entries =>
-      List<DocxContentsEntry>.unmodifiable(_entriesOf(_find(), _styles()));
+      List<DocxContentsEntry>.unmodifiable(_index.entriesOf(_begin));
 
   /// Whether the entries could be made anew from the headings of the document.
   ///
@@ -69,50 +71,15 @@ final class DocxTableOfContents {
   /// * the field is locked (`w:fldLock`);
   /// * a heading the table would list, or the bookmark an entry names, stands
   ///   where the model does not read paragraphs, such as a content control
-  ///   around a table row or cell;
+  ///   around a table row or cell (a bookmark in a tracked change of a
+  ///   paragraph that is read does not count: the heading gets another one);
   /// * the styles part cannot be read.
   bool get canUpdate {
-    final ContentsField field = _find();
+    final ContentsField field = _index.fieldOf(_begin);
     final TocInstruction toc = parseTocInstruction(field.instruction)!;
     if (!toc.isKnown || !field.instructionReads) return false;
-    if (_isLocked(_begin, _source.maxDepth)) return false;
-    final DocxStyles? styles = _styles();
-    if (styles == null) return false;
-    final Set<String> anchors = <String>{
-      for (final DocxContentsEntry entry in _entriesOf(field, styles))
-        ?entry.anchor,
-    };
-    bool hides = false;
-    visitKeptXml(_source.blocks, (OpaqueXml xml) {
-      hides =
-          hides ||
-          _hidesHeading(
-            readerOfCaptured(xml, _source.maxDepth),
-            toc,
-            styles,
-            anchors,
-          );
-    });
-    return !hides;
-  }
-
-  ContentsField _find() {
-    for (final ContentsField field in contentsFieldsIn(
-      _source.blocks,
-      _source.maxDepth,
-    )) {
-      if (identical(field.begin, _begin)) return field;
-    }
-    throw StateError('The table of contents is no longer in the document.');
-  }
-
-  /// The styles, or `null` when their part cannot be read.
-  DocxStyles? _styles() {
-    try {
-      return _source.styles();
-    } on DocxReadException {
-      return null;
-    }
+    if (_isLocked(_begin, _index.source.maxDepth)) return false;
+    return !_index.hidesHeading(toc, entries);
   }
 
   @override
@@ -136,9 +103,13 @@ final class DocxContentsEntry {
     required this.pageText,
   });
 
-  /// The text of the entry without its page number: what stands before the
-  /// last tab, so a heading's number and the tab after it are in it
-  /// (`1.\tScope`).
+  /// The text of the entry without its page number, so a heading's number and
+  /// the tab after it are in it (`1.\tScope`).
+  ///
+  /// The page number is the last `PAGEREF` field of the entry and is left out
+  /// with the tab or the space before it. Without such a field it is what
+  /// follows the last tab; a numbered entry with no page number at all, which
+  /// nothing tells from one with a page, then loses its title to [pageText].
   final String text;
 
   /// The level of the entry, 1 to 9, from its paragraph's style (`toc 1` to
@@ -150,8 +121,8 @@ final class DocxContentsEntry {
   /// page number field, or `null`.
   final String? anchor;
 
-  /// The page number as cached, the text after the last tab, or `null` when
-  /// there is none. Nothing here says whether it is still right: only Word
+  /// The page number as cached ([text] says where it is read from), or `null`
+  /// when there is none. Nothing here says whether it is still right: only Word
   /// knows the pages.
   final String? pageText;
 
@@ -159,17 +130,127 @@ final class DocxContentsEntry {
   String toString() => 'DocxContentsEntry($text)';
 }
 
-/// The tables of contents in [source], in reading order: each `TOC` field
-/// that is in no other field and whose `begin` and `end` marks stand in
-/// paragraphs of one block list.
-List<DocxTableOfContents> tablesOfContentsIn(ContentsSource source) =>
-    List<DocxTableOfContents>.unmodifiable(<DocxTableOfContents>[
-      for (final ContentsField field in contentsFieldsIn(
-        source.blocks,
-        source.maxDepth,
-      ))
-        DocxTableOfContents._(source, field.begin),
+/// What the contents tables of one body are read into, once for all of them:
+/// each field, its entries, and what the model keeps without reading. It is
+/// made anew on the first use after an edit, so using each of many tables does
+/// not read the body for each.
+final class ContentsIndex {
+  /// The contents tables of [source], not read yet.
+  ContentsIndex(this.source);
+
+  /// What the tables are read from.
+  final ContentsSource source;
+
+  int? _revision;
+
+  final Map<DocxFieldMark, ContentsField> _fields =
+      Map<DocxFieldMark, ContentsField>.identity();
+
+  Map<DocxFieldMark, List<DocxContentsEntry>>? _entries;
+
+  _Kept? _kept;
+
+  /// Whether a table of these settings would list a kept paragraph.
+  final Map<(bool, bool, int, int), bool> _hides =
+      <(bool, bool, int, int), bool>{};
+
+  /// Drops what was read before the last edit and finds the fields.
+  void _refresh() {
+    final int revision = source.revision();
+    if (_revision == revision) return;
+    _entries = null;
+    _kept = null;
+    _hides.clear();
+    _fields.clear();
+    for (final ContentsField field in contentsFieldsIn(
+      source.blocks,
+      source.maxDepth,
+    )) {
+      _fields[field.begin] = field;
+    }
+    _revision = revision;
+  }
+
+  /// The tables, in reading order: each `TOC` field that is in no other field
+  /// and whose `begin` and `end` marks stand in paragraphs of one block list.
+  List<DocxTableOfContents> tables() {
+    _refresh();
+    return List<DocxTableOfContents>.unmodifiable(<DocxTableOfContents>[
+      for (final DocxFieldMark begin in _fields.keys)
+        DocxTableOfContents._(this, begin),
     ]);
+  }
+
+  /// The field [begin] starts; throws a [StateError] when it is gone.
+  ContentsField fieldOf(DocxFieldMark begin) {
+    _refresh();
+    return _fields[begin] ??
+        (throw StateError(
+          'The table of contents is no longer in the document.',
+        ));
+  }
+
+  /// The entries of the field [begin] starts; throws as [fieldOf] does.
+  List<DocxContentsEntry> entriesOf(DocxFieldMark begin) {
+    fieldOf(begin);
+    return (_entries ??= _readEntries())[begin]!;
+  }
+
+  Map<DocxFieldMark, List<DocxContentsEntry>> _readEntries() {
+    final _EntryReader reader = _EntryReader(_fields, _styles());
+    // A paragraph one table ends in and another begins in is read once.
+    final Set<DocxBlock> read = Set<DocxBlock>.identity();
+    for (final ContentsField field in _fields.values) {
+      for (final DocxBlock top in field.blocks) {
+        if (!read.add(top)) continue;
+        visitBlocks(top, (DocxBlock block) {
+          if (block is DocxParagraph) reader.paragraph(block);
+        });
+      }
+    }
+    return reader.entries;
+  }
+
+  /// Whether a paragraph [toc] lists, or a bookmark one of [entries] names,
+  /// may stand where the model does not read paragraphs; `true` when the
+  /// styles cannot be read, as nothing tells then.
+  bool hidesHeading(TocInstruction toc, List<DocxContentsEntry> entries) {
+    _refresh();
+    final DocxStyles? styles = _styles();
+    if (styles == null) return true;
+    final _Kept kept = _kept ??= _readKept();
+    return (_hides[(
+          toc.headingStyles,
+          toc.outlineLevels,
+          toc.firstLevel,
+          toc.lastLevel,
+        )] ??= kept.paragraphs.any(
+          (_KeptParagraph p) =>
+              contentsLevelOf(toc, styles, p.style, p.level) != null,
+        )) ||
+        entries.any(
+          (DocxContentsEntry entry) => kept.bookmarks.contains(entry.anchor),
+        );
+  }
+
+  _Kept _readKept() {
+    final _Kept kept = _Kept();
+    visitKeptXml(
+      source.blocks,
+      (OpaqueXml xml) => kept.add(readerOfCaptured(xml, source.maxDepth)),
+    );
+    return kept;
+  }
+
+  /// The styles, or `null` when their part cannot be read.
+  DocxStyles? _styles() {
+    try {
+      return source.styles();
+    } on DocxReadException {
+      return null;
+    }
+  }
+}
 
 /// A `TOC` field found: its `begin` and `end` marks, its instruction, whether
 /// nothing but instruction text makes that up, and the blocks from the
@@ -189,13 +270,17 @@ List<ContentsField> contentsFieldsIn(List<DocxBlock> blocks, int maxDepth) =>
 
 /// A field whose `begin` was met and whose `end` was not.
 final class _OpenField {
-  _OpenField(this.begin, this.blocks, this.index);
+  _OpenField(this.begin, this.blocks, this.index, this.foundBefore);
 
   final DocxFieldMark begin;
 
   /// The list of the block that holds [begin], and its index there.
   final List<DocxBlock> blocks;
   final int index;
+
+  /// How many tables were found before it: those after are inside it, if its
+  /// `end` comes.
+  final int foundBefore;
 
   final StringBuffer instruction = StringBuffer();
   bool instructionReads = true;
@@ -204,7 +289,8 @@ final class _OpenField {
 }
 
 /// Pairs the field marks of a block list and of everything in it, in one pass.
-/// Marks pair as brackets do, typed fields' as those that stayed runs.
+/// Marks pair as brackets do, typed fields' as those that stayed runs; a `begin`
+/// whose `end` never comes opens nothing, so it hides no table after it.
 final class _FieldFinder {
   _FieldFinder(this._maxDepth);
 
@@ -213,9 +299,6 @@ final class _FieldFinder {
   final List<ContentsField> found = <ContentsField>[];
 
   final List<_OpenField> _open = <_OpenField>[];
-
-  /// The fields open past [maxFieldNesting], which are only counted.
-  int _deeper = 0;
 
   void list(List<DocxBlock> blocks) {
     for (int i = 0; i < blocks.length; i++) {
@@ -239,10 +322,11 @@ final class _FieldFinder {
     }
   }
 
-  /// Nothing says any more which mark belongs to which field.
+  /// Nothing says any more which mark belongs to which field. The mark lost
+  /// may be the `end` of any open field, so what they may hold is not listed.
   void _lose() {
+    if (_open.isNotEmpty) found.length = _open.first.foundBefore;
     _open.clear();
-    _deeper = 0;
   }
 
   void _opaque(OpaqueXml xml) {
@@ -265,7 +349,6 @@ final class _FieldFinder {
         if (opaqueInlineBreaksFields(inline)) {
           _lose();
         } else if (opaqueInlineHoldsRuns(inline) &&
-            _deeper == 0 &&
             _open.isNotEmpty &&
             !_open.last.separated) {
           _open.last.instructionReads = false;
@@ -275,23 +358,17 @@ final class _FieldFinder {
   }
 
   void _content(DocxRunContent content, List<DocxBlock> blocks, int index) {
-    final _OpenField? top = _open.isEmpty || _deeper > 0 ? null : _open.last;
+    final _OpenField? top = _open.lastOrNull;
     switch (content) {
       case DocxFieldMark(type: DocxFieldMarkType.begin):
         if (top != null && !top.separated) top.instructionReads = false;
-        if (_open.length >= maxFieldNesting) {
-          _deeper++;
-        } else {
-          _open.add(_OpenField(content, blocks, index));
-        }
+        _open.add(_OpenField(content, blocks, index, found.length));
       case DocxFieldMark(type: DocxFieldMarkType.separate):
         if (top == null) return;
         if (top.separated) top.broken = true;
         top.separated = true;
       case DocxFieldMark(type: DocxFieldMarkType.end):
-        if (_deeper > 0) {
-          _deeper--;
-        } else if (_open.isNotEmpty) {
+        if (_open.isNotEmpty) {
           _close(_open.removeLast(), content, blocks, index);
         }
       case DocxFieldInstruction(:final String text):
@@ -308,16 +385,15 @@ final class _FieldFinder {
   }
 
   /// Keeps [field], whose `end` is [end], in the block at [index] of [blocks],
-  /// when it is a table of contents.
+  /// when it is a table of contents, and drops the tables inside it.
   void _close(
     _OpenField field,
     DocxFieldMark end,
     List<DocxBlock> blocks,
     int index,
   ) {
-    if (_open.isNotEmpty || field.broken || !identical(field.blocks, blocks)) {
-      return;
-    }
+    found.length = field.foundBefore;
+    if (field.broken || !identical(field.blocks, blocks)) return;
     final String instruction = field.instruction.toString();
     if (parseTocInstruction(instruction) == null) return;
     found.add((
@@ -423,59 +499,58 @@ int? contentsLevelOf(
       : null;
 }
 
-/// Whether the kept element [r] is on holds a paragraph [toc] lists, or a
-/// bookmark of [anchors]. The element itself is no such bookmark: one between
-/// the blocks hides nothing.
-bool _hidesHeading(
-  XmlPullReader r,
-  TocInstruction toc,
-  DocxStyles styles,
-  Set<String> anchors,
-) {
-  // The `w:` names of the open elements (empty for another namespace), and
-  // the style and level of each open paragraph.
-  final List<String> open = <String>[];
-  final List<({String? style, int? level})> paragraphs =
-      <({String? style, int? level})>[];
-  while (true) {
-    switch (r.eventType) {
-      case XmlEventType.startElement:
-        final String name = r.namespaceUri == Ns.w ? r.localName : '';
-        final int depth = open.length;
-        final bool inProperties =
-            depth >= 2 && open[depth - 1] == 'pPr' && open[depth - 2] == 'p';
-        if (name == 'p') {
-          paragraphs.add((style: null, level: null));
-        } else if (name == 'bookmarkStart' && depth > 0) {
-          if (anchors.contains(r.getAttribute('name', namespaceUri: Ns.w))) {
-            return true;
+/// The style and the own outline level of a paragraph the model keeps.
+typedef _KeptParagraph = ({String? style, int? level});
+
+/// What the elements a body keeps without reading their paragraphs hold.
+final class _Kept {
+  /// Their paragraphs, each style and level once.
+  final Set<_KeptParagraph> paragraphs = <_KeptParagraph>{};
+
+  /// The names of the bookmarks inside them. An element that is a bookmark
+  /// itself, one between the blocks, hides nothing and is not among them.
+  final Set<String> bookmarks = <String>{};
+
+  /// Adds what the element [r] is on holds.
+  void add(XmlPullReader r) {
+    // The `w:` names of the open elements (empty for another namespace), and
+    // the style and level of each open paragraph.
+    final List<String> open = <String>[];
+    final List<_KeptParagraph> inside = <_KeptParagraph>[];
+    while (true) {
+      switch (r.eventType) {
+        case XmlEventType.startElement:
+          final String name = r.namespaceUri == Ns.w ? r.localName : '';
+          final int depth = open.length;
+          final bool inProperties =
+              depth >= 2 && open[depth - 1] == 'pPr' && open[depth - 2] == 'p';
+          if (name == 'p') {
+            inside.add((style: null, level: null));
+          } else if (name == 'bookmarkStart' && depth > 0) {
+            final String? bookmark = r.getAttribute('name', namespaceUri: Ns.w);
+            if (bookmark != null) bookmarks.add(bookmark);
+          } else if (inProperties && name == 'pStyle') {
+            inside.last = (
+              style: r.getAttribute('val', namespaceUri: Ns.w),
+              level: inside.last.level,
+            );
+          } else if (inProperties && name == 'outlineLvl') {
+            inside.last = (
+              style: inside.last.style,
+              level: int.tryParse(
+                r.getAttribute('val', namespaceUri: Ns.w) ?? '',
+              ),
+            );
           }
-        } else if (inProperties && name == 'pStyle') {
-          paragraphs.last = (
-            style: r.getAttribute('val', namespaceUri: Ns.w),
-            level: paragraphs.last.level,
-          );
-        } else if (inProperties && name == 'outlineLvl') {
-          paragraphs.last = (
-            style: paragraphs.last.style,
-            level: int.tryParse(
-              r.getAttribute('val', namespaceUri: Ns.w) ?? '',
-            ),
-          );
-        }
-        open.add(name);
-      case XmlEventType.endElement:
-        if (open.isEmpty) return false;
-        if (open.removeLast() == 'p') {
-          final ({String? style, int? level}) p = paragraphs.removeLast();
-          if (contentsLevelOf(toc, styles, p.style, p.level) != null) {
-            return true;
-          }
-        }
-      default:
-        break;
+          open.add(name);
+        case XmlEventType.endElement:
+          if (open.isEmpty) return;
+          if (open.removeLast() == 'p') paragraphs.add(inside.removeLast());
+        default:
+          break;
+      }
+      if (open.isEmpty || !r.next()) return;
     }
-    if (open.isEmpty || !r.next()) return false;
   }
 }
 
@@ -490,39 +565,29 @@ final RegExp _pageTarget = RegExp(
   caseSensitive: false,
 );
 
-/// The entries in the result of [field].
-List<DocxContentsEntry> _entriesOf(ContentsField field, DocxStyles? styles) {
-  final _EntryReader reader = _EntryReader(field, styles);
-  for (final DocxBlock top in field.blocks) {
-    visitBlocks(top, (DocxBlock block) {
-      if (block is DocxParagraph) reader.paragraph(block);
-    });
-  }
-  return reader.entries;
-}
-
-/// Reads the result of a field found, paragraph by paragraph.
+/// Reads the results of the contents tables found, paragraph by paragraph.
 final class _EntryReader {
-  _EntryReader(this._field, this._styles)
-    : _omitsPages = parseTocInstruction(_field.instruction)!.omitsPages;
+  _EntryReader(this._fields, this._styles);
 
-  final ContentsField _field;
+  final Map<DocxFieldMark, ContentsField> _fields;
   final DocxStyles? _styles;
 
-  /// Whether the instruction leaves page numbers out, so that the last tab of
-  /// an entry may be the one after its number.
-  final bool _omitsPages;
+  /// The entries of each table, by its `begin`.
+  final Map<DocxFieldMark, List<DocxContentsEntry>> entries =
+      Map<DocxFieldMark, List<DocxContentsEntry>>.identity();
 
-  final List<DocxContentsEntry> entries = <DocxContentsEntry>[];
+  /// The entries of the table being read, or `null` outside one.
+  List<DocxContentsEntry>? _table;
 
-  /// Whether the field's `begin` was met.
-  bool _started = false;
+  /// Whether that table's instruction leaves page numbers out, so that the last
+  /// tab of an entry may be the one after its number.
+  bool _omitsPages = false;
 
   /// The open fields, the table's own first; each has its instruction until
   /// its `separate`, then `null`.
   final List<StringBuffer?> _open = <StringBuffer?>[];
 
-  // What the paragraph being read gave.
+  // What the paragraph being read gave of that table.
   final StringBuffer _text = StringBuffer();
   String? _link;
   String? _linkField;
@@ -537,44 +602,66 @@ final class _EntryReader {
   bool get _inResult => _open.isNotEmpty && _instructions == 0;
 
   void paragraph(DocxParagraph paragraph) {
+    _inlines(paragraph.inlines, paragraph);
+    _finish(paragraph);
+  }
+
+  /// Adds the entry [paragraph] gave the table being read, when it shows text.
+  void _finish(DocxParagraph paragraph) {
+    final String all = _text.toString();
+    if (all.trim().isNotEmpty) {
+      String text = all;
+      String page = '';
+      final int tab = all.lastIndexOf('\t');
+      if (_pageStart >= 0) {
+        page = all.substring(_pageStart);
+        text = all.substring(0, _pageStart);
+        text = text.endsWith('\t')
+            ? text.substring(0, text.length - 1)
+            : text.trimRight();
+      } else if (tab >= 0 && !_omitsPages) {
+        page = all.substring(tab + 1);
+        text = all.substring(0, tab);
+      }
+      _table?.add(
+        DocxContentsEntry._(
+          text: text,
+          level: _numberInName(_styles, paragraph.style, _entryName),
+          anchor: _link ?? _linkField ?? _page,
+          pageText: page.trim().isEmpty ? null : page,
+        ),
+      );
+    }
     _text.clear();
     _link = _linkField = _page = null;
     _pageStart = -1;
-    _inlines(paragraph.inlines);
-    final String all = _text.toString();
-    if (all.trim().isEmpty) return;
-    final int tab = all.lastIndexOf('\t');
-    final bool hasPage = tab >= 0 && (!_omitsPages || _pageStart > tab);
-    final String page = hasPage ? all.substring(tab + 1) : '';
-    entries.add(
-      DocxContentsEntry._(
-        text: hasPage ? all.substring(0, tab) : all,
-        level: _numberInName(_styles, paragraph.style, _entryName),
-        anchor: _link ?? _linkField ?? _page,
-        pageText: page.trim().isEmpty ? null : page,
-      ),
-    );
   }
 
-  void _inlines(List<DocxInline> inlines) {
+  void _inlines(List<DocxInline> inlines, DocxParagraph paragraph) {
     for (final DocxInline inline in inlines) {
       if (inline is DocxHyperlink && _inResult) _link ??= inline.anchor;
       final List<DocxInline>? held = heldInlinesOf(inline);
       if (held != null) {
-        _inlines(held);
+        _inlines(held, paragraph);
       } else if (inline is DocxRun) {
-        inline.content.forEach(_content);
+        for (final DocxRunContent content in inline.content) {
+          _content(content, paragraph);
+        }
       } else if (_inResult) {
         _text.write(inline.text);
       }
     }
   }
 
-  void _content(DocxRunContent content) {
+  void _content(DocxRunContent content, DocxParagraph paragraph) {
     switch (content) {
       case DocxFieldMark(type: DocxFieldMarkType.begin):
-        _started = _started || identical(content, _field.begin);
-        if (!_started) return;
+        if (_table == null) {
+          final ContentsField? field = _fields[content];
+          if (field == null) return;
+          _table = entries[field.begin] = <DocxContentsEntry>[];
+          _omitsPages = parseTocInstruction(field.instruction)!.omitsPages;
+        }
         _open.add(StringBuffer());
         _instructions++;
       case DocxFieldMark(type: DocxFieldMarkType.separate):
@@ -586,7 +673,10 @@ final class _EntryReader {
       case DocxFieldMark(type: DocxFieldMarkType.end):
         if (_open.isNotEmpty && _open.removeLast() != null) _instructions--;
         // What follows the table in its last paragraph is not of it.
-        if (_open.isEmpty) _started = false;
+        if (_open.isEmpty && _table != null) {
+          _finish(paragraph);
+          _table = null;
+        }
       case DocxFieldInstruction(:final String text):
         if (_open.isNotEmpty) _open.last?.write(text);
       case DocxText(:final String text):

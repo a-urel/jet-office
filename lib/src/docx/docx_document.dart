@@ -115,6 +115,7 @@ ContentsSource contentsSourceOf(DocxDocument document) => (
   blocks: document.body._blocks,
   styles: () => document.styles,
   maxDepth: document._package.limits.maxDepth,
+  revision: () => document._edits.log.revision,
   bookmarkNames: () => <String>{
     ...SaveIds(document._package).fileBookmarkNames(),
     for (final _Story story in <_Story>{
@@ -1479,10 +1480,17 @@ final class DocxBody extends DocxStory {
   /// Each is a view ([DocxTableOfContents]): its paragraphs stay blocks, and
   /// reading it changes nothing. Not listed are a field whose `begin` and `end`
   /// marks stand in different block lists (two cells), one written as
-  /// `w:fldSimple`, one inside another field, and a table typed by hand, which
-  /// has no field. Each call reads the body once. The list cannot be modified.
-  List<DocxTableOfContents> get tablesOfContents =>
-      tablesOfContentsIn(contentsSourceOf(_document));
+  /// `w:fldSimple`, one inside another field, one whose marks are in tracked
+  /// changes (a table inserted while Word tracked changes), which the model
+  /// keeps without reading, and a table typed by hand, which has no field.
+  ///
+  /// The body is read once for all tables and everything asked of them, and
+  /// again after an edit. The list cannot be modified.
+  List<DocxTableOfContents> get tablesOfContents => _contents.tables();
+
+  late final ContentsIndex _contents = ContentsIndex(
+    contentsSourceOf(_document),
+  );
 
   @override
   void _checkBlock(DocxBlock block) => checkBreakFits(block, _edits);

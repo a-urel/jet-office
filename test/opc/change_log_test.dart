@@ -33,6 +33,37 @@ void main() {
     expect(changes.transaction(() {}).isEmpty, isTrue);
   });
 
+  test('the revision grows with every change, undo, redo and rollback', () {
+    final ChangeLog changes = ChangeLog();
+    int last = changes.revision;
+    void grows() {
+      expect(changes.revision, greaterThan(last));
+      last = changes.revision;
+    }
+
+    final ChangeSet set = changes.transaction(
+      () => changes.record(_Fake('1', <String>[])),
+    );
+    grows();
+    changes.revertSet(set);
+    grows();
+    changes.reapplySet(set);
+    grows();
+    int inside = last;
+    expect(
+      () => changes.transaction(() {
+        changes.record(_Fake('2', <String>[]));
+        inside = changes.revision;
+        throw const FormatException();
+      }),
+      throwsFormatException,
+    );
+    expect(changes.revision, greaterThan(inside));
+    last = changes.revision;
+    changes.transaction(() {});
+    expect(changes.revision, last);
+  });
+
   test('a throwing body reverts its changes in reverse order and rethrows', () {
     final List<String> log = <String>[];
     final ChangeLog changes = ChangeLog();

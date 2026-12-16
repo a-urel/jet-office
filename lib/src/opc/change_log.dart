@@ -68,6 +68,12 @@ final class ChangeLog {
   int? _topUndone;
   int _depth = 0;
   bool _hasChanges = false;
+  int _revision = 0;
+
+  /// A number that grows whenever what the log records may have changed: with
+  /// each [record], undo, redo and rollback. What was read from the model at
+  /// one revision still holds while the number is the same.
+  int get revision => _revision;
 
   /// Whether anything was recorded since this log was created.
   ///
@@ -86,6 +92,7 @@ final class ChangeLog {
       throw StateError('A change must be recorded inside a transaction.');
     }
     _hasChanges = true;
+    _revision++;
     _open.add(change);
   }
 
@@ -158,6 +165,7 @@ final class ChangeLog {
         }
       }
       _hasChanges = hadChanges;
+      _revision++;
       if (failures.isEmpty) rethrow;
       throw StateError(
         'The model may be inconsistent: a transaction failed with '
@@ -220,6 +228,7 @@ final class ChangeLog {
 
   /// Reverts every change of [set], newest first.
   void revertSet(ChangeSet set) {
+    _revision++;
     for (final Change change in set.changes.reversed) {
       change.revert();
     }
@@ -227,6 +236,7 @@ final class ChangeLog {
 
   /// Reapplies every change of [set], oldest first.
   void reapplySet(ChangeSet set) {
+    _revision++;
     for (final Change change in set.changes) {
       change.reapply();
     }

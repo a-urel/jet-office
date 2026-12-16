@@ -6,6 +6,8 @@
 import 'dart:typed_data';
 
 import 'package:jet_office/jet_office.dart';
+import 'package:jet_office/src/docx/docx_document.dart' show changeLogOf;
+import 'package:jet_office/src/opc/change_log.dart' show ChangeLog, ChangeSet;
 import 'package:jet_office/src/opc/ooxml.dart' show Ns;
 import 'package:test/test.dart';
 
@@ -263,9 +265,88 @@ void main() {
       );
     });
 
+    test('a begin without an end does not hide the next table', () {
+      final String stray = _p(_begin(' QUOTE '));
+      for (final String before in <String>[
+        stray,
+        _table('<w:tr>${_cell(stray)}</w:tr>'),
+        // A table that lost its end is not listed itself.
+        _p('${_begin()}${_entry('Eski', '_Toc9', '1')}', 'T1'),
+      ]) {
+        expect(
+          _lines(_tables('$before${_loose()}').single),
+          _looseLines,
+          reason: before,
+        );
+      }
+    });
+
+    test('those after several such begins come in reading order', () {
+      final String stray = _p(_begin(' QUOTE '));
+      String named(String n) => _p(_field('TOC \\u \\* $n', ''));
+      expect(
+        <String>[
+          for (final DocxTableOfContents t in _tables(
+            '${named('A')}$stray${named('B')}$stray$stray${named('C')}',
+          ))
+            t.instruction,
+        ],
+        <String>[r'TOC \u \* A', r'TOC \u \* B', r'TOC \u \* C'],
+      );
+    });
+
+    test('one an outer field may hold, its end lost, is not listed', () {
+      final String lost = '<w:ins w:id="1" w:author="a">$_end</w:ins>';
+      expect(
+        _lines(
+          _tables(
+            '${_p(_begin(' QUOTE '))}${_loose(instruction: r'TOC \u')}'
+            '${_p(lost)}${_loose()}',
+          ).single,
+        ),
+        _looseLines,
+      );
+    });
+
+    test('one whose outer field ends later is still not listed', () {
+      expect(
+        _tables('${_p(_begin(' QUOTE '))}${_loose()}${_p(_end)}'),
+        isEmpty,
+      );
+    });
+
     test('many fields that never end are read in one pass', () {
       final DocxDocument doc = _open('${_p(_begin() * 20000)}${_loose()}');
-      expect(doc.body.tablesOfContents, isEmpty);
+      expect(_lines(doc.body.tablesOfContents.single), _looseLines);
+    });
+
+    test('using every one of many tables is one pass, not one each', () {
+      // A pass over the body for each member of each view took minutes here.
+      const int count = 4000;
+      final String field = _field(_full, _entry('Giriş', '_Toc1', '2'));
+      for (final String body in <String>[
+        _p(field) * count,
+        _p(field * count),
+      ]) {
+        final List<DocxTableOfContents> tables = _tables(body);
+        expect(tables, hasLength(count));
+        for (final DocxTableOfContents table in tables) {
+          expect(table.instruction, _full);
+          expect(table.entries.single.text, 'Giriş');
+          expect(table.canUpdate, isTrue);
+        }
+      }
+    });
+
+    test('one inserted with tracked changes is not listed', () {
+      expect(
+        _tables(
+          _p(
+            '<w:ins w:id="1" w:author="a">${_field(_full, _text('a'))}</w:ins>',
+          ),
+        ),
+        isEmpty,
+      );
     });
   });
 
@@ -289,6 +370,25 @@ void main() {
       expect((tab.text, tab.pageText), ('Giriş', null));
       final DocxContentsEntry none = entry(_text('Giriş'));
       expect((none.text, none.pageText, none.anchor), ('Giriş', null, null));
+    });
+
+    test('a page field without a tab before it is the page', () {
+      final DocxContentsEntry e = entry(
+        '${_text('1.')}${_run('<w:tab/>')}${_text('Konu ')}'
+        '${_field(r' PAGEREF _Toc1 \h ', _text('5'))}',
+        instruction: r'TOC \o "1-3" \h \p " "',
+      );
+      expect((e.text, e.pageText, e.anchor), ('1.\tKonu', '5', '_Toc1'));
+    });
+
+    test('without a page field the last tab parts the page', () {
+      // As LibreOffice writes one. Nothing tells a page from a title there.
+      DocxContentsEntry plain(String last) =>
+          entry('${_text('1.')}${_run('<w:tab/>')}${_text('Konu')}$last');
+      final DocxContentsEntry page = plain('${_run('<w:tab/>')}${_text('5')}');
+      expect((page.text, page.pageText), ('1.\tKonu', '5'));
+      final DocxContentsEntry none = plain('');
+      expect((none.text, none.pageText), ('1.', 'Konu'));
     });
 
     test(r'a table without page numbers (\n) keeps the label and text', () {
@@ -455,6 +555,15 @@ void main() {
       expect(canUpdate('${_loose(instruction: r'TOC \o "1-3"')}$own'), isTrue);
     });
 
+    test('a bookmark in a tracked insertion of a read heading does not', () {
+      final String heading = _p(
+        '<w:ins w:id="5" w:author="a"><w:bookmarkStart w:id="1" '
+            'w:name="_Toc1"/>${_text('Giriş')}<w:bookmarkEnd w:id="1"/></w:ins>',
+        'Balk1',
+      );
+      expect(canUpdate('${_loose()}$heading'), isTrue);
+    });
+
     test('a hidden bookmark an entry names makes it false', () {
       String hidden(String name) =>
           '<w:customXml w:element="x"><w:p><w:bookmarkStart w:id="1" '
@@ -487,6 +596,31 @@ void main() {
       final DocxTableOfContents table = doc.body.tablesOfContents.single;
       (doc.body.blocks[1] as DocxParagraph).addRun('!');
       expect(table.entries.last.pageText, '3!');
+    });
+
+    test('it shows what an undo, a redo and a failed edit leave', () {
+      final DocxDocument doc = _open('${_loose()}${_p(_text('x'), 'Madde')}');
+      final DocxTableOfContents table = doc.body.tablesOfContents.single;
+      String? page() => table.entries.last.pageText;
+      void edit() => (doc.body.blocks[1] as DocxParagraph).addRun('!');
+      expect(page(), '3');
+      final ChangeLog log = changeLogOf(doc);
+      final ChangeSet set = log.transaction(edit);
+      expect(page(), '3!');
+      log.revertSet(set);
+      expect(page(), '3');
+      log.reapplySet(set);
+      expect(page(), '3!');
+      log.revertSet(set);
+      expect(
+        () => log.transaction(() {
+          edit();
+          expect(page(), '3!');
+          throw const FormatException();
+        }),
+        throwsFormatException,
+      );
+      expect(page(), '3');
     });
 
     test('a removed contents table throws', () {
