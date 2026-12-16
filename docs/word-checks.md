@@ -1935,7 +1935,8 @@ Adımlar:
 2. `Giriş` başlığının üstündeki boş satıra tıkla.
 3. `Başvurular` sekmesine tıkla.
 4. `İçindekiler Tablosu` düğmesine tıkla.
-5. `Otomatik İçindekiler Tablosu` altındaki `Klasik` seçeneğine tıkla.
+5. `Otomatik İçindekiler Tablosu` altındaki `Klasik` seçeneğine tıkla. Dikkat:
+   `Manuel İçindekiler Tablosu` altında da bir `Klasik` var, onu seçme.
 6. Menüden `Dosya` > `Farklı Kaydet` seç.
 7. Dosya adına `contents_reference.docx` yaz.
 8. Yer olarak Masaüstü'nü seç.
@@ -1946,4 +1947,19 @@ depoya sen koyma; yanına gereken iki dosyayı oturum hazırlar.
 
 ### Results
 
-Not done yet.
+Done on 2026-12-16 in Word for Mac 16.115.2, by the owner, who at first picked
+the manual `Klasik`, undid it and then inserted the automatic one. What the
+saved file shows:
+
+- The table and its title stand in a content control (`w:docPartObj`, gallery
+  `Table of Contents`, `w:docPartUnique`), in a Turkish Word too (decision
+  0033).
+- Word lists the heading with a line break (the break as a space), the one in
+  the table cell, and the one in the custom style at level 2. It does not list
+  the empty heading.
+- The entry styles are bold, italic and smaller by level. `long.docx`, where no
+  design was chosen, has a plain `toc 1`, so the library does not take that look
+  for its built-in styles.
+
+The file joins `test/fixtures/owner/docx/` once the owner has confirmed its
+text.
