@@ -52,8 +52,8 @@ export '../../support/fuzz_mutations.dart'
 /// `localizedWordDocx()` with Word's styles part (Turkish ids, `w14` and
 /// `w15` content) and numbering part, then every fixture of
 /// `docxFixtures()` (the `d3_*` and `d4_*` fixtures and `c3_charts`,
-/// `c3_floating`, `c3_template_filled`, `d7_controls` and
-/// `d7_template_filled` among them; not those of
+/// `c3_floating`, `c3_template_filled`, `d7_controls`,
+/// `d7_template_filled` and `d8_contents_word` among them; not those of
 /// [_notFuzzed]), `tables_by_hand`,
 /// the document of `tablesByHandDocx()` with every element the table values
 /// read, `sections_by_hand`, the document of `sectionsByHandDocx()` with
@@ -88,7 +88,9 @@ List<({String name, Uint8List bytes})> docxFuzzCorpus() =>
 /// cover (`c3_charts`, `c3_floating`, `c3_template_filled` and
 /// `charts_by_hand`; the template fuzz takes `c3_template`), and two of D7's,
 /// whose controls `d7_controls` and `d7_template_filled` cover (the template
-/// fuzz takes `d7_template`). Each entry
+/// fuzz takes `d7_template`), and three of D8's: the fuzz adds and updates a
+/// table in every case, and `d8_contents_word` holds Word's (the template fuzz
+/// takes `d8_template`). Each entry
 /// dilutes the share of the others' parts, and with every C3 fixture the
 /// gate's seeds left part names unmutated below about 3,000 cases a seed.
 const Set<String> _notFuzzed = <String>{
@@ -96,6 +98,9 @@ const Set<String> _notFuzzed = <String>{
   'c3_template',
   'd7_built',
   'd7_template',
+  'd8_contents',
+  'd8_template',
+  'd8_template_filled',
 };
 
 /// `localizedWordDocx()` with `wordStylesXml` as its styles part (Turkish
@@ -459,6 +464,10 @@ Iterable<FuzzCase> docxRarePartCases(Set<String> mutated) sync* {
 /// [StateError]s and [ArgumentError]s the setters document may come out, and
 /// the saved body must hold every control with the values the model had.
 ///
+/// Every table of contents is read and, when it says it can be, updated, and
+/// one is inserted before the first block ([docxEditContents]); the saved body
+/// must hold the entries the model had.
+///
 /// Every chart of what loaded is read (its frame, view and typed form), then
 /// the body's are resized, replaced and removed in turn ([docxEditCharts]);
 /// nothing may come out of those edits. Every table of what loaded is read
@@ -527,6 +536,7 @@ void exerciseDocx(Uint8List bytes) {
     docxEditCharts(blocks!);
     docxEditTables(blocks!);
     docxEditControls(blocks!);
+    docxEditContents(doc, refused);
     final DocxParagraph added = body!.addParagraph('x')..addRun('y');
     linkAdded = _addInlines(added, stylesReadable: styles != null, refused);
     final ({
@@ -562,6 +572,9 @@ void exerciseDocx(Uint8List bytes) {
   final List<String>? controls = blocks == null
       ? null
       : docxControlValues(body!);
+  final List<String>? contents = blocks == null
+      ? null
+      : docxContentsValues(body!);
   Uint8List saved;
   try {
     saved = doc.save().bytes;
@@ -599,6 +612,7 @@ void exerciseDocx(Uint8List bytes) {
     linkAdded: linkAdded,
     footerLinked: storyEdit != null && footerLinks,
     controls: controls,
+    contents: contents,
   );
   if (first != null) throw first!;
 }
@@ -979,6 +993,67 @@ String _controlValue(DocxContentControl control) => <Object?>[
 /// its id, which a save may give it anew.
 List<String> docxControlValues(DocxBody body) => <String>[
   for (final DocxContentControl c in body.contentControls) _controlValue(c),
+];
+
+/// Edits the tables of contents of [doc], and returns how many it updated or
+/// added: each one that says it can be updated is, which must not throw and
+/// must leave nothing for a second update, each other one must refuse with a
+/// [StateError], and a new one with a title goes before the first block, which
+/// may throw only a [DocxReadException], for a styles or settings part that
+/// cannot be read; that goes to [onRefusal].
+int docxEditContents(
+  DocxDocument doc,
+  void Function(DocxReadException) onRefusal,
+) {
+  int edits = 0;
+  for (final DocxTableOfContents table in doc.body.tablesOfContents.toList()) {
+    if (table.canUpdate) {
+      table.updateEntries();
+      if (table.updateEntries()) {
+        throw StateError('a second update changed ${table.instruction}');
+      }
+      edits++;
+      continue;
+    }
+    final String before = docxContentsValues(doc.body).join('\n');
+    bool refused = false;
+    try {
+      table.updateEntries();
+    } on StateError {
+      refused = true;
+    }
+    if (!refused || docxContentsValues(doc.body).join('\n') != before) {
+      throw StateError('${table.instruction} was updated, or changed');
+    }
+  }
+  final int tables = doc.body.tablesOfContents.length;
+  try {
+    final DocxTableOfContents added = doc.body.insertTableOfContents(
+      0,
+      title: 'Fuzz contents',
+    );
+    edits++;
+    if (doc.body.tablesOfContents.length != tables + 1 ||
+        added.updateEntries()) {
+      throw StateError('the table added is not there, or was behind');
+    }
+  } on DocxReadException catch (e) {
+    if (doc.body.tablesOfContents.length != tables) {
+      throw StateError('a refused table was added: $e');
+    }
+    onRefusal(e);
+  }
+  return edits;
+}
+
+/// What each table of contents of [body] holds: its instruction and entries.
+List<String> docxContentsValues(DocxBody body) => <String>[
+  for (final DocxTableOfContents t in body.tablesOfContents)
+    <String>[
+      t.instruction,
+      for (final DocxContentsEntry e in t.entries)
+        '${e.level}|${e.text}|${e.anchor}|${e.pageText}',
+    ].join('\n'),
 ];
 
 /// Edits every content control of [blocks] (those in cells and in other
@@ -1446,6 +1521,7 @@ void _reopen(
   required bool linkAdded,
   required bool footerLinked,
   required List<String>? controls,
+  required List<String>? contents,
 }) {
   final DocxDocument again;
   try {
@@ -1474,6 +1550,10 @@ void _reopen(
       final String? after = read.elementAtOrNull(i);
       if (before == after) continue;
       throw StateError('content control $i was $before and reads $after');
+    }
+    final String tables = docxContentsValues(again.body).join('\n');
+    if (tables != contents!.join('\n')) {
+      throw StateError('the contents tables were $contents and read $tables');
     }
   });
   if (footerLinked) {

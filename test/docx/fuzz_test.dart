@@ -9,6 +9,7 @@ import '../support/read_xlsx.dart';
 import '../support/timing.dart';
 import 'support/charts_document.dart';
 import 'support/d7_documents.dart';
+import 'support/d8_documents.dart';
 import 'support/docx_fuzz.dart';
 import 'support/drawings_document.dart';
 import 'support/table_document.dart';
@@ -82,6 +83,7 @@ const Map<String, ({int length, int adler32})> _corpus =
       'c3_template_filled': (length: 73659, adler32: 1069765229),
       'd7_controls': (length: 37383, adler32: 455188549),
       'd7_template_filled': (length: 35061, adler32: 802719494),
+      'd8_contents_word': (length: 37808, adler32: 2809352627),
       'tables_by_hand': (length: 9996, adler32: 2530907752),
       'sections_by_hand': (length: 10839, adler32: 3271755158),
       'drawings_by_hand': (length: 18633, adler32: 842550552),
@@ -204,6 +206,19 @@ void main() {
     expect(
       docxControlValues(DocxDocument.open(doc.save().bytes).body),
       docxControlValues(doc.body),
+    );
+  });
+
+  test('the contents edits take on d8_contents_word, and the saved file holds '
+      'them', () {
+    final DocxDocument doc = DocxDocument.open(d8ContentsWordDocx());
+    // Two of its three tables can be updated, and one is added.
+    expect(docxEditContents(doc, (DocxReadException e) => throw e), 3);
+    final List<String> values = docxContentsValues(doc.body);
+    expect(values, hasLength(4));
+    expect(
+      docxContentsValues(DocxDocument.open(doc.save().bytes).body),
+      values,
     );
   });
 

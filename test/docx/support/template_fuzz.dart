@@ -40,8 +40,13 @@ import '../../fixtures/docx_fixtures.dart'
 import '../../support/fuzz_mutations.dart';
 import '../../support/read_xlsx.dart';
 import 'd7_documents.dart' show d7Template;
+import 'd8_documents.dart' show d8Template;
 import 'docx_fuzz.dart'
-    show docxAttributeMutation, docxFuzzTokens, docxRebuildStored;
+    show
+        docxEditContents,
+        docxAttributeMutation,
+        docxFuzzTokens,
+        docxRebuildStored;
 import 't3_documents.dart';
 import 'template_documents.dart';
 
@@ -77,7 +82,9 @@ export '../../support/fuzz_mutations.dart' show FuzzCase, mutatedPart;
 /// placeholder in the header and a square-wrapped one in the body) and
 /// `c3_template` (`c3Template()`: a chart in a repeated block, copied once
 /// per item, C3) and `d7_template` (`d7Template()`: content controls of every
-/// kind as placeholders, in the body, the header and a repeated row, D7),
+/// kind as placeholders, in the body, the header and a repeated row, D7) and
+/// `d8_template` (`d8Template()`: a table of contents over headings that hold
+/// tags, repeat and go, D8),
 /// each rebuilt with stored entries, a chart's embedded
 /// workbook too.
 List<({String name, Uint8List bytes})> templateFuzzCorpus() =>
@@ -115,6 +122,7 @@ List<({String name, Uint8List bytes})> templateFuzzCorpus() =>
       (name: 't3_anchored_template', bytes: _rebuild(t3AnchoredTemplate())),
       (name: 'c3_template', bytes: _rebuild(c3Template())),
       (name: 'd7_template', bytes: _rebuild(d7Template())),
+      (name: 'd8_template', bytes: _rebuild(d8Template())),
     ];
 
 /// A paragraph of one run of [text].
@@ -518,7 +526,7 @@ void exerciseTemplate(Uint8List bytes, {bool exact = false}) {
     throw StateError('the filled file repeats an id: ${twice.first}');
   }
   try {
-    _loaded(filled.bytes);
+    docxEditContents(_loaded(filled.bytes), (DocxReadException _) {});
   } on DocxReadException catch (e) {
     // A story part the template could not read either is copied as it was.
     if (!_storyRefused(bytes, e)) {

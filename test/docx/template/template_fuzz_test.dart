@@ -28,7 +28,7 @@ const int _cases = 300;
 /// `t3_anchored`, `c3_template`, `d7_template` and the fill data's pictures among them,
 /// `template_documents.dart`, `t3_documents.dart`, `sectionsByHand`), to the
 /// mutations or to the `package:archive` version resolved changes it.
-const int _casesDigest = 1620812093;
+const int _casesDigest = 2809790354;
 
 /// Adler-32 of [data], in arithmetic that stays exact in a browser.
 int _adler32(List<int> data) {
@@ -42,7 +42,7 @@ int _adler32(List<int> data) {
 }
 
 void main() {
-  test('the corpus is the thirteen templates, and each opens and fills', () {
+  test('the corpus is the fourteen templates, and each opens and fills', () {
     final List<({String name, Uint8List bytes})> corpus = templateFuzzCorpus();
     expect(
       <String>[for (final c in corpus) c.name],
@@ -60,6 +60,7 @@ void main() {
         't3_anchored_template',
         'c3_template',
         'd7_template',
+        'd8_template',
       ],
     );
     for (final ({String name, Uint8List bytes}) entry in corpus) {
