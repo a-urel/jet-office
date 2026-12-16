@@ -1961,8 +1961,10 @@ saved file shows:
   design was chosen, has a plain `toc 1`, so the library does not take that look
   for its built-in styles.
 
-The file joins `test/fixtures/owner/docx/` once the owner has confirmed its
-text.
+The file is `test/fixtures/owner/docx/contents_reference.docx`, unchanged. The
+owner confirmed its expected text on 2026-12-16, with a screenshot of the open
+document that shows the same lines. The contents table and the one-cell table are
+left out of that text, which holds the body's own paragraphs.
 
 ## D8
 
@@ -1978,7 +1980,7 @@ dotnet run --project tool/ooxml_validate -- build/d8/owner
 ```
 
 It writes the four `d8_*` fixtures and, in `owner/`, `contents_reference.docx`
-(once it is among the owner's files) and `long.docx`, each saved unchanged and,
+and `long.docx`, each saved unchanged and,
 as `<name>_updated.docx`, with its first heading renamed, a heading added on a
 page of its own at the end and the table updated.
 
