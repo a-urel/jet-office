@@ -245,6 +245,72 @@ void main() {
     expect(out.toString(), contains('word/header1.xml'));
   });
 
+  group('contents tables (D8)', () {
+    /// A template whose headings the data changes, with a table of them, its
+    /// first entry listing a tag, and a missing tag in the last heading.
+    Uint8List template() {
+      final DocxDocument doc = DocxDocument();
+      void heading(String text, DocxBuiltInStyle style) =>
+          doc.body.addParagraph(text).style = doc.styles.ensure(style);
+      heading('{{firma.unvan}}', DocxBuiltInStyle.heading1);
+      doc.body.addParagraph('{{#kalemler}}');
+      heading('{{ad}}', DocxBuiltInStyle.heading1);
+      doc.body.addParagraph('{{/kalemler}}');
+      heading('{{yok}}', DocxBuiltInStyle.heading1);
+      doc.body.addParagraph('Son');
+      doc.body.insertTableOfContents(0, askWordToUpdate: false);
+      return doc.save().bytes;
+    }
+
+    test('are updated, and Word asked: exit 0', () {
+      put('contents.docx', template());
+      final StringBuffer out = StringBuffer();
+      expect(run(out: out), 0, reason: out.toString());
+      final DocxDocument doc = DocxDocument.open(
+        File('${output.path}/contents.docx').readAsBytesSync(),
+      );
+      expect(doc.updateFieldsOnOpen, isTrue);
+      expect(doc.body.tablesOfContents.single.entries.last.text, '{{yok}}');
+    });
+
+    test('reports another setting changed', () {
+      put('contents.docx', template());
+      final StringBuffer out = StringBuffer();
+      expect(
+        run(
+          out: out,
+          corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+            saved,
+            'word/settings.xml',
+            (String xml) => xml.replaceFirst(
+              '<w:updateFields',
+              '<w:mirrorMargins/><w:updateFields',
+            ),
+          ),
+        ),
+        1,
+      );
+      expect(out.toString(), contains('word/settings.xml'));
+    });
+
+    test('reports a style the template had changed', () {
+      put('contents.docx', template());
+      final StringBuffer out = StringBuffer();
+      expect(
+        run(
+          out: out,
+          corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+            saved,
+            'word/styles.xml',
+            (String xml) => xml.replaceFirst('heading 1', 'heading 9'),
+          ),
+        ),
+        1,
+      );
+      expect(out.toString(), contains('word/styles.xml'));
+    });
+  });
+
   test('reports a changed [Content_Types].xml', () {
     put('t1_template.docx', fixture('t1_template'));
     final StringBuffer out = StringBuffer();

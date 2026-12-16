@@ -72,7 +72,10 @@
 ///   part and the new parts those relationships name (the copy's embedded
 ///   workbook, chart style and colour parts), their `Override`s and the
 ///   `Default` for `xlsx`. Nothing else may change: no media or chart part
-///   that was there, no comments part (copies share them), no other part;
+///   that was there, no comments part (copies share them), no other part.
+///   In a document with a table of contents (D8) the settings part may also
+///   gain or lose `w:updateFields`, and the styles part may gain styles, both
+///   keeping everything else as it was;
 /// * the saved story parts write no drawing, revision or content control id
 ///   more often than the input did (`duplicateIds`, `tool/src/docx_ids.dart`);
 /// * and `fill({})`, data that names nothing, gives the input back:
@@ -234,7 +237,16 @@ List<String> _fill(
       data,
     ),
   );
-  problems.addAll(_partProblems(input, saved, template.tags, mainPart, data));
+  problems.addAll(
+    _partProblems(
+      input,
+      saved,
+      template.tags,
+      mainPart,
+      data,
+      hasContents: doc.body.tablesOfContents.isNotEmpty,
+    ),
+  );
   problems.addAll(duplicateIds(saved, template: input));
   return problems;
 }
@@ -588,8 +600,9 @@ List<String> _partProblems(
   Uint8List saved,
   List<DocxTemplateTag> tags,
   String mainPart,
-  Map<String, Object?> data,
-) {
+  Map<String, Object?> data, {
+  required bool hasContents,
+}) {
   String entry(String part) => part.startsWith('/') ? part.substring(1) : part;
   final Set<String> allowed = <String>{
     entry(mainPart),
@@ -663,6 +676,12 @@ List<String> _partProblems(
         d.endsWith(': added to the actual package')) {
       continue;
     }
+    if (hasContents &&
+        (part == 'word/settings.xml' || part == 'word/styles.xml')) {
+      inParts ??= readXlsxBytes(input);
+      outParts ??= readXlsxBytes(saved);
+      if (_contentsPartKept(inParts[part], outParts[part])) continue;
+    }
     final String? story = _storyOfRels(part);
     if (story != null && allowed.contains(story)) {
       inParts ??= readXlsxBytes(input);
@@ -693,6 +712,24 @@ List<String> _partProblems(
     problems.add('a part outside the allowed set: $d');
   }
   return problems;
+}
+
+/// Whether the settings or styles part [after] is [before] but for what a table
+/// of contents needs: `w:updateFields`, and styles [before] lacks.
+bool _contentsPartKept(Uint8List? before, Uint8List? after) {
+  if (before == null || after == null) return false;
+  final RegExp id = RegExp(r'\bw:styleId="([^"]*)"');
+  final String old = utf8.decode(before);
+  final Set<String?> ids = <String?>{
+    for (final RegExpMatch m in id.allMatches(old)) m[1],
+  };
+  String rest(String xml) => xml
+      .replaceAll(RegExp(r'<w:updateFields\b[^>]*/>'), '')
+      .replaceAllMapped(
+        RegExp(r'<w:style [^>]*>.*?</w:style>', dotAll: true),
+        (Match m) => ids.contains(id.firstMatch(m[0]!)?.group(1)) ? m[0]! : '',
+      );
+  return rest(old) == rest(utf8.decode(after));
 }
 
 /// A chart part of a document: `word/charts/chart{n}.xml`.
