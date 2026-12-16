@@ -153,13 +153,24 @@ void main() {
         builtInStyleXml('TOC3'),
         contains('<w:spacing w:after="100"/><w:ind w:left="480"/>'),
       );
+      // The indents of `contents_reference.docx`, 240 twips a level.
+      for (int level = 2; level <= 9; level++) {
+        expect(
+          builtInStyleXml('TOC$level'),
+          contains('<w:ind w:left="${240 * (level - 1)}"/>'),
+        );
+      }
       expect(DocxBuiltInStyle.toc9.name, 'toc 9');
       expect(DocxBuiltInStyle.tocHeading.name, 'TOC Heading');
+      // `TOC Heading` as the automatic designs of Word's gallery file have it.
       expect(
         builtInStyleXml('TOCHeading'),
-        allOf(
-          contains('<w:basedOn w:val="Heading1"/>'),
-          contains('<w:outlineLvl w:val="9"/>'),
+        endsWith(
+          ' w:type="paragraph" w:styleId="TOCHeading">'
+          '<w:name w:val="TOC Heading"/><w:basedOn w:val="Heading1"/>'
+          '<w:next w:val="Normal"/><w:uiPriority w:val="39"/>'
+          '<w:unhideWhenUsed/><w:qFormat/>'
+          '<w:pPr><w:outlineLvl w:val="9"/></w:pPr></w:style>',
         ),
       );
     });

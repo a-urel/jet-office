@@ -329,8 +329,11 @@ Map<String, String> _pageStyle(String id, String name) => <String, String>{
 
 /// An entry of level [level] in a table of contents.
 ///
-/// Level 1 is what `long.docx` has. The indent of the others is an estimate,
-/// 240 twips a level, as no file of the owner holds them yet (decision 0032).
+/// Level 1 is what `long.docx` has, where no gallery design touched it. The
+/// indent of the others, 240 twips a level, is what `contents_reference.docx`
+/// has. Their space after is level 1's: the levels in that file carry the look
+/// of the design it was made with (`Klasik`: bold, italic, other sizes and
+/// spaces), which is not taken.
 String _contentsEntry(int level) => _style(
   'paragraph',
   'TOC$level',
@@ -384,8 +387,11 @@ final Map<String, String> catalogStyleDefinitions = <String, String>{
         '<w:color w:val="467886" w:themeColor="hyperlink"/><w:u w:val="single"/>',
   ),
   for (int level = 1; level <= 9; level++) 'TOC$level': _contentsEntry(level),
-  // An estimate, as no file of the owner holds it yet (decision 0032): what
-  // matters is the outline level 9, which keeps it out of the table.
+  // As the automatic designs of Word's own gallery file have it. A document it
+  // is inserted in also gets the size, weight and spaces of the gallery's
+  // `Heading 1` written into it (`contents_reference.docx`), which are not
+  // taken, so a title follows the document's own heading. The outline level 9
+  // keeps it out of the table.
   'TOCHeading': _style(
     'paragraph',
     'TOCHeading',

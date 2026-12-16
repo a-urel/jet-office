@@ -1,9 +1,9 @@
 // Tests of what an update of a table of contents is made from (decision 0032,
 // point 3): the headings a table lists, their text and level, and the bookmark
 // each entry links to. What Word itself lists in the open cases (a heading in
-// a table cell, an empty one, a custom style's level) is an estimate until the
-// reference file is in. The documents are built in memory, so these tests run
-// on the web as well.
+// a table cell, an empty one, a custom style's level) is compared in
+// `table_of_contents_owner_test.dart`. The documents are built in memory, so
+// these tests run on the web as well.
 import 'dart:typed_data';
 
 import 'package:jet_office/jet_office.dart';

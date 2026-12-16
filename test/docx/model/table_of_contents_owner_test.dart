@@ -1,6 +1,11 @@
 // Reads the table of contents of the owner's `long.docx`, saved by Word for
-// Mac (decision 0032): 13 entries of level 1. VM only: it reads a file from
-// disk.
+// Mac (decision 0032): 13 entries of level 1, and compares the headings this
+// library finds in `contents_reference.docx` with the list Word made of them.
+// VM only: it reads files from disk.
+//
+// Until the owner puts the reference file among the fixtures, the environment
+// variable `JET_OFFICE_CONTENTS_REFERENCE` may name it; without either, its
+// tests are skipped.
 @TestOn('vm')
 library;
 
@@ -8,9 +13,27 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:jet_office/jet_office.dart';
+import 'package:jet_office/src/docx/docx_document.dart' show contentsSourceOf;
+import 'package:jet_office/src/docx/model/table_of_contents.dart'
+    show ContentsSource;
+import 'package:jet_office/src/docx/model/table_of_contents_edits.dart';
+import 'package:jet_office/src/docx/toc_instruction.dart';
 import 'package:test/test.dart';
 
 import '../../../tool/src/part_compare.dart';
+
+/// The reference file, or `null` when it is nowhere yet.
+File? _referenceFile() {
+  for (final String? path in <String?>[
+    'test/fixtures/owner/docx/contents_reference.docx',
+    Platform.environment['JET_OFFICE_CONTENTS_REFERENCE'],
+  ]) {
+    if (path != null && path.isNotEmpty && File(path).existsSync()) {
+      return File(path);
+    }
+  }
+  return null;
+}
 
 void main() {
   final Uint8List input = File(
@@ -51,4 +74,69 @@ void main() {
     expect(texts(), before);
     expect(comparePackages(input, doc.save().bytes), isEmpty);
   });
+
+  final File? reference = _referenceFile();
+  group(
+    'contents_reference.docx',
+    () {
+      DocxDocument open() => DocxDocument.open(reference!.readAsBytesSync());
+
+      test('Word lists six headings, over three levels', () {
+        final DocxTableOfContents table = open().body.tablesOfContents.single;
+        expect(table.instruction, r'TOC \o "1-3" \h \z \u');
+        expect(table.canUpdate, isTrue);
+        expect(
+          <(int?, String, String?, String?)>[
+            for (final DocxContentsEntry e in table.entries)
+              (e.level, e.text, e.pageText, e.anchor),
+          ],
+          <(int?, String, String?, String?)>[
+            (1, 'Giriş', '1', '_Toc248340757'),
+            (2, 'Amaç', '1', '_Toc248340758'),
+            (3, 'Ayrıntı', '1', '_Toc248340759'),
+            (1, 'İki satırlı başlık', '1', '_Toc248340760'),
+            (2, 'Tablodaki başlık', '1', '_Toc248340761'),
+            (2, 'Özel stilli başlık', '1', '_Toc248340762'),
+          ],
+        );
+      });
+
+      test('its headings give Word\'s own list, with Word\'s bookmarks', () {
+        final DocxDocument doc = open();
+        final ContentsSource source = contentsSourceOf(doc);
+        final DocxTableOfContents table = doc.body.tablesOfContents.single;
+        final List<DocxContentsEntry> entries = table.entries;
+        final List<ContentsHeading> headings = contentsHeadingsIn(
+          source,
+          parseTocInstruction(table.instruction)!,
+          doc.styles,
+        );
+        expect(
+          <(int?, String)>[
+            for (final ContentsHeading h in headings) (h.level, h.text),
+          ],
+          <(int?, String)>[
+            for (final DocxContentsEntry e in entries) (e.level, e.text),
+          ],
+        );
+        for (int i = 0; i < headings.length; i++) {
+          expect(headings[i].isShownBy(entries[i]), isTrue, reason: '$i');
+        }
+        // Without being told which names are in use, so the bookmarks are
+        // found in the headings themselves.
+        final ContentsBookmarks bookmarks = ContentsBookmarks(source);
+        expect(headings.map(bookmarks.nameFor), <String?>[
+          for (final DocxContentsEntry e in entries) e.anchor,
+        ]);
+        expect(
+          comparePackages(reference!.readAsBytesSync(), doc.save().bytes),
+          isEmpty,
+        );
+      });
+    },
+    skip: reference == null
+        ? 'contents_reference.docx is not here; name it in '
+              'JET_OFFICE_CONTENTS_REFERENCE'
+        : false,
+  );
 }

@@ -7,7 +7,8 @@
 ///
 /// Which paragraphs Word lists in the cases its documentation leaves open (a
 /// heading in a table cell, one without text, a level that comes from a custom
-/// style) is an estimate until it is compared with a file Word wrote.
+/// style) is compared with `contents_reference.docx`, a file Word for Mac
+/// wrote, in `test/docx/model/table_of_contents_owner_test.dart`.
 library;
 
 import '../../opc/ooxml.dart' show Ns;
