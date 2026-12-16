@@ -16,7 +16,6 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
-
 import '../../support/read_xlsx.dart';
 import 'docx_builder.dart';
 import 'localized_document.dart' show styleXml;
@@ -244,12 +243,19 @@ const List<String> d8Stories = <String>['1 footer: Sayfa {PAGE}'];
 ///   which it keeps.
 ///
 /// `fillDocxData()` fills it.
-Uint8List d8Template() => _docx(
+Uint8List d8Template() => _template(r'TOC \o "1-3" \h \z \u');
+
+/// [d8Template] with a table the library does not update: its instruction has
+/// a `\t`.
+Uint8List d8TemplateWithOwnStyle() =>
+    _template(r'TOC \o "1-3" \h \z \t "Özel Başlık;1"');
+
+Uint8List _template(String instruction) => _docx(
   <String>[
     _line('HİZMET SÖZLEŞMESİ – {{firma.unvan}}'),
     _inControl(
       341670210,
-      _table(r'TOC \o "1-3" \h \z \u', <(int, String, int, int)>[
+      _table(instruction, <(int, String, int, int)>[
         (1, 'Taraflar: {{musteri.ad}}', 0, 2),
         (1, '{{baslik}}', 1, 3),
         (2, '{{ad}}', 2, 3),

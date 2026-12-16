@@ -362,6 +362,23 @@ void main() {
       expect(names(output), keep.toList()..sort());
     });
 
+    test('round-trips the D8 fixtures: exit 0 and their outputs', () {
+      final Set<String> keep = <String>{
+        for (final DocxFixture f in docxFixtures())
+          if (f.name.startsWith('d8_')) '${f.name}.docx',
+      };
+      writeOnly(dir, keep);
+      final Directory output = Directory('${temp.path}/out');
+      final StringBuffer out = StringBuffer();
+      final int code = roundTripDocx(
+        <String>[dir.path, output.path],
+        out: out,
+        err: StringBuffer(),
+      );
+      expect(code, 0, reason: '$out');
+      expect(names(output), keep.toList()..sort());
+    });
+
     test('out-of-order properties round-trip: exit 0, the same bytes', () {
       final Uint8List input = buildDocx(
         document:

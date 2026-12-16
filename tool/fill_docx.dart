@@ -73,9 +73,14 @@
 ///   workbook, chart style and colour parts), their `Override`s and the
 ///   `Default` for `xlsx`. Nothing else may change: no media or chart part
 ///   that was there, no comments part (copies share them), no other part.
-///   In a document with a table of contents (D8) the settings part may also
-///   gain or lose `w:updateFields`, and the styles part may gain styles, both
-///   keeping everything else as it was;
+///   When the fill changed a heading of a table of contents (D8) the
+///   settings part may also gain or lose `w:updateFields`, and the styles part
+///   may gain styles, both keeping everything else as it was;
+/// * the entries of every table of contents the library can update are the
+///   headings of the filled document, so making them anew changes nothing. A
+///   table the fill warned about (`templateContentsNotUpdated`, or
+///   `templateLimitExceeded` with its instruction) may be behind, and so may
+///   one whose headings the fill did not change;
 /// * the saved story parts write no drawing, revision or content control id
 ///   more often than the input did (`duplicateIds`, `tool/src/docx_ids.dart`);
 /// * and `fill({})`, data that names nothing, gives the input back:
@@ -237,6 +242,20 @@ List<String> _fill(
       data,
     ),
   );
+  final List<DocxTableOfContents> tables = doc.body.tablesOfContents;
+  final bool contentsChanged;
+  try {
+    final DocxDocument before = DocxDocument.open(input);
+    contentsChanged =
+        _contentsWarned(result).isNotEmpty ||
+        '${_entriesOf(before.body.tablesOfContents)}' !=
+            '${_entriesOf(tables)}';
+    problems.addAll(
+      _contentsProblems(before, DocxDocument.open(saved), result),
+    );
+  } on Object catch (e) {
+    return <String>[...problems, 'reading the contents tables failed: $e'];
+  }
   problems.addAll(
     _partProblems(
       input,
@@ -244,10 +263,64 @@ List<String> _fill(
       template.tags,
       mainPart,
       data,
-      hasContents: doc.body.tablesOfContents.isNotEmpty,
+      contentsChanged: contentsChanged,
     ),
   );
   problems.addAll(duplicateIds(saved, template: input));
+  return problems;
+}
+
+/// What each entry of each of [tables] holds.
+List<List<(int?, String, String?, String?)>> _entriesOf(
+  List<DocxTableOfContents> tables,
+) => <List<(int?, String, String?, String?)>>[
+  for (final DocxTableOfContents t in tables)
+    <(int?, String, String?, String?)>[
+      for (final DocxContentsEntry e in t.entries)
+        (e.level, e.text, e.anchor, e.pageText),
+    ],
+];
+
+/// The instructions of the contents tables the fill of [result] left as they
+/// were though their headings changed. It asks Word to update these too.
+Set<String> _contentsWarned(DocxResult result) => <String>{
+  for (final DocxWarning w in result.warnings)
+    if (w.code == DocxWarningCode.templateContentsNotUpdated ||
+        (w.code == DocxWarningCode.templateLimitExceeded &&
+            (w.detail?.startsWith('TOC') ?? false)))
+      ?w.detail,
+};
+
+/// The problems of the contents tables of [after], the filled document, whose
+/// template is [before]: one whose entries are not its headings, unless
+/// [result] warned about it or the fill changed none of them. Both documents
+/// are for this alone: it makes their entries anew.
+List<String> _contentsProblems(
+  DocxDocument before,
+  DocxDocument after,
+  DocxResult result,
+) {
+  final Set<String> warned = _contentsWarned(result);
+  final List<DocxTableOfContents> old = before.body.tablesOfContents;
+  final List<DocxTableOfContents> tables = after.body.tablesOfContents;
+  // The entries a table gets, as (level, text): what its headings are.
+  List<(int?, String)> headings(DocxTableOfContents t) => <(int?, String)>[
+    for (final DocxContentsEntry e in t.entries) (e.level, e.text),
+  ];
+  final List<String> problems = <String>[];
+  for (final (int i, DocxTableOfContents t) in tables.indexed) {
+    if (!t.canUpdate || warned.contains(t.instruction)) continue;
+    final String had = '${headings(t)}';
+    if (!t.updateEntries() || '${headings(t)}' == had) continue;
+    if (old.length == tables.length && old[i].canUpdate) {
+      old[i].updateEntries();
+      if ('${headings(old[i])}' == '${headings(t)}') continue;
+    }
+    problems.add(
+      'the entries of the contents table ${t.instruction} are not its '
+      'headings: $had for ${headings(t)}',
+    );
+  }
   return problems;
 }
 
@@ -601,7 +674,7 @@ List<String> _partProblems(
   List<DocxTemplateTag> tags,
   String mainPart,
   Map<String, Object?> data, {
-  required bool hasContents,
+  required bool contentsChanged,
 }) {
   String entry(String part) => part.startsWith('/') ? part.substring(1) : part;
   final Set<String> allowed = <String>{
@@ -676,7 +749,7 @@ List<String> _partProblems(
         d.endsWith(': added to the actual package')) {
       continue;
     }
-    if (hasContents &&
+    if (contentsChanged &&
         (part == 'word/settings.xml' || part == 'word/styles.xml')) {
       inParts ??= readXlsxBytes(input);
       outParts ??= readXlsxBytes(saved);

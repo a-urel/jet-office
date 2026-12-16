@@ -11,8 +11,8 @@
 /// for the main part, and [encodedStoryDifferences] for the header and footer
 /// parts, and [encodedPropertiesDifferences] for the document properties
 /// parts. [readTypedProperties] reads every typed property of every paragraph,
-/// run, picture, hyperlink, bookmark, style, list level, section and story and
-/// the document properties, so a value the model cannot read throws here and
+/// run, picture, hyperlink, bookmark, table of contents, style, list level,
+/// section and story and the document properties, so a value the model cannot read throws here and
 /// not in a user's program.
 ///
 /// Used by `tool/round_trip_docx.dart` and by the round-trip tests
@@ -345,7 +345,8 @@ Map<String, bool> _storyParts(Map<String, Uint8List> entries) {
 /// story it has as its own, of the document defaults and each style, of
 /// each level of each abstract list definition, and the document properties.
 /// The typed members of each picture, chart, hyperlink and bookmark count
-/// too. Returns how many were set.
+/// too, and what each entry of each table of contents holds. Returns how many
+/// were set.
 ///
 /// A value the model cannot read throws. The styles, numbering and settings
 /// parts and every story a section names are loaded by this.
@@ -354,6 +355,19 @@ int readTypedProperties(DocxDocument doc) {
   set += _count(<Object?>[doc.evenAndOddHeaders ? true : null]);
   for (final DocxSection section in doc.sections) {
     set += _section(section);
+  }
+  set += _count(<Object?>[doc.updateFieldsOnOpen ? true : null]);
+  for (final DocxTableOfContents table in doc.body.tablesOfContents) {
+    set += _count(<Object?>[
+      table.instruction,
+      table.canUpdate ? true : null,
+      for (final DocxContentsEntry e in table.entries) ...<Object?>[
+        e.text,
+        e.level,
+        e.anchor,
+        e.pageText,
+      ],
+    ]);
   }
   final DocxStyles styles = doc.styles;
   set += _paragraph(styles.defaults.paragraphProperties);

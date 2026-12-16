@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 
 import '../../tool/fill_docx.dart';
 import '../../tool/src/text_compare.dart' show docxFullText, docxStoriesText;
+import '../docx/support/d8_documents.dart' show d8TemplateWithOwnStyle;
 import '../docx/support/docx_builder.dart' show buildZip, rewriteDocxPart;
 import '../docx/support/t3_documents.dart';
 import '../docx/support/template_documents.dart';
@@ -291,6 +292,66 @@ void main() {
         1,
       );
       expect(out.toString(), contains('word/settings.xml'));
+    });
+
+    test('reports an entry that is not its heading', () {
+      put('contents.docx', template());
+      final StringBuffer out = StringBuffer();
+      expect(
+        run(
+          out: out,
+          // The first time the company stands in the part is in its entry.
+          corruptForTest: (String name, Uint8List saved) => rewriteDocxPart(
+            saved,
+            'word/document.xml',
+            (String xml) => xml.replaceFirst('Acme A.Ş.', 'Başka A.Ş.'),
+          ),
+        ),
+        1,
+      );
+      expect(out.toString(), contains('are not its headings'));
+      expect(out.toString(), contains('Başka A.Ş.'));
+    });
+
+    test('one that was behind and whose headings stay: exit 0, and a setting '
+        'that changes then is a problem', () {
+      // Outside the headings: the fill changes none of them.
+      final DocxDocument plain = DocxDocument();
+      final DocxParagraph heading = plain.body.addParagraph('Eski')
+        ..style = plain.styles.ensure(DocxBuiltInStyle.heading1);
+      plain.body
+        ..addParagraph('{{firma.unvan}}')
+        ..insertTableOfContents(0, askWordToUpdate: false);
+      (heading.inlines.whereType<DocxRun>().single).text = 'Yeni';
+      put('behind.docx', plain.save().bytes);
+      final StringBuffer out = StringBuffer();
+      expect(run(out: out), 0, reason: out.toString());
+      expect(
+        run(
+          out: out,
+          corruptForTest: (String name, Uint8List saved) {
+            final DocxDocument changed = DocxDocument.open(saved)
+              ..updateFieldsOnOpen = true;
+            return changed.save().bytes;
+          },
+        ),
+        1,
+      );
+      expect(out.toString(), contains('word/settings.xml'));
+    });
+
+    test('a table the library does not update keeps its entries, with the '
+        'warning: exit 0', () {
+      put('word.docx', d8TemplateWithOwnStyle());
+      final StringBuffer out = StringBuffer();
+      expect(run(out: out), 0, reason: out.toString());
+      final DocxDocument doc = DocxDocument.open(
+        File('${output.path}/word.docx').readAsBytesSync(),
+      );
+      expect(
+        doc.body.tablesOfContents.single.entries.first.text,
+        'Taraflar: {{musteri.ad}}',
+      );
     });
 
     test('reports a style the template had changed', () {

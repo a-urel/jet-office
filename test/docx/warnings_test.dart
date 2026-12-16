@@ -504,12 +504,12 @@ void main() {
     });
 
     test(
-      'fifteen template codes',
+      'sixteen template codes',
       () => expect(
         DocxWarningCode.values.where(
           (DocxWarningCode c) => c.name.startsWith('template'),
         ),
-        hasLength(15),
+        hasLength(16),
       ),
     );
   });
