@@ -1046,7 +1046,15 @@ int docxEditControls(List<DocxBlock> blocks) {
     } else if (list && c.items.isNotEmpty) {
       final DocxContentControlItem item = c.items.last;
       c.selectItem(item.text);
-      check(c, true, 'selectItem');
+      // Another item may have this one's text as its value.
+      check(
+        c,
+        c.items.any(
+          (DocxContentControlItem i) =>
+              i.text == c.text && (i.text == item.text || i.value == item.text),
+        ),
+        'selectItem',
+      );
     } else if (type == DocxContentControlType.dropDownList) {
       try {
         c.selectItem('x');

@@ -1,5 +1,6 @@
 /// The fixtures of milestone D7 (content controls, decision 0030): a document
-/// with a control of every kind in every place (`d7_controls`), the controls
+/// with each of the seven control kinds that have a value, and a control in
+/// every place one stands (`d7_controls`), the controls
 /// the model makes, each kind as made and edited (`d7_built`), and a Turkish
 /// form whose controls are template placeholders, unfilled and filled
 /// (`d7_template`, `d7_template_filled`).

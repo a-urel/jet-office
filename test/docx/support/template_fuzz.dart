@@ -470,6 +470,10 @@ Map<String, Object?> _data() =>
       ]
       ..['kotu'] = OfficeImage(Uint8List(3));
 
+/// [template] filled with the fuzz's data and options.
+DocxResult fillFuzzTemplate(DocxTemplate template) =>
+    template.fill(_data(), options: _options);
+
 /// Opens [bytes] as a template, reads every tag, fills it with
 /// the invoice and contract data (and `a`) and with data that names nothing, and checks
 /// both.
@@ -507,7 +511,7 @@ void exerciseTemplate(Uint8List bytes, {bool exact = false}) {
     tag.problem?.name;
     tag.depth.isNegative;
   }
-  final DocxResult filled = template.fill(_data(), options: _options);
+  final DocxResult filled = fillFuzzTemplate(template);
   _render(filled.warnings);
   final List<String> twice = duplicateIds(filled.bytes, template: bytes);
   if (twice.isNotEmpty) {

@@ -6,7 +6,8 @@
 /// ```
 ///
 /// - The four `d7_*` fixtures, as `tool/write_fixtures.dart` writes them:
-///   `d7_controls.docx` (a control of every kind in every place),
+///   `d7_controls.docx` (each of the seven kinds that have a value, and a
+///   control in every place one stands),
 ///   `d7_built.docx` (the controls the model makes), `d7_template.docx` and
 ///   `d7_template_filled.docx` (a form whose controls are placeholders, before
 ///   and after the fill).

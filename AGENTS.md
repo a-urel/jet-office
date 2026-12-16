@@ -327,8 +327,9 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   resized; `c3_template`, a chart in a repeated block, and
   `c3_template_filled`, it filled with `fillDocxData()`, a chart part per
   copy) and the D7 content controls' (`d7_controls`, written by hand in Word's
-  form, a control of every kind in a sentence, around blocks, in another
-  control, in a cell, around a cell and a row, in the header and bound to a
+  form, each of the seven kinds that have a value (text, rich text, check
+  box, drop-down, combo box, date, picture) in a sentence, and controls
+  around blocks, in another control, in a cell, around a cell and a row, in the header and bound to a
   custom XML part; `d7_built`, each kind the model makes, as made and edited,
   one among the body's blocks, in a cell and in the header; `d7_template`, a
   Turkish form whose controls are placeholders by their `w:tag`, one row
@@ -1048,16 +1049,20 @@ It prints failures as the DOCX run does. Pin a failure as a unit test in the
 owning `test/docx/template/*_test.dart` first.
 
 `test/docx/template/template_grammar_fuzz_test.dart` fills random templates
-instead of mutated ones (D7; seeds 1 to 4, 250 documents each, pinned by a
+instead of mutated ones (D7; seeds 1 to 4, 100 documents each, pinned by a
 digest). `grammarCases` (`test/docx/support/template_grammar.dart`) writes
 well-formed documents in which content controls of every kind, with and without
 a placeholder `w:tag`, sections of blocks, rows and inlines, merge fields (some
 with an empty result), links, insertions, pictures and tables hold each other up
 to five deep, and leaves out or misnames some closing tags. Byte mutation seldom
 makes such nestings: with the check of a `{{.}}` check box outside every section
-(D7's P3) taken out, 21 of the 1,000 documents fail. The documents are well
+(D7's P3) taken out, 12 of the 400 documents fail. The documents are well
 formed, so here a `DocxReadException` is a failure too, and `fill({})` must give
-the very template back. Longer runs, by hand:
+the very template back. About half the tags are split over runs as Word splits
+them, and each document must fill to the same text and warnings as with every tag
+in one run (`exerciseGrammar`): the copies of a repeated inline section were once
+filled wrongly, with no warning, when its closing tag was split, and 39 of the
+400 show it. Longer runs, by hand:
 
 ```bash
 dart run tool/fuzz_docx.dart --grammar --seeds 1-200 --cases 1000

@@ -988,46 +988,49 @@ void main() {
       }
     });
 
-    test('d7_controls holds a control of every kind, each with its title', () {
-      final Map<String?, DocxContentControl> controls = byTitle(
-        open('d7_controls'),
-      );
-      expect(
-        controls.map(
-          (String? title, DocxContentControl c) =>
-              MapEntry<String?, DocxContentControlType>(title, c.type),
-        ),
-        <String?, DocxContentControlType>{
-          'Düz metin': DocxContentControlType.plainText,
-          'İki satır': DocxContentControlType.plainText,
-          'Zengin metin': DocxContentControlType.richText,
-          'İşaretli kutu': DocxContentControlType.checkBox,
-          'Boş kutu': DocxContentControlType.checkBox,
-          'Açılır liste': DocxContentControlType.dropDownList,
-          'Birleşik kutu': DocxContentControlType.comboBox,
-          'Tarih': DocxContentControlType.date,
-          'Resim': DocxContentControlType.picture,
-          'Kilitli': DocxContentControlType.plainText,
-          'İstem': DocxContentControlType.plainText,
-          'Etiketli': DocxContentControlType.plainText,
-          'Dış': DocxContentControlType.richText,
-          'İç': DocxContentControlType.plainText,
-          'Blok': DocxContentControlType.richText,
-          'İç blok': DocxContentControlType.richText,
-          'Hücre içi': DocxContentControlType.plainText,
-          'Hücre bloğu': DocxContentControlType.richText,
-          'Bağlı': DocxContentControlType.plainText,
-          'Üst bilgi': DocxContentControlType.plainText,
-        },
-      );
-      expect(controls['İstem']!.isShowingPlaceholder, isTrue);
-      expect(controls['Bağlı']!.isBound, isTrue);
-      expect(
-        controls['Kilitli']!.lock,
-        DocxContentControlLock.controlAndContent,
-      );
-      expect(controls['Tarih']!.date, DateTime.utc(2026, 12, 15));
-    });
+    test(
+      'd7_controls holds the seven kinds with a value, each with its title',
+      () {
+        final Map<String?, DocxContentControl> controls = byTitle(
+          open('d7_controls'),
+        );
+        expect(
+          controls.map(
+            (String? title, DocxContentControl c) =>
+                MapEntry<String?, DocxContentControlType>(title, c.type),
+          ),
+          <String?, DocxContentControlType>{
+            'Düz metin': DocxContentControlType.plainText,
+            'İki satır': DocxContentControlType.plainText,
+            'Zengin metin': DocxContentControlType.richText,
+            'İşaretli kutu': DocxContentControlType.checkBox,
+            'Boş kutu': DocxContentControlType.checkBox,
+            'Açılır liste': DocxContentControlType.dropDownList,
+            'Birleşik kutu': DocxContentControlType.comboBox,
+            'Tarih': DocxContentControlType.date,
+            'Resim': DocxContentControlType.picture,
+            'Kilitli': DocxContentControlType.plainText,
+            'İstem': DocxContentControlType.plainText,
+            'Etiketli': DocxContentControlType.plainText,
+            'Dış': DocxContentControlType.richText,
+            'İç': DocxContentControlType.plainText,
+            'Blok': DocxContentControlType.richText,
+            'İç blok': DocxContentControlType.richText,
+            'Hücre içi': DocxContentControlType.plainText,
+            'Hücre bloğu': DocxContentControlType.richText,
+            'Bağlı': DocxContentControlType.plainText,
+            'Üst bilgi': DocxContentControlType.plainText,
+          },
+        );
+        expect(controls['İstem']!.isShowingPlaceholder, isTrue);
+        expect(controls['Bağlı']!.isBound, isTrue);
+        expect(
+          controls['Kilitli']!.lock,
+          DocxContentControlLock.controlAndContent,
+        );
+        expect(controls['Tarih']!.date, DateTime.utc(2026, 12, 15));
+      },
+    );
 
     test('d7_controls keeps its custom XML part, and a written bound control '
         'lets go of it', () {

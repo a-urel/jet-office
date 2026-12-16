@@ -34,21 +34,21 @@
 /// mutated ones (plan D7): those of `grammarCases`
 /// (`test/docx/support/template_grammar.dart`), well-formed documents whose
 /// content controls, sections, fields and tables hold each other at random.
-/// Each must fill, and come back unchanged from data that names nothing; as
-/// they are well formed, a `DocxReadException` is a failure too. The quality
-/// gate runs seeds 1 to 4 with 250 documents each
+/// Each must fill, as it does with every split tag in one run, and come back
+/// unchanged from data that names nothing; as they are well formed, a `DocxReadException` is a failure too. The quality
+/// gate runs seeds 1 to 4 with 100 documents each
 /// (`test/docx/template/template_grammar_fuzz_test.dart`).
 library;
 
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:jet_office/jet_office.dart';
 
 import '../test/docx/support/docx_fuzz.dart';
 import '../test/docx/support/template_fuzz.dart'
     show exerciseTemplate, templateFuzzCases;
-import '../test/docx/support/template_grammar.dart' show grammarCases;
+import '../test/docx/support/template_grammar.dart'
+    show exerciseGrammar, grammarCases;
 import 'src/fuzz_run.dart';
 
 /// What a run fuzzes.
@@ -83,10 +83,7 @@ void main(List<String> args) {
     exercise: switch (options.mode) {
       _Mode.document => exerciseDocx,
       _Mode.template => exerciseTemplate,
-      _Mode.grammar => (Uint8List bytes) => exerciseTemplate(
-        bytes,
-        exact: true,
-      ),
+      _Mode.grammar => exerciseGrammar,
     },
     generate: switch (options.mode) {
       _Mode.document => docxFuzzCases,

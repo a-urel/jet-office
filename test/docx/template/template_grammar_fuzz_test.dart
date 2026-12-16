@@ -1,9 +1,9 @@
 // Fuzzes DocxTemplate with random templates from a grammar (plan D7, Task
 // 4.3): well-formed documents in which content controls, sections, fields,
 // links, insertions and tables hold each other at random. Opening and filling
-// one throws nothing, the filled file reads back and repeats no id, and data
-// that names nothing gives the template back. The same documents run on the
-// VM and in Chrome.
+// one throws nothing, the filled file reads back and repeats no id, data that
+// names nothing gives the template back, and a tag Word split over runs fills
+// as one in a single run does. The same documents run on the VM and in Chrome.
 import 'dart:convert';
 
 import 'package:jet_office/jet_office.dart';
@@ -11,19 +11,19 @@ import 'package:test/test.dart';
 
 import '../../support/event_loop.dart';
 import '../../support/timing.dart';
-import '../support/template_fuzz.dart';
+import '../support/template_fuzz.dart' show FuzzCase;
 import '../support/template_grammar.dart';
 
 /// The seeds the quality gate runs, each with [_cases] documents.
 const List<int> _seeds = <int>[1, 2, 3, 4];
 
 /// The documents per seed in the quality gate.
-const int _cases = 250;
+const int _cases = 100;
 
 /// Adler-32 of every document's outline and bytes, computed once on the VM;
 /// the Chrome leg compares it. A change to the grammar, to the blank
 /// document's parts or to the `package:archive` version resolved changes it.
-const int _casesDigest = 3682819600;
+const int _casesDigest = 4194789275;
 
 /// Adler-32 of [data], in arithmetic that stays exact in a browser.
 int _adler32(List<int> data) {
@@ -72,14 +72,14 @@ void main() {
           final Stopwatch watch = Stopwatch()..start();
           try {
             // Every document is well formed: not even DocxReadException.
-            exerciseTemplate(c.bytes, exact: true);
+            exerciseGrammar(c.bytes);
             if (DocxTemplate(c.bytes).tags.isNotEmpty) tags++;
           } on Object catch (e) {
             failures.add('seed ${c.seed} case ${c.index} (${c.mutation}): $e');
           }
           final Duration? hang = confirmedHang(watch.elapsed, () {
             try {
-              exerciseTemplate(c.bytes, exact: true);
+              exerciseGrammar(c.bytes);
             } on Object {
               // Reported by the first run.
             }

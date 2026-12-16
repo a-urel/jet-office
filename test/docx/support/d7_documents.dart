@@ -2,8 +2,9 @@
 /// hand in the form Word for Mac gives content controls: the owner's
 /// `content_controls_reference.docx` is the source of every `w:sdt` here.
 ///
-/// [d7ControlsDocx] holds a control of every kind in every place: in a
-/// sentence, around paragraphs, in another control, in a cell, around a cell
+/// [d7ControlsDocx] holds the seven kinds that have a value (text, rich text,
+/// check box, drop-down, combo box, date, picture) in sentences, a repeating
+/// section, and a control in every place one stands: in a sentence, around paragraphs, in another control, in a cell, around a cell
 /// and around rows, in a header, and bound to a custom XML part.
 /// [d7Template] is a Turkish form whose controls are placeholders, their
 /// `w:tag` a value tag.
@@ -155,7 +156,8 @@ Uint8List _package({
   });
 }
 
-/// The document of `d7_controls`: one control of every kind, each told apart
+/// The document of `d7_controls`: one control of each of the seven kinds
+/// that have a value and a repeating section, each told apart
 /// by its title, and one in every place a control stands.
 ///
 /// * In sentences: plain text of one line and of two, rich text with a bold

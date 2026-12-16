@@ -12,17 +12,24 @@
 /// [grammarCases] gives the cases of a seed, each a `FuzzCase`, so
 /// `test/docx/template/template_grammar_fuzz_test.dart` and
 /// `tool/fuzz_docx.dart --grammar` run them as they run the mutations, through
-/// `exerciseTemplate`. The documents are stored, not deflated, so a seed gives
-/// the same ones on the VM and in a browser.
+/// [exerciseGrammar]: `exerciseTemplate`, and the template must fill as the
+/// same one does with every tag in one run ([withWholeTags]). The documents are
+/// stored, not deflated, so a seed gives the same ones on the VM and in a
+/// browser.
 library;
 
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:jet_office/jet_office.dart';
 import 'package:jet_office/src/opc/ooxml.dart' show Ns;
 
 import '../../support/fuzz_mutations.dart';
+import '../../support/read_xlsx.dart';
+import '../../xlsx/read/support/zip_builder.dart';
 import 'docx_fuzz.dart' show docxRebuildStored;
 import 'template_documents.dart';
+import 'template_fuzz.dart' show exerciseTemplate, fillFuzzTemplate;
 
 /// The names of value tags and of control placeholders: texts, a date, a
 /// number, a check, an item, a picture, lists, the section's own item, a name
@@ -78,6 +85,77 @@ Iterable<FuzzCase> grammarCases(int seed, int count) sync* {
   }
 }
 
+/// Runs `exerciseTemplate` on [bytes], a document of [grammarCases], and throws
+/// a [StateError] when its body or header shows another text once filled, or
+/// warns of other things, than the same document with each tag in one run: how
+/// Word split a tag changes nothing a reader sees.
+void exerciseGrammar(Uint8List bytes) {
+  exerciseTemplate(bytes, exact: true);
+  final List<String> split = _filledTexts(bytes);
+  final List<String> whole = _filledTexts(withWholeTags(bytes));
+  for (int i = 0; i < split.length; i++) {
+    if (split[i] != whole[i]) {
+      throw StateError(
+        'split tags fill to ${split[i]}, whole ones ${whole[i]}',
+      );
+    }
+  }
+}
+
+/// [bytes], a document of [grammarCases], with each split tag in one run.
+Uint8List withWholeTags(Uint8List bytes) =>
+    buildZipOrdered(<(String, List<int>)>[
+      for (final MapEntry<String, Uint8List> e in readXlsxBytes(bytes).entries)
+        (
+          e.key,
+          _stories.contains(e.key)
+              ? utf8.encode(
+                  _splitTags.entries.fold(
+                    utf8.decode(e.value),
+                    (String xml, MapEntry<String, String> tag) =>
+                        xml.replaceAll(tag.key, tag.value),
+                  ),
+                )
+              : e.value,
+        ),
+    ], store: true);
+
+/// The parts of a document of the grammar that hold tags.
+const List<String> _stories = <String>['word/document.xml', 'word/header1.xml'];
+
+/// Every tag the grammar writes, split and in one run.
+final Map<String, String> _splitTags = <String, String>{
+  for (final String tag in <String>[
+    for (final String name in _values) '{{$name}}',
+    for (final String name in _sections)
+      for (final String sigil in const <String>['#', '^', '/'])
+        '{{$sigil$name}}',
+  ])
+    wordSplitTag(tag): templateRun(tag),
+};
+
+/// What each part of [_stories] shows once [bytes] is filled, opaque content
+/// too, then the codes of the warnings, but for the one about a mark a repeat
+/// leaves out: a split tag holds a bookmark of Word's.
+List<String> _filledTexts(Uint8List bytes) {
+  final DocxResult filled = fillFuzzTemplate(DocxTemplate(bytes));
+  final Map<String, Uint8List> parts = readXlsxBytes(filled.bytes);
+  return <String>[
+    for (final String name in _stories)
+      <String>[
+        for (final RegExpMatch m in RegExp(
+          '<w:t(?: [^>]*)?>([^<]*)</w:t>|</w:p>|<w:p/>|<(w:drawing)>',
+        ).allMatches(utf8.decode(parts[name]!)))
+          m[1] ?? (m[2] == null ? '\n' : '<${m[2]}>'),
+      ].join(),
+    <String>[
+      for (final DocxWarning w in filled.warnings)
+        if (w.code != DocxWarningCode.templateRepeatDroppedAnnotation)
+          w.code.name,
+    ].join(' '),
+  ];
+}
+
 /// `templateDocx` with the picture the body's drawings name.
 Uint8List templateWithPicture({required String body, required String header}) =>
     templateDocx(body: body, header: header, picture: true);
@@ -122,8 +200,8 @@ final class _Grammar {
         final String name = _of(_sections);
         return _piece('#$name', () {
           final String held = blocks(depth + 1);
-          return '${_paragraph(_run(_opener(name)))}$held'
-              '${_closer(name, (String tag) => _paragraph(_run(tag)))}';
+          return '${_paragraph(_tag(_opener(name)))}$held'
+              '${_closer(name, (String tag) => _paragraph(_tag(tag)))}';
         });
       case 7 || 8:
         return _control(() => '${blocks(depth + 1)}<w:p/>');
@@ -159,8 +237,8 @@ final class _Grammar {
       '<w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>',
     );
     for (int r = 0; r < rows; r++) {
-      final String first = repeated && r == 0 ? _run(_opener(name)) : '';
-      final String last = repeated && r == rows - 1 ? _closer(name, _run) : '';
+      final String first = repeated && r == 0 ? _tag(_opener(name)) : '';
+      final String last = repeated && r == rows - 1 ? _closer(name, _tag) : '';
       final String cells =
           '<w:tc><w:tcPr/>${_paragraph(first + _inlines(depth + 1))}</w:tc>'
           '<w:tc><w:tcPr/>${_one(3) ? blocks(depth + 1) : ''}'
@@ -194,7 +272,7 @@ final class _Grammar {
       case 1 || 2:
         final String name = _of(_values);
         outline.write('{$name}');
-        return _one(2) ? wordSplitTag('{{$name}}') : _run('{{$name}}');
+        return _tag('{{$name}}');
       case 3:
         final String result = _one(2) ? '' : '«Ad»';
         final String name = _of(const <String>['Ad', 'yok', 'Tarih', 'a']);
@@ -213,9 +291,9 @@ final class _Grammar {
       case 8 || 9:
         final String name = _of(_sections);
         return _piece('#$name', () {
-          final String open = _run(_opener(name));
+          final String open = _tag(_opener(name));
           final String held = _inlines(depth + 1);
-          return '$open$held${_closer(name, _run)}';
+          return '$open$held${_closer(name, _tag)}';
         });
       case 10:
         return _piece(
@@ -236,6 +314,9 @@ final class _Grammar {
   }
 
   String _run(String text) => templateRun(text);
+
+  /// [tag] in one run, or in several as Word may split it.
+  String _tag(String tag) => _one(2) ? wordSplitTag(tag) : _run(tag);
 
   /// A control of a random kind around what [content] gives. Two in three
   /// have a tag, most of them a placeholder; one in four shows its prompt and
