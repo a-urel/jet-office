@@ -24,7 +24,9 @@ import '../xml/xml_pull_reader.dart';
 import '../xml/xml_writer.dart';
 import '../zip/archive_adapter.dart';
 import 'content_types.dart';
+import 'number_tally.dart';
 import 'relationships.dart';
+import 'visit_count.dart';
 
 export 'relationships.dart' show OpcRelationship;
 
@@ -198,9 +200,19 @@ final class OpcPackage {
   final Map<String, List<OpcRelationship>> _peeked =
       <String, List<OpcRelationship>>{};
 
+  // How many parts live in each folder, at any depth, by lower-cased name
+  // without slashes at its ends; `null` until [isNewPartName] asks.
+  Map<String, int>? _folders;
+  // The numbers the parts below a folder end their names with, by the folder
+  // [highestNumberBelow] was asked about.
+  final Map<String, NumberTally> _numbers = <String, NumberTally>{};
+
   /// The names of the parts, in original ZIP order, then added parts in the
   /// order they were added. Absolute, as stored.
-  Iterable<String> get partNames => _parts.values.map((_Part p) => p.name);
+  Iterable<String> get partNames => _parts.values.map((_Part p) {
+    visits++;
+    return p.name;
+  });
 
   /// The lower-cased absolute names that have a content type override, in
   /// file order. A name need not belong to a part.
@@ -396,13 +408,93 @@ final class OpcPackage {
     if (_parts.containsKey(key)) {
       return false;
     }
-    final String below = '$key/';
-    for (final String other in _parts.keys) {
-      if (other.startsWith(below) || key.startsWith('$other/')) {
-        return false;
+    // A part below it, or a part it would be below.
+    return !_folderCounts().containsKey(key) &&
+        !_foldersOf(key).any(_parts.containsKey);
+  }
+
+  /// The folders the lower-cased part name [key] is in, at any depth: each
+  /// beginning of it that a `/` follows.
+  static Iterable<String> _foldersOf(String key) sync* {
+    for (int at = key.indexOf('/'); at >= 0; at = key.indexOf('/', at + 1)) {
+      yield key.substring(0, at);
+    }
+  }
+
+  Map<String, int> _folderCounts() {
+    final Map<String, int>? known = _folders;
+    if (known != null) return known;
+    final Map<String, int> folders = _folders = <String, int>{};
+    for (final String key in _parts.keys) {
+      visits++;
+      for (final String folder in _foldersOf(key)) {
+        folders[folder] = (folders[folder] ?? 0) + 1;
       }
     }
-    return true;
+    return folders;
+  }
+
+  static final RegExp _trailingNumber = RegExp(r'(\d+)\.[^/.]*$');
+
+  /// The number [name] ends with before its extension (`image7.png` is 7);
+  /// `null` for none, or one too large to read.
+  static int? _numberOf(String name) =>
+      int.tryParse(_trailingNumber.firstMatch(name)?.group(1) ?? '');
+
+  /// The highest number a part below [folder] (lower case, such as
+  /// `xl/media`), at any depth, ends its name with before its extension
+  /// (`image7.png` is 7), or 0 when there is none.
+  ///
+  /// The first call for a folder walks the parts; the package keeps the
+  /// answer true from then on.
+  int highestNumberBelow(String folder) {
+    NumberTally? tally = _numbers[folder];
+    if (tally == null) {
+      tally = _numbers[folder] = NumberTally();
+      for (final String key in _parts.keys) {
+        visits++;
+        if (!key.startsWith('$folder/')) continue;
+        final int? number = _numberOf(key);
+        if (number != null) tally.add(number);
+      }
+    }
+    return tally.highest ?? 0;
+  }
+
+  /// Puts [part] in the package as [key], after every other part, and
+  /// counts it.
+  void _insertPart(String key, _Part part) {
+    _parts[key] = part;
+    _count(key, joined: true);
+  }
+
+  /// Takes the part [key], which the package has, out of it and of the
+  /// counts.
+  void _takePart(String key) {
+    _parts.remove(key);
+    _count(key, joined: false);
+  }
+
+  /// Follows the part [key], which just [joined] the package or left it, in
+  /// the counts made so far.
+  void _count(String key, {required bool joined}) {
+    final Map<String, int>? folders = _folders;
+    if (folders != null) {
+      for (final String folder in _foldersOf(key)) {
+        final int count = (folders[folder] ?? 0) + (joined ? 1 : -1);
+        if (count == 0) {
+          folders.remove(folder);
+        } else {
+          folders[folder] = count;
+        }
+      }
+    }
+    _numbers.forEach((String folder, NumberTally tally) {
+      if (!key.startsWith('$folder/')) return;
+      final int? number = _numberOf(key);
+      if (number == null) return;
+      joined ? tally.add(number) : tally.remove(number);
+    });
   }
 
   /// Adds a part of [contentType] with [content] and returns its name.
@@ -440,7 +532,7 @@ final class OpcPackage {
     final String extension = dot > name.lastIndexOf('/') + 1
         ? name.substring(dot + 1)
         : '';
-    _parts[name.toLowerCase()] = part;
+    _insertPart(name.toLowerCase(), part);
     if (byExtension && extension.isNotEmpty && !extension.contains('/')) {
       ensureDefault(extension, contentType);
       if (_sameType(_contentTypes.defaultTypeOf(extension), contentType)) {
@@ -527,7 +619,7 @@ final class OpcPackage {
       _relsEntries.remove(key),
       _rels.remove(key),
     );
-    _parts.remove(key);
+    _takePart(key);
     _contentTypes.removeOverride(part.name);
     return detached;
   }
@@ -541,13 +633,14 @@ final class OpcPackage {
       throw StateError('The package already has the part ${part.name}.');
     }
     if (part._index >= _parts.length) {
-      _parts[key] = part._part;
+      _insertPart(key, part._part);
     } else {
       final List<MapEntry<String, _Part>> entries = _parts.entries.toList()
         ..insert(part._index, MapEntry<String, _Part>(key, part._part));
       _parts
         ..clear()
         ..addEntries(entries);
+      _count(key, joined: true);
     }
     final String? type = part._overrideType;
     if (type != null) _contentTypes.replaceOverride(part.name, type);
@@ -587,12 +680,23 @@ final class OpcPackage {
     }
     final Relationships rels = _relsOf(source, create: true)!;
     if (id != null) return rels.add(type, target, id: id, external: external);
-    int n = 1;
-    while (rels.hasId('rId$n') || reservedIds.contains('rId$n')) {
-      n++;
-    }
-    return rels.add(type, target, id: 'rId$n', external: external);
+    return rels.add(
+      type,
+      target,
+      id: rels.lowestFreeId(reservedIds.contains),
+      external: external,
+    );
   }
+
+  /// The id `rId<n>` with the lowest `n` that no relationship of [source] (a
+  /// part name, or `''` for the package root) has and [reserved] does not
+  /// hold back; nothing is added.
+  ///
+  /// Throws an [OpcFormatException] when the relationships cannot be read.
+  String freeRelationshipId(String source, bool Function(String id) reserved) =>
+      (_relsOf(source, create: false) ?? Relationships()).lowestFreeId(
+        reserved,
+      );
 
   /// Marks the relationships of [source] (a part name, or `''` for the
   /// package root) as they are now, for [restoreRelationships]: how what is
@@ -687,7 +791,7 @@ final class OpcPackage {
             !r.external && _key(resolve(source, r.target)) == key,
       );
     }
-    _parts.remove(key);
+    _takePart(key);
     _contentTypes.removeOverride(part.name);
     _rels.remove(key);
     _relsEntries.remove(key);

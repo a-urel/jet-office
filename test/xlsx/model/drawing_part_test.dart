@@ -48,7 +48,7 @@ void main() {
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
       '$_head$frame$anchor</xdr:wsDr>',
     );
-    part.entries.removeAt(0);
+    part.swap(0, part.entries.first, null);
     expect(_encoded(part), contains(anchor));
     expect(_encoded(part), isNot(contains('Chart')));
   });

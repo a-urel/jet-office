@@ -45,6 +45,95 @@ final class _PicturesRead {
   /// The names of the parts the package writes from the typed drawing, for
   /// `attachStoredPart`.
   final Set<String> attached = <String>{};
+
+  /// How many pictures `pictures` lists; `null` until [listedCount] counts
+  /// them. The changes below keep it true.
+  int? _listedCount;
+
+  /// The ids of [media] by the lower-cased name of their part, each part's in
+  /// the order of [media]; `null` until [mediaIdsOf] collects them.
+  Map<String, Set<String>>? _idsByMedia;
+
+  /// How many pictures of the drawing `pictures` lists: the typed ones whose
+  /// relationship names an existing media part.
+  int get listedCount {
+    final int? known = _listedCount;
+    if (known != null) return known;
+    int count = 0;
+    final DrawingPart? drawing = part;
+    if (drawing != null) {
+      for (final String id in media.keys) {
+        visits++;
+        count += drawing.picturesShowing(id);
+      }
+    }
+    return _listedCount = count;
+  }
+
+  /// The ids of the relationships to the media part [name], in the order of
+  /// [media].
+  Iterable<String> mediaIdsOf(String name) {
+    Map<String, Set<String>>? ids = _idsByMedia;
+    if (ids == null) {
+      ids = _idsByMedia = <String, Set<String>>{};
+      for (final MapEntry<String, String> e in media.entries) {
+        visits++;
+        (ids[e.value.toLowerCase()] ??= <String>{}).add(e.key);
+      }
+    }
+    return ids[name.toLowerCase()] ?? const <String>{};
+  }
+
+  /// Makes [drawing], named [name], the sheet's.
+  void setPart(DrawingPart? drawing, String? name) {
+    part = drawing;
+    partName = name;
+    _listedCount = null;
+  }
+
+  /// [DrawingPart.swap] on [drawing], the sheet's drawing.
+  void swapEntry(
+    DrawingPart drawing,
+    int index,
+    DrawingEntry? before,
+    DrawingEntry? after,
+  ) {
+    drawing.swap(index, before, after);
+    final int? count = _listedCount;
+    if (count == null) return;
+    _listedCount = count + (_lists(after) ? 1 : 0) - (_lists(before) ? 1 : 0);
+  }
+
+  bool _lists(DrawingEntry? entry) =>
+      entry != null &&
+      entry.anchor != null &&
+      entry.pic != null &&
+      media.containsKey(entry.pic!.embedId);
+
+  /// Makes [name] the media part the relationship [id] names, `null` for
+  /// none.
+  void setMedia(String id, String? name) {
+    final String? before = media[id];
+    if (name == null) {
+      media.remove(id);
+    } else {
+      media[id] = name;
+    }
+    if (before != null && name != null) {
+      // It keeps its place among the ids, which a new one would not.
+      _idsByMedia = null;
+      return;
+    }
+    if (before != null) {
+      _idsByMedia?[before.toLowerCase()]?.remove(id);
+    } else if (name != null) {
+      (_idsByMedia?[name.toLowerCase()] ??= <String>{})?.add(id);
+    }
+    final int? count = _listedCount;
+    if (count == null || (before == null) == (name == null)) return;
+    final int shown = part?.picturesShowing(id) ?? 0;
+    _listedCount = name == null ? count - shown : count + shown;
+  }
 }
 
 /// The change of which drawing part holds the sheet's pictures.
@@ -60,41 +149,34 @@ final class _DrawingPartChange implements Change {
   final String? afterName;
 
   @override
-  void revert() => read
-    ..part = before
-    ..partName = beforeName;
+  void revert() => read.setPart(before, beforeName);
 
   @override
-  void reapply() => read
-    ..part = after
-    ..partName = afterName;
+  void reapply() => read.setPart(after, afterName);
 }
 
 /// The change of one entry of a drawing at [index]: a `null` [before] is an
 /// insertion, a `null` [after] a removal.
 final class _DrawingEntryChange implements Change {
-  _DrawingEntryChange(this.part, this.index, this.before, this.after);
+  _DrawingEntryChange(
+    this.read,
+    this.part,
+    this.index,
+    this.before,
+    this.after,
+  );
 
+  final _PicturesRead read;
   final DrawingPart part;
   final int index;
   final DrawingEntry? before;
   final DrawingEntry? after;
 
   @override
-  void revert() => _swap(after, before);
+  void revert() => read.swapEntry(part, index, after, before);
 
   @override
-  void reapply() => _swap(before, after);
-
-  void _swap(DrawingEntry? from, DrawingEntry? to) {
-    if (to == null) {
-      part.entries.removeAt(index);
-    } else if (from == null) {
-      part.entries.insert(index, to);
-    } else {
-      part.entries[index] = to;
-    }
-  }
+  void reapply() => read.swapEntry(part, index, before, after);
 }
 
 /// The change of the media part the relationship [id] of the drawing names:
@@ -108,18 +190,10 @@ final class _DrawingMediaChange implements Change {
   final String? after;
 
   @override
-  void revert() => _set(before);
+  void revert() => read.setMedia(id, before);
 
   @override
-  void reapply() => _set(after);
-
-  void _set(String? name) {
-    if (name == null) {
-      read.media.remove(id);
-    } else {
-      read.media[id] = name;
-    }
-  }
+  void reapply() => read.setMedia(id, after);
 }
 
 /// The change of what the media index knows of the part [name]: [before]
@@ -236,7 +310,7 @@ mixin _SheetPictures {
         final _PicturesRead read = _editablePictures(part);
         final WorksheetPicture checked = checkPicture(
           name,
-          _listed(read).length + 1,
+          read.listedCount + 1,
           picture,
         );
         final PackageReader reader = _host.reader;
@@ -252,6 +326,7 @@ mixin _SheetPictures {
           applyChange(
             _host.log,
             _DrawingEntryChange(
+              read,
               drawing,
               drawing.entries.length,
               null,
@@ -280,44 +355,44 @@ mixin _SheetPictures {
   /// a `<drawing>` whose part is missing or is not a spreadsheet drawing; and
   /// an [XlsxReadException] when the sheet, its relationships, the drawing or
   /// the media part cannot be read. Whatever it throws, nothing has changed.
-  void movePictureAt(int index, XlsxAnchor anchor) => _recordSheetEdit(
-    this,
-    XlsxChangeKind.featureChanged,
-    () {
-      final WorksheetPart part = _editablePart('pictures');
-      final _PicturesRead read = _editablePictures(part);
-      final List<int> listed = _listed(read);
-      RangeError.checkValidIndex(index, listed, 'index');
-      final DrawingPart drawing = read.part!;
-      final int at = listed[index];
-      final DrawingEntry entry = drawing.entries[at];
-      if (entry.anchor == anchor) return;
-      final String which = 'Picture ${index + 1} on sheet "$name"';
-      final ({int cx, int cy})? extent = checkAnchor(
-        anchor,
-        _sizeFor(anchor, read.media[entry.pic!.embedId]!, which),
-        which,
-      );
-      final XlsxAnchor placed = anchor is XlsxOneCellAnchor
-          ? XlsxOneCellAnchor(
-              anchor.from,
-              width: extent!.cx / emuPerPixel,
-              height: extent.cy / emuPerPixel,
-            )
-          : anchor;
-      if (entry.anchor == placed) return;
-      final PackageReader reader = _host.reader;
-      final String drawingName = read.partName!;
-      final DrawingEntry moved = reader.guardXml(
-        drawingName,
-        () => entry.movedTo(anchor, extent),
-      );
-      _host.log.transaction(() {
-        _attach(read, drawing);
-        applyChange(_host.log, _DrawingEntryChange(drawing, at, entry, moved));
+  void movePictureAt(int index, XlsxAnchor anchor) =>
+      _recordSheetEdit(this, XlsxChangeKind.featureChanged, () {
+        final WorksheetPart part = _editablePart('pictures');
+        final _PicturesRead read = _editablePictures(part);
+        final List<int> listed = _listed(read);
+        RangeError.checkValidIndex(index, listed, 'index');
+        final DrawingPart drawing = read.part!;
+        final int at = listed[index];
+        final DrawingEntry entry = drawing.entries[at];
+        if (entry.anchor == anchor) return;
+        final String which = 'Picture ${index + 1} on sheet "$name"';
+        final ({int cx, int cy})? extent = checkAnchor(
+          anchor,
+          _sizeFor(anchor, read.media[entry.pic!.embedId]!, which),
+          which,
+        );
+        final XlsxAnchor placed = anchor is XlsxOneCellAnchor
+            ? XlsxOneCellAnchor(
+                anchor.from,
+                width: extent!.cx / emuPerPixel,
+                height: extent.cy / emuPerPixel,
+              )
+            : anchor;
+        if (entry.anchor == placed) return;
+        final PackageReader reader = _host.reader;
+        final String drawingName = read.partName!;
+        final DrawingEntry moved = reader.guardXml(
+          drawingName,
+          () => entry.movedTo(anchor, extent),
+        );
+        _host.log.transaction(() {
+          _attach(read, drawing);
+          applyChange(
+            _host.log,
+            _DrawingEntryChange(read, drawing, at, entry, moved),
+          );
+        });
       });
-    },
-  );
 
   /// Removes the picture at [index] of [pictures].
   ///
@@ -356,7 +431,7 @@ mixin _SheetPictures {
         final ChangeLog log = _host.log;
         log.transaction(() {
           _attach(read, drawing);
-          applyChange(log, _DrawingEntryChange(drawing, at, entry, null));
+          applyChange(log, _DrawingEntryChange(read, drawing, at, entry, null));
           for (final String id in unused) {
             removeStoredRelationship(log, reader.package, drawingName, id);
             final String? media = read.media[id];
@@ -473,6 +548,7 @@ mixin _SheetPictures {
   List<int> _listed(_PicturesRead read) {
     final List<DrawingEntry> entries =
         read.part?.entries ?? const <DrawingEntry>[];
+    visits += entries.length;
     return <int>[
       for (int at = 0; at < entries.length; at++)
         if (entries[at].anchor != null &&
@@ -639,10 +715,8 @@ mixin _SheetPictures {
   /// read from the file) is not shared: the new picture's `r:embed` could not
   /// name it, so a relationship of its own is added.
   String _mediaRelationship(_PicturesRead read, String media) {
-    for (final MapEntry<String, String> e in read.media.entries) {
-      if (_sameMedia(e.value, media) && scrubXmlText(e.key).removed == 0) {
-        return e.key;
-      }
+    for (final String id in read.mediaIdsOf(media)) {
+      if (scrubXmlText(id).removed == 0) return id;
     }
     final String source = '/${read.partName!}';
     final String id = addStoredRelationship(
@@ -662,24 +736,14 @@ mixin _SheetPictures {
   String _freeRelationshipId(_PicturesRead read) {
     final PackageReader reader = _host.reader;
     final String drawingName = read.partName!;
-    return reader.guardXml(drawingName, () {
-      final Set<String> taken = <String>{
-        for (final OpcRelationship r in reader.package.relationshipsOf(
-          drawingName,
-        ))
-          r.id,
-        for (final DrawingEntry e in read.part!.entries) ...e.relationshipIds,
-      };
-      int n = 1;
-      while (taken.contains('rId$n')) {
-        n++;
-      }
-      return 'rId$n';
-    });
+    return reader.guardXml(
+      drawingName,
+      () => reader.package.freeRelationshipId(
+        drawingName,
+        read.part!.namesRelationship,
+      ),
+    );
   }
-
-  static bool _sameMedia(String a, String b) =>
-      a.toLowerCase() == b.toLowerCase();
 }
 
 /// The `drawings` holder of a sheet: on a row or column edit of the sheet
@@ -772,7 +836,7 @@ final class _DrawingHolder implements ReferenceHolder {
         final DrawingEntry? moved = moves[at];
         if (moved == null) continue;
         _sheet._attach(read, drawing);
-        applyChange(log, _DrawingEntryChange(drawing, at, entry, moved));
+        applyChange(log, _DrawingEntryChange(read, drawing, at, entry, moved));
       }
     });
   }

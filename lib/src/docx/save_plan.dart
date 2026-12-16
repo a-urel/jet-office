@@ -50,6 +50,7 @@ import '../opc/package.dart'
         OpcRelationship,
         PartContent,
         RelationshipsMark;
+import '../opc/visit_count.dart';
 import '../xml/xml_escape.dart' show scrubXmlText;
 import 'docx_package.dart';
 import 'model/blocks.dart';
@@ -58,6 +59,14 @@ import 'model/run_content.dart';
 import 'read_exception.dart' show DocxReadException;
 import 'related_part.dart' show relationshipTargetFrom, relationshipsPartOf;
 import 'save_ids.dart';
+
+/// The image relationships of one part in the file: the id of the first to
+/// each part, by the part's lower-cased name, and those whose target names no
+/// part, in file order.
+typedef _FileImages = ({
+  Map<String, String> byTarget,
+  List<OpcRelationship> dangling,
+});
 
 /// The relationships one save gives what the model built.
 final class SavePlan {
@@ -176,15 +185,43 @@ final class SavePlan {
   ///
   /// An id holding a character XML cannot write (a `&#xFFFE;` read from the
   /// file) is passed over: a picture's `r:embed` could not name it.
+  ///
+  /// The relationships of [part] are walked once per save. An image
+  /// relationship this save adds later is under its media part's key
+  /// already, so only one of the file that names no part yet can come to
+  /// name a part this save adds.
   String? _fileImageRelationship(String part, String media) {
+    final _FileImages file = _fileImages[part] ??= _readFileImages(part);
+    final String key = media.toLowerCase();
+    final String? known = file.byTarget[key];
+    if (known != null) return known;
+    final OpcPackage opc = _package.package;
+    for (final OpcRelationship rel in file.dangling) {
+      visits++;
+      final String? target = opc.canonicalPartName(
+        opc.resolve(part, rel.target),
+      );
+      if (target?.toLowerCase() == key) return rel.id;
+    }
+    return null;
+  }
+
+  /// The image relationships of the file's parts, by part name.
+  final Map<String, _FileImages> _fileImages = <String, _FileImages>{};
+
+  _FileImages _readFileImages(String part) {
     final OpcPackage opc = _package.package;
     final List<OpcRelationship> relationships = _package.guard(
       relationshipsPartOf(part),
       () => opc.peekRelationships(part),
     );
-    final String key = media.toLowerCase();
+    final _FileImages file = (
+      byTarget: <String, String>{},
+      dangling: <OpcRelationship>[],
+    );
     final Set<String> seen = <String>{};
     for (final OpcRelationship rel in relationships) {
+      visits++;
       if (!seen.add(rel.id) ||
           rel.external ||
           rel.type != RelType.image ||
@@ -194,9 +231,13 @@ final class SavePlan {
       final String? target = opc.canonicalPartName(
         opc.resolve(part, rel.target),
       );
-      if (target != null && target.toLowerCase() == key) return rel.id;
+      if (target == null) {
+        file.dangling.add(rel);
+      } else {
+        file.byTarget.putIfAbsent(target.toLowerCase(), () => rel.id);
+      }
     }
-    return null;
+    return file;
   }
 
   /// The absolute name of the media part that holds [image]: one of the

@@ -10,20 +10,24 @@
 /// [XlsxAnchor] and [DrawingPic], and one that directly holds a chart's
 /// graphic frame its [XlsxAnchor] and [DrawingChartFrame]; every other child
 /// of the root is an entry without a value. An edit changes
-/// [DrawingPart.entries], a mutable list, and [DrawingPart.encode] writes the
-/// part from it; each entry knows the `cNvPr` ids it uses, so a new picture
+/// [DrawingPart.entries] by [DrawingPart.swap], and [DrawingPart.encode]
+/// writes the part from them; each entry knows the `cNvPr` ids it uses, so a new picture
 /// takes a free one ([DrawingPart.nextId]). A new entry is the writer's
 /// anchor ([DrawingEntry.rendered]); a moved one keeps all but its place
 /// ([DrawingEntry.movedTo]).
 library;
 
+import 'dart:collection' show UnmodifiableListView;
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../../drawingml/chart/chart_space.dart' show drawingChartNamespace;
 import '../../drawingml/picture.dart';
+import '../../opc/number_tally.dart';
 import '../../opc/ooxml.dart';
 import '../../opc/opaque_xml.dart';
 import '../../opc/package.dart';
+import '../../opc/visit_count.dart';
 import '../../xml/utf8_buffer.dart';
 import '../../xml/xml_pull_reader.dart';
 import '../../xml/xml_writer.dart';
@@ -506,7 +510,7 @@ Set<String> _namesIn(OpaqueXml element) {
 
 /// A drawing part with its anchors kept as written and its pictures typed.
 final class DrawingPart implements PartContent {
-  DrawingPart._(this.root, this.entries);
+  DrawingPart._(this.root, this._entries);
 
   /// A new part without anchors, as the writer starts one.
   factory DrawingPart.empty() => DrawingPart._(
@@ -575,19 +579,109 @@ final class DrawingPart implements PartContent {
   /// The start tag of the root, kept as written.
   final XmlRoot root;
 
-  /// Every child of the root, in file order, listed or not.
-  final List<DrawingEntry> entries;
+  final List<DrawingEntry> _entries;
+
+  /// Every child of the root, in file order, listed or not. [swap] changes
+  /// them.
+  late final List<DrawingEntry> entries = UnmodifiableListView<DrawingEntry>(
+    _entries,
+  );
+
+  // What the entries hold, counted on first use and kept true by [swap], so
+  // a new object does not walk every other: their `cNvPr` ids, how many name
+  // each relationship, and how many are pictures showing each one.
+  NumberTally? _ids;
+  Map<String, int>? _relationshipUses;
+  Map<String, int>? _pictureUses;
+
+  /// Puts [after] at [index] in place of [before], the entry there: a `null`
+  /// [before] inserts, a `null` [after] removes.
+  void swap(int index, DrawingEntry? before, DrawingEntry? after) {
+    if (after == null) {
+      _entries.removeAt(index);
+    } else if (before == null) {
+      _entries.insert(index, after);
+    } else {
+      _entries[index] = after;
+    }
+    if (before != null) _count(before, -1);
+    if (after != null) _count(after, 1);
+  }
+
+  void _count(DrawingEntry entry, int by) {
+    final NumberTally? ids = _ids;
+    if (ids != null) entry.ids.forEach(by > 0 ? ids.add : ids.remove);
+    final Map<String, int>? pictures = _pictureUses;
+    if (pictures != null) _countPicture(pictures, entry, by);
+    final Map<String, int>? uses = _relationshipUses;
+    if (uses == null) return;
+    try {
+      for (final String id in entry.relationshipIds) {
+        _add(uses, id, by);
+      }
+    } on XmlParseException {
+      // Whoever asks for the uses next reads the entry again, and throws.
+      _relationshipUses = null;
+    }
+  }
+
+  static void _countPicture(Map<String, int> uses, DrawingEntry e, int by) {
+    final String? id = e.pic?.embedId;
+    if (e.anchor != null && id != null) _add(uses, id, by);
+  }
+
+  static void _add(Map<String, int> counts, String key, int by) {
+    final int count = (counts[key] ?? 0) + by;
+    if (count == 0) {
+      counts.remove(key);
+    } else {
+      counts[key] = count;
+    }
+  }
 
   /// The `cNvPr` id of a new picture: one above the highest the part holds,
   /// at least 2, as the writer's first picture.
   int get nextId {
-    int highest = 1;
-    for (final DrawingEntry e in entries) {
-      for (final int id in e.ids) {
-        if (id > highest) highest = id;
+    NumberTally? ids = _ids;
+    if (ids == null) {
+      ids = _ids = NumberTally();
+      for (final DrawingEntry e in _entries) {
+        visits++;
+        e.ids.forEach(ids.add);
       }
     }
-    return highest + 1;
+    return math.max(ids.highest ?? 1, 1) + 1;
+  }
+
+  /// Whether an entry names the relationship [id]. Throws XML errors as a
+  /// reader does, when an entry cannot be read.
+  bool namesRelationship(String id) {
+    Map<String, int>? uses = _relationshipUses;
+    if (uses == null) {
+      uses = <String, int>{};
+      for (final DrawingEntry e in _entries) {
+        visits++;
+        for (final String named in e.relationshipIds) {
+          _add(uses, named, 1);
+        }
+      }
+      _relationshipUses = uses;
+    }
+    return uses.containsKey(id);
+  }
+
+  /// How many entries are typed pictures that show the relationship
+  /// [embedId].
+  int picturesShowing(String embedId) {
+    Map<String, int>? uses = _pictureUses;
+    if (uses == null) {
+      uses = _pictureUses = <String, int>{};
+      for (final DrawingEntry e in _entries) {
+        visits++;
+        _countPicture(uses, e, 1);
+      }
+    }
+    return uses[embedId] ?? 0;
   }
 
   @override

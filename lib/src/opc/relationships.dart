@@ -14,6 +14,7 @@ import '../xml/xml_escape.dart';
 import '../xml/xml_pull_reader.dart';
 import '../xml/xml_writer.dart';
 import 'ooxml.dart';
+import 'visit_count.dart';
 
 /// One relationship of a source part, as the file states it.
 ///
@@ -62,15 +63,42 @@ final class Relationships {
   final List<OpcRelationship> _items = <OpcRelationship>[];
   final Set<String> _ids = <String>{};
 
+  /// For some `n`, a higher number up to which every `rId<n>` is used, so a
+  /// search for a free one passes over them at once. A removal clears it.
+  final Map<int, int> _usedUpTo = <int, int>{};
+
   /// The relationships, in the order they were read or added.
   List<OpcRelationship> get items => List<OpcRelationship>.unmodifiable(_items);
 
   /// Whether a relationship uses [id].
   bool hasId(String id) => _ids.contains(id);
 
+  /// The id `rId<n>` with the lowest `n` that no relationship uses and
+  /// [reserved] does not hold back.
+  String lowestFreeId(bool Function(String id) reserved) {
+    int n = _unusedFrom(1);
+    while (reserved('rId$n')) {
+      n = _unusedFrom(n + 1);
+    }
+    return 'rId$n';
+  }
+
+  /// The lowest number from [from] on whose `rId<n>` no relationship uses.
+  int _unusedFrom(int from) {
+    visits++;
+    int n = from;
+    while (_ids.contains('rId$n')) {
+      visits++;
+      n = _usedUpTo[n] ?? n + 1;
+    }
+    if (n > from) _usedUpTo[from] = n;
+    return n;
+  }
+
   /// Removes every relationship for which [test] is true.
   void removeWhere(bool Function(OpcRelationship) test) {
     _items.removeWhere(test);
+    _usedUpTo.clear();
     _ids
       ..clear()
       ..addAll(_items.map((OpcRelationship r) => r.id));
@@ -81,6 +109,7 @@ final class Relationships {
   void truncate(int length) {
     if (length >= _items.length) return;
     _items.length = length;
+    _usedUpTo.clear();
     _ids
       ..clear()
       ..addAll(_items.map((OpcRelationship r) => r.id));

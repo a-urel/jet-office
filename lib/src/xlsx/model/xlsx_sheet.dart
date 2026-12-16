@@ -39,6 +39,7 @@ import '../../opc/change_log.dart';
 import '../../opc/ooxml.dart';
 import '../../opc/opaque_xml.dart';
 import '../../opc/package.dart' show OpcPackage, OpcRelationship, PartContent;
+import '../../opc/visit_count.dart';
 import '../../xml/xml_escape.dart';
 import '../../xml/xml_number.dart';
 import '../../xml/xml_pull_reader.dart';

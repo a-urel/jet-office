@@ -272,6 +272,7 @@ mixin _SheetCharts {
           applyChange(
             log,
             _DrawingEntryChange(
+              read,
               drawing,
               drawing.entries.length,
               null,
@@ -413,40 +414,40 @@ mixin _SheetCharts {
   /// `<drawing>` whose part is missing or is not a spreadsheet drawing; and
   /// an [XlsxReadException] when the sheet, its relationships or the drawing
   /// cannot be read. Whatever it throws, nothing has changed.
-  void moveChartAt(int index, XlsxAnchor anchor) => _recordSheetEdit(
-    this,
-    XlsxChangeKind.featureChanged,
-    () {
-      final WorksheetPart part = _editablePart('charts');
-      final _PicturesRead read = _editablePictures(part, what: 'charts');
-      final List<int> listed = _listedCharts(read);
-      RangeError.checkValidIndex(index, listed, 'index');
-      final DrawingPart drawing = read.part!;
-      final int at = listed[index];
-      final DrawingEntry entry = drawing.entries[at];
-      if (entry.anchor == anchor) return;
-      final ({int cx, int cy})? extent = checkChartFrame(
-        anchor,
-        which: 'Chart ${index + 1} on sheet "$name"',
-      );
-      final XlsxAnchor placed = anchor is XlsxOneCellAnchor
-          ? XlsxOneCellAnchor(
-              anchor.from,
-              width: extent!.cx / emuPerPixel,
-              height: extent.cy / emuPerPixel,
-            )
-          : anchor;
-      if (entry.anchor == placed) return;
-      final DrawingEntry moved = _host.reader.guardXml(
-        read.partName!,
-        () => entry.movedTo(anchor, extent),
-      );
-      _host.log.transaction(() {
-        _attach(read, drawing);
-        applyChange(_host.log, _DrawingEntryChange(drawing, at, entry, moved));
+  void moveChartAt(int index, XlsxAnchor anchor) =>
+      _recordSheetEdit(this, XlsxChangeKind.featureChanged, () {
+        final WorksheetPart part = _editablePart('charts');
+        final _PicturesRead read = _editablePictures(part, what: 'charts');
+        final List<int> listed = _listedCharts(read);
+        RangeError.checkValidIndex(index, listed, 'index');
+        final DrawingPart drawing = read.part!;
+        final int at = listed[index];
+        final DrawingEntry entry = drawing.entries[at];
+        if (entry.anchor == anchor) return;
+        final ({int cx, int cy})? extent = checkChartFrame(
+          anchor,
+          which: 'Chart ${index + 1} on sheet "$name"',
+        );
+        final XlsxAnchor placed = anchor is XlsxOneCellAnchor
+            ? XlsxOneCellAnchor(
+                anchor.from,
+                width: extent!.cx / emuPerPixel,
+                height: extent.cy / emuPerPixel,
+              )
+            : anchor;
+        if (entry.anchor == placed) return;
+        final DrawingEntry moved = _host.reader.guardXml(
+          read.partName!,
+          () => entry.movedTo(anchor, extent),
+        );
+        _host.log.transaction(() {
+          _attach(read, drawing);
+          applyChange(
+            _host.log,
+            _DrawingEntryChange(read, drawing, at, entry, moved),
+          );
+        });
       });
-    },
-  );
 
   /// Removes the chart at [index] of [charts].
   ///
@@ -486,7 +487,7 @@ mixin _SheetCharts {
         final ChangeLog log = _host.log;
         log.transaction(() {
           _attach(read, drawing);
-          applyChange(log, _DrawingEntryChange(drawing, at, entry, null));
+          applyChange(log, _DrawingEntryChange(read, drawing, at, entry, null));
           for (final String id in unused) {
             removeStoredRelationship(log, reader.package, drawingName, id);
             final String? chart = read.charts[id];

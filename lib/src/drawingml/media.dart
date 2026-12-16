@@ -12,16 +12,17 @@
 /// This layer imports `opc`, `xml` and `common` only (decision 0014).
 library;
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../common/image.dart';
 import '../opc/package.dart';
+import '../opc/visit_count.dart';
 
 final RegExp _mediaFolder = RegExp(
   r'^(?:xl|word)/media/',
   caseSensitive: false,
 );
-final RegExp _trailingNumber = RegExp(r'(\d+)\.[^/.]*$');
 
 /// The content of a media part added to a package: the image file's bytes,
 /// held as given.
@@ -45,6 +46,11 @@ final class DrawingMediaIndex {
   final Map<String, OfficeImage> _images = <String, OfficeImage>{};
   Map<int, List<String>>? _byHash;
 
+  /// The keys of [_images] whose image holds each list of bytes, by the
+  /// list's identity.
+  final Map<Uint8List, Set<String>> _byBytes =
+      Map<Uint8List, Set<String>>.identity();
+
   /// The image held by the media part [partName] (with or without a leading
   /// slash, any case), the same [OfficeImage] on every call.
   ///
@@ -52,7 +58,9 @@ final class DrawingMediaIndex {
   /// entry is corrupt.
   OfficeImage imageOf(String partName) {
     final String name = _package.canonicalPartName(partName) ?? partName;
-    return _images[_keyOf(name)] ??= OfficeImage(_package.originalBytes(name));
+    final String key = _keyOf(name);
+    return _images[key] ??
+        _hold(key, OfficeImage(_package.originalBytes(name)));
   }
 
   /// The image of the part [partName] when it was read or added, else
@@ -62,7 +70,9 @@ final class DrawingMediaIndex {
   /// Records that the media part [partName] holds [image], for a part just
   /// added to the package, whose bytes are not in the file, or put back.
   void add(String partName, OfficeImage image) {
-    _images[_keyOf(partName)] = image;
+    final String key = _keyOf(partName);
+    _release(key);
+    _hold(key, image);
     _byHash
         ?.putIfAbsent(_hash(image.bytes), () => <String>[])
         .add(_plain(partName));
@@ -72,7 +82,8 @@ final class DrawingMediaIndex {
   /// it is no more found by its bytes. A part not read does nothing.
   void forget(String partName) {
     final String key = _keyOf(partName);
-    final OfficeImage? image = _images.remove(key);
+    final OfficeImage? image = _release(key);
+    _images.remove(key);
     final Map<int, List<String>>? byHash = _byHash;
     if (image == null || byHash == null) return;
     final int hash = _hash(image.bytes);
@@ -89,8 +100,14 @@ final class DrawingMediaIndex {
   /// the bytes of a candidate are compared, so different bytes of equal
   /// length and hash are never taken for one image.
   String? partFor(OfficeImage image) {
-    for (final MapEntry<String, OfficeImage> e in _images.entries) {
-      if (identical(e.value.bytes, image.bytes)) return _nameOf(e.key);
+    final Set<String>? same = _byBytes[image.bytes];
+    if (same != null) {
+      if (same.length == 1) return _nameOf(same.first);
+      // The one held first.
+      for (final String key in _images.keys) {
+        visits++;
+        if (same.contains(key)) return _nameOf(key);
+      }
     }
     final Map<int, List<String>> byHash = _byHash ??= _scan();
     final List<String>? candidates = byHash[_hash(image.bytes)];
@@ -103,17 +120,28 @@ final class DrawingMediaIndex {
 
   /// One above the highest number a part of `xl/media` or `word/media` ends
   /// its name with (`image7.png` is 7), or 1 when there is none.
-  int nextNumber() {
-    int highest = 0;
-    for (final String name in _package.partNames) {
-      final String plain = _plain(name);
-      if (!_mediaFolder.hasMatch(plain)) continue;
-      final String? digits = _trailingNumber.firstMatch(plain)?.group(1);
-      if (digits == null) continue;
-      final int number = int.tryParse(digits) ?? 0;
-      if (number > highest) highest = number;
-    }
-    return highest + 1;
+  int nextNumber() =>
+      1 +
+      math.max(
+        _package.highestNumberBelow('xl/media'),
+        _package.highestNumberBelow('word/media'),
+      );
+
+  /// Holds [image] as the one of [key].
+  OfficeImage _hold(String key, OfficeImage image) {
+    _images[key] = image;
+    (_byBytes[image.bytes] ??= <String>{}).add(key);
+    return image;
+  }
+
+  /// Takes [key] off the bytes of its image, which is returned, and leaves
+  /// its place in [_images].
+  OfficeImage? _release(String key) {
+    final OfficeImage? image = _images[key];
+    if (image == null) return null;
+    final Set<String> same = _byBytes[image.bytes]!..remove(key);
+    if (same.isEmpty) _byBytes.remove(image.bytes);
+    return image;
   }
 
   Map<int, List<String>> _scan() {
