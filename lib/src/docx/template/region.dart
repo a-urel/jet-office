@@ -15,6 +15,7 @@ import '../../opc/ooxml.dart' show Ns;
 import '../../opc/opaque_xml.dart' show OpaqueXml;
 import '../model/blocks.dart';
 import '../model/inlines.dart';
+import '../model/run_content.dart' show DocxFieldMark;
 import '../model/table_formatting.dart' show DocxVerticalMerge;
 import 'paragraph_text.dart';
 import 'sections.dart';
@@ -141,6 +142,7 @@ typedef RegionParagraph = ({
   List<TemplateEntry> entries,
   List<SectionTagSite> sites,
   DocxTable? rowsOf,
+  List<DocxFieldMark> fields,
 });
 
 /// The paragraphs of [region] in reading order, every one, with the opaque
@@ -385,6 +387,7 @@ final class _RegionWalk {
       entries: entries,
       sites: const <SectionTagSite>[],
       rowsOf: rowsOf,
+      fields: fields.begins,
     ));
   }
 
@@ -509,6 +512,7 @@ final class _RegionWalk {
       entries: entries,
       sites: List<SectionTagSite>.unmodifiable(sites),
       rowsOf: null,
+      fields: fields.begins,
     ));
   }
 }

@@ -15,8 +15,10 @@ import 'package:jet_core/jet_core.dart';
 import '../../common/image.dart';
 import '../docx_document.dart';
 import '../model/run_content.dart' show checkPictureSide;
+import '../model/table_of_contents.dart' show DocxTableOfContents;
 import '../read_limits.dart';
 import '../warnings.dart';
+import 'contents.dart';
 import 'fill.dart';
 import 'tag_scanner.dart';
 
@@ -123,6 +125,7 @@ final class DocxTemplate {
       maxCopies: options.maxCopies,
       maxSectionDepth: options.maxSectionDepth,
       maxTags: options.maxTags,
+      contentsUpdate: options.contentsUpdate,
     ),
   );
 
@@ -175,7 +178,8 @@ final class DocxTemplateOptions {
   /// Creates options: [locale] for numbers, dates and casing, whether a tag
   /// or merge field the data lacks is removed ([removeMissing]) rather than
   /// left as written, and the limits of one fill ([maxCopies],
-  /// [maxSectionDepth], [maxTags]).
+  /// [maxSectionDepth], [maxTags]), and what is done with the tables of
+  /// contents ([contentsUpdate]).
   ///
   /// A limit below 1 is a programmer error: the fill throws an
   /// [ArgumentError] before anything changes.
@@ -185,6 +189,7 @@ final class DocxTemplateOptions {
     this.maxCopies = 100000,
     this.maxSectionDepth = 32,
     this.maxTags = 1000000,
+    this.contentsUpdate = DocxContentsUpdate.entriesAndAskWord,
   });
 
   /// The locale values are shown in, as Excel for Mac shows them.
@@ -204,6 +209,10 @@ final class DocxTemplateOptions {
   /// It is checked before a section is copied: a section that would pass it
   /// is not repeated: its tags stay as written, its content shows once, and
   /// the fill warns [DocxWarningCode.templateLimitExceeded].
+  ///
+  /// The entries the fill writes in tables of contents ([contentsUpdate]) count
+  /// as well, after every section: a table whose entries would pass it keeps
+  /// those it has, with the same warning.
   final int maxCopies;
 
   /// How deep sections may nest; a section deeper than this is not expanded,
@@ -216,6 +225,19 @@ final class DocxTemplateOptions {
   /// says, and a tag or merge field past it stays as written, with the same
   /// warning.
   final int maxTags;
+
+  /// What the fill does with the document's tables of contents
+  /// ([DocxTableOfContents]).
+  ///
+  /// A table is touched only when the fill changed the headings it lists: it
+  /// added one, removed one, or changed the text of one. Otherwise its entries
+  /// and their page numbers stay as the template has them, also when they were
+  /// wrong before; [DocxTableOfContents.updateEntries] corrects those. A tag
+  /// in an entry is never filled, as the entry is made anew from its heading.
+  ///
+  /// A table whose entries cannot be made anew stays as it was, and the fill
+  /// warns [DocxWarningCode.templateContentsNotUpdated].
+  final DocxContentsUpdate contentsUpdate;
 }
 
 /// What a tag of a template is.

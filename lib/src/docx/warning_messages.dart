@@ -342,5 +342,18 @@ String formatDocxWarning(DocxWarning w, OfficeLocale locale) {
     (DocxWarningCode.templateValueNotInList, OfficeLocale.tr) =>
       '$part$locations içindeki $detail şablon etiketi için verilen değer '
           'içerik denetiminin listesinde yok; denetim olduğu gibi bırakıldı.',
+    (DocxWarningCode.templateContentsNotUpdated, OfficeLocale.en) =>
+      'The headings changed, but the entries of the table of contents '
+          '$detail in $part could not be updated; they were left as they '
+          'were. Update the table in Word.',
+    (DocxWarningCode.templateContentsNotUpdated, OfficeLocale.de) =>
+      'Die Überschriften wurden geändert, aber die Einträge des '
+          'Inhaltsverzeichnisses $detail in $part konnten nicht aktualisiert '
+          'werden; sie blieben unverändert. Aktualisieren Sie das '
+          'Verzeichnis in Word.',
+    (DocxWarningCode.templateContentsNotUpdated, OfficeLocale.tr) =>
+      'Başlıklar değişti, ancak $part içindeki $detail içindekiler '
+          'tablosunun girişleri güncellenemedi; olduğu gibi bırakıldı. '
+          "Tabloyu Word'de güncelleştirin.",
   };
 }

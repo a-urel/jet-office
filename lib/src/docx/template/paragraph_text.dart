@@ -49,6 +49,7 @@ final class TextPosition {
     required this.segment,
     required this.region,
     this.control,
+    this.fields = const <DocxFieldMark>[],
   });
 
   /// The run holding the character, only for a [Region.fillable] position
@@ -73,6 +74,10 @@ final class TextPosition {
   /// The innermost typed content control among the inlines around the
   /// position, or `null` for none.
   final DocxInlineContentControl? control;
+
+  /// The `begin` marks of the fields around the position, the outermost first:
+  /// those still open among the story's runs, and the typed ones it is in.
+  final List<DocxFieldMark> fields;
 }
 
 /// The text of a paragraph a tag scan reads, and where each character is.
@@ -196,17 +201,25 @@ final class LooseFields {
   /// Whether each open field, the innermost last, is past its `separate`.
   final List<bool> _open = <bool>[];
 
+  /// The `begin` mark of each open field, the innermost last. The list is
+  /// replaced, never changed.
+  List<DocxFieldMark> get begins => _begins;
+  List<DocxFieldMark> _begins = const <DocxFieldMark>[];
+
   /// Whether text met now is in the result of an open field.
   bool get inResult => _open.contains(true);
 
-  void _mark(DocxFieldMarkType type) {
-    switch (type) {
+  void _mark(DocxFieldMark mark) {
+    switch (mark.type) {
       case DocxFieldMarkType.begin:
         _open.add(false);
+        _begins = <DocxFieldMark>[..._begins, mark];
       case DocxFieldMarkType.separate:
         if (_open.isNotEmpty) _open[_open.length - 1] = true;
       case DocxFieldMarkType.end:
-        if (_open.isNotEmpty) _open.removeLast();
+        if (_open.isEmpty) return;
+        _open.removeLast();
+        _begins = _begins.sublist(0, _begins.length - 1);
     }
   }
 }
@@ -253,6 +266,17 @@ ParagraphText inlineRangeTextOf(
   );
 }
 
+/// The `begin` mark of [field].
+DocxFieldMark? _beginOf(DocxField field) {
+  for (final DocxInline inline in heldInlinesOf(field)!) {
+    if (inline is! DocxRun) continue;
+    for (final DocxRunContent content in inline.content) {
+      if (content is DocxFieldMark) return content;
+    }
+  }
+  return null;
+}
+
 final class _Builder {
   _Builder(this.fields);
 
@@ -266,6 +290,10 @@ final class _Builder {
   /// The innermost content control the walk is in.
   DocxInlineContentControl? _control;
 
+  /// The `begin` marks around the result of the typed field the walk is in, or
+  /// `null` outside one.
+  List<DocxFieldMark>? _typed;
+
   void _cut() => _segment++;
 
   void _add(String char, DocxRun? run, int index, int offset, Region region) {
@@ -278,6 +306,7 @@ final class _Builder {
         segment: _segment,
         region: region,
         control: _control,
+        fields: _typed ?? fields.begins,
       ),
     );
   }
@@ -305,8 +334,14 @@ final class _Builder {
           walk(inline.inlines, region);
           _cut();
         case DocxField():
+          final List<DocxFieldMark>? around = _typed;
           _cut();
+          _typed = <DocxFieldMark>[
+            ...around ?? fields.begins,
+            ?_beginOf(inline),
+          ];
           walk(inline.result, Region.fieldResult);
+          _typed = around;
           _cut();
         case DocxBookmarkStart() || DocxBookmarkEnd():
           break;
@@ -351,7 +386,7 @@ final class _Builder {
         default:
           // A tab, break, picture, field mark or opaque content: one
           // position of its own, which ends the segment on both sides.
-          if (c is DocxFieldMark) fields._mark(c.type);
+          if (c is DocxFieldMark) fields._mark(c);
           _cut();
           switch (c) {
             case DocxTab() || DocxBreak() || DocxCarriageReturn():

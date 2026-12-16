@@ -484,6 +484,7 @@ export 'src/docx/model/table_properties.dart'
         maxTableColumns;
 export 'src/docx/read_exception.dart' show DocxReadException, DocxReadFailure;
 export 'src/docx/read_limits.dart' show DocxReadLimits;
+export 'src/docx/template/contents.dart' show DocxContentsUpdate;
 export 'src/docx/template/template.dart'
     show
         DocxTemplate,

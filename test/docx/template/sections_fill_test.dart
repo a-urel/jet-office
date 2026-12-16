@@ -854,6 +854,23 @@ void main() {
     ]);
   });
 
+  test('a tag in a contents table that is updated goes with its entry', () {
+    // The twin of the test above: a range, and a heading the table lists.
+    const String run = '<w:r><w:fldChar w:fldCharType="begin"/></w:r>';
+    final String body =
+        '${templateParagraph('$run<w:r><w:instrText xml:space="preserve"> TOC '
+        r'\o "1-3" \u </w:instrText></w:r>'
+        '<w:r><w:fldChar w:fldCharType="separate"/></w:r>')}'
+        '${_p('{{a}} {{#b}}x{{/b}}')}'
+        '${templateParagraph('<w:r><w:fldChar w:fldCharType="end"/></w:r>')}'
+        '<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr>'
+        '${templateRun('{{a}}')}</w:p>';
+    final r = _fill(body, <String, Object?>{'a': 'A', 'b': true});
+    // The first entry goes in the paragraph the field begins in, as in Word.
+    expect(r.lines, <String>['A\t', '', 'A']);
+    expect(r.warnings, isEmpty);
+  });
+
   test(
     'a rows section inside one of the same rows is malformed in the copies',
     () {

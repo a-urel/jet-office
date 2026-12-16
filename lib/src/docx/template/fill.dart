@@ -43,13 +43,17 @@ import '../model/blocks.dart';
 import '../model/content_control_edits.dart';
 import '../model/content_controls.dart';
 import '../model/inlines.dart';
-import '../model/run_content.dart' show DocxPicture, DocxRunContent;
+import '../model/run_content.dart'
+    show DocxFieldMark, DocxPicture, DocxRunContent;
+import '../model/table_of_contents_edits.dart' show onlyContentsBookmarksIn;
 import '../story_reader.dart' show marksInSimpleField;
 import '../warnings.dart';
+import 'contents.dart';
 import 'controls.dart';
 import 'expand.dart';
 import 'merge_field.dart';
 import 'opaque_scan.dart';
+import 'paragraph_text.dart' show TextPosition;
 import 'pictures.dart';
 import 'region.dart';
 import 'replace.dart';
@@ -70,6 +74,7 @@ final class FillSettings {
     this.maxCopies = 100000,
     this.maxSectionDepth = 32,
     this.maxTags = 1000000,
+    this.contentsUpdate = DocxContentsUpdate.entriesAndAskWord,
   });
 
   /// The locale values are shown in, as Excel for Mac shows them.
@@ -80,7 +85,8 @@ final class FillSettings {
   final bool removeMissing;
 
   /// The units (blocks, rows or inlines) the copies of one fill may add, all
-  /// sections and levels together.
+  /// sections and levels together, with the entries it writes in contents
+  /// tables.
   final int maxCopies;
 
   /// How deep sections may nest.
@@ -88,6 +94,9 @@ final class FillSettings {
 
   /// The tags and merge fields one fill may fill, copies counted.
   final int maxTags;
+
+  /// What the fill does with the contents tables whose headings it changes.
+  final DocxContentsUpdate contentsUpdate;
 
   /// Throws [ArgumentError] when a limit is below 1.
   void check() {
@@ -533,6 +542,34 @@ void _writeAt(DocxInline inline, void Function() edit) {
 /// The run where the tag of [e] starts.
 DocxRun _tagRun(TemplateEntry e) => e.map!.positions[e.match!.start].run!;
 
+/// A warning that waits for the contents tables ([_Fill._warn]).
+typedef _Held = ({
+  DocxWarningCode code,
+  String part,
+  String? location,
+  String? detail,
+  List<DocxFieldMark> fields,
+  bool onlyContents,
+});
+
+/// The elements a copy drops of a bookmark.
+const Set<String> _bookmarkMarks = <String>{'bookmarkStart', 'bookmarkEnd'};
+
+/// The blocks, rows or inlines of [region].
+Iterable<Object> _unitsOf(TemplateRegion region) => switch (region) {
+  BlockRegion() => region.blocks.getRange(region.start, region.end),
+  RowRegion() => region.table.rows.getRange(region.start, region.end),
+  InlineRegion() => region.inlines.getRange(region.start, region.end),
+};
+
+/// The `begin` marks of the fields around the entry [e] of [p].
+List<DocxFieldMark> _fieldsAround(RegionParagraph p, TemplateEntry e) {
+  final List<TextPosition>? positions = p.map?.positions;
+  return positions != null && e.offset < positions.length
+      ? positions[e.offset].fields
+      : p.fields;
+}
+
 /// One fill: the walk with the data, and its warnings.
 final class _Fill {
   _Fill(this.document, this.data, this.settings)
@@ -554,20 +591,73 @@ final class _Fill {
   /// The tags and merge fields filled so far (Ruling 1).
   int _tags = 0;
 
+  /// What is done with the contents tables, or `null` when there is nothing to
+  /// do.
+  late final ContentsStep? _contents;
+
+  /// The warnings, in order, that wait for the contents tables to be updated
+  /// (D8 plan Rulings 19 and 21); empty without a [_contents] step.
+  final List<_Held> _held = <_Held>[];
+
+  /// Warns as [DocxWarningCollector.add] does. [fields] are the `begin` marks
+  /// of the fields around what is warned about: what stood in a contents table
+  /// is gone when that table was updated. [onlyContents] says the warning is
+  /// about nothing but bookmarks an updated table has made anew.
+  void _warn(
+    DocxWarningCode code, {
+    required String part,
+    String? location,
+    String? detail,
+    List<DocxFieldMark> fields = const <DocxFieldMark>[],
+    bool onlyContents = false,
+  }) {
+    if (_contents != null) {
+      _held.add((
+        code: code,
+        part: part,
+        location: location,
+        detail: detail,
+        fields: fields,
+        onlyContents: onlyContents,
+      ));
+      return;
+    }
+    warnings.add(code, part: part, location: location, detail: detail);
+  }
+
+  /// Updates the contents tables and gives the warnings that waited for it.
+  void _finishContents(ContentsStep contents) {
+    contents.finish(
+      room: settings.maxCopies - _copies,
+      warn: (DocxWarningCode code, String part, String detail) =>
+          _warn(code, part: part, detail: detail),
+    );
+    final Set<DocxFieldMark> updated = contents.updated;
+    for (final _Held w in _held) {
+      if (w.onlyContents && updated.isNotEmpty) continue;
+      if (w.fields.any(updated.contains)) continue;
+      warnings.add(
+        w.code,
+        part: w.part,
+        location: w.location,
+        detail: w.detail,
+      );
+    }
+  }
+
   void run() {
+    _contents = ContentsStep.of(document, settings.contentsUpdate);
     for (final TemplateStory story in templateStories(document)) {
       _region(story, storyRegion(story), <Object?>[data], 0);
     }
     final DocxPackage package = docxPackageOf(document);
     for (final String part in templateNoteParts(package)) {
       for (final OpaqueFind f in placeholdersInPart(package, part)) {
-        warnings.add(
-          DocxWarningCode.templateTagNotTyped,
-          part: part,
-          detail: f.text,
-        );
+        _warn(DocxWarningCode.templateTagNotTyped, part: part, detail: f.text);
       }
     }
+    final ContentsStep? contents = _contents;
+    if (contents != null) _finishContents(contents);
   }
 
   /// Fills [region] of [story] with [scopes] (the data first, the innermost
@@ -664,15 +754,16 @@ final class _Fill {
     for (int i = 0; i < paragraphs.length; i++) {
       final RegionParagraph p = paragraphs[i];
       bool inside(TemplateEntry e) => cover.count(i, e) > 0;
-      void warn(DocxWarningCode code, String detail) => warnings.add(
-        code,
-        part: story.part,
-        location: p.location,
-        detail: detail,
-      );
       final List<_Edit> edits = <_Edit>[];
       final List<_Edit> fields = <_Edit>[];
       for (final TemplateEntry e in p.entries) {
+        void warn(DocxWarningCode code, String detail) => _warn(
+          code,
+          part: story.part,
+          location: p.location,
+          detail: detail,
+          fields: _fieldsAround(p, e),
+        );
         final SectionTagSite? site = siteOf[e];
         if (site != null) {
           if (expandedTags.contains(site)) {
@@ -767,7 +858,7 @@ final class _Fill {
 
     while (work.isNotEmpty) {
       final (SectionPair pair, int level) = work.removeLast();
-      void warn(DocxWarningCode code) => warnings.add(
+      void warn(DocxWarningCode code) => _warn(
         code,
         part: story.part,
         location: at[pair.open],
@@ -921,11 +1012,12 @@ final class _Fill {
   ) {
     final SectionPair pair = d.pair;
     final String location = at[pair.open]!;
-    void warn(DocxWarningCode code) => warnings.add(
+    void warn(DocxWarningCode code, {bool onlyContents = false}) => _warn(
       code,
       part: story.part,
       location: location,
       detail: pair.open.text,
+      onlyContents: onlyContents,
     );
     // Before the copies are made, so a copy of a control a tag stands in has
     // no prompt or binding either.
@@ -949,7 +1041,16 @@ final class _Fill {
           story: story.story,
         );
         if (result.dropped.isNotEmpty) {
-          warn(DocxWarningCode.templateRepeatDroppedAnnotation);
+          warn(
+            DocxWarningCode.templateRepeatDroppedAnnotation,
+            onlyContents:
+                _contents != null &&
+                _bookmarkMarks.containsAll(result.dropped) &&
+                onlyContentsBookmarksIn(
+                  _unitsOf(result.regions.first),
+                  maxDepth,
+                ),
+          );
         }
         if (result.halves) {
           warn(DocxWarningCode.templateRemovalDroppedAnnotation);

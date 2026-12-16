@@ -179,6 +179,13 @@ enum DocxWarningCode {
   /// items; the control stays as it is and [DocxWarning.detail] is its tag as
   /// written.
   templateValueNotInList,
+
+  /// A template fill changed a heading a table of contents lists, and the
+  /// table's entries could not be made anew
+  /// (`DocxTableOfContents.canUpdate`, or a styles or settings part that
+  /// cannot be read): they stay as they were. [DocxWarning.detail] is the
+  /// instruction of the table's field.
+  templateContentsNotUpdated,
 }
 
 /// One data problem found while reading or writing a DOCX file, possibly

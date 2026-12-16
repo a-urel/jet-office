@@ -218,6 +218,8 @@ DocxWarning _docxSample(DocxWarningCode code, {bool one = false}) {
         location: 'body/p[0]',
         detail: '{{musteri.unvan}}',
       );
+    case DocxWarningCode.templateContentsNotUpdated:
+      collector.add(code, part: '/word/document.xml', detail: r'TOC \t "Ek,1"');
   }
   return collector.warnings.single;
 }
