@@ -154,4 +154,9 @@ void main() {
       parseTocInstruction(tail);
     }
   });
+
+  test(r'\n says that entries have no page number', () {
+    expect(parseTocInstruction(r'TOC \o "1-3" \n 1-1')!.omitsPages, isTrue);
+    expect(parseTocInstruction(r'TOC \o "1-3"')!.omitsPages, isFalse);
+  });
 }

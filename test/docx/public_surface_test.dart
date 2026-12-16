@@ -283,6 +283,21 @@ void main() {
     }
   });
 
+  test('the table of contents is exported and exposes no internals', () {
+    final DocxDocument doc = DocxDocument();
+    doc.body.addParagraph().addField(DocxField(r'TOC \o "1-3"', result: 'a'));
+    final dynamic toc = doc.body.tablesOfContents.single;
+    for (final void Function() call in <void Function()>[
+      () => toc.begin,
+      () => toc.source,
+      () => toc.entries = const <DocxContentsEntry>[],
+    ]) {
+      expect(call, throwsA(isA<NoSuchMethodError>()));
+    }
+    final DocxContentsEntry entry = (toc as DocxTableOfContents).entries.single;
+    expect(entry.text, 'a');
+  });
+
   test('the list export is exported', () {
     const DocxListColumn column = DocxListColumn('A', widthPt: 50);
     final DocxListExport export = DocxListExport(<DocxListColumn>[column]);

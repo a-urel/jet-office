@@ -72,6 +72,7 @@ import 'model/run_content.dart'
 import 'model/section_formatting.dart' show DocxSectionStart;
 import 'model/sections.dart';
 import 'model/styles.dart';
+import 'model/table_of_contents.dart';
 import 'numbering_part.dart';
 import 'numbering_schemas.dart' show maxListLevel;
 import 'properties_source.dart';
@@ -1426,6 +1427,20 @@ final class DocxBody extends DocxStory {
 
   @override
   final List<DocxBlock> _blocks;
+
+  /// The tables of contents of the body, in reading order: its `TOC` fields,
+  /// those in table cells and content controls among them.
+  ///
+  /// Each is a view ([DocxTableOfContents]): its paragraphs stay blocks, and
+  /// reading it changes nothing. Not listed are a field whose `begin` and `end`
+  /// marks stand in different block lists (two cells), one written as
+  /// `w:fldSimple`, one inside another field, and a table typed by hand, which
+  /// has no field. Each call reads the body once. The list cannot be modified.
+  List<DocxTableOfContents> get tablesOfContents => tablesOfContentsIn((
+    blocks: _blocks,
+    styles: () => _document.styles,
+    maxDepth: _document._package.limits.maxDepth,
+  ));
 
   @override
   void _checkBlock(DocxBlock block) => checkBreakFits(block, _edits);

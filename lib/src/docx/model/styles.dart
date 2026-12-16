@@ -934,6 +934,30 @@ String resolveStyleId(DocxStyles styles, String id, DocxStyleType type) =>
 bool definesStyle(DocxStyles styles, String id, DocxStyleType type) =>
     styles.byId(id)?.type == type;
 
+/// The outline level the paragraph style [styleId] gives (`w:outlineLvl`, 0 for
+/// level 1 to 8, or 9 for body text): its own, else that of the first style
+/// along [DocxStyle.basedOn] that has one; `null` when none has.
+///
+/// Without a [styleId] it is the default paragraph style's. An id that names no
+/// paragraph style gives `null`, and styles that a file bases on each other end
+/// the walk.
+int? outlineLevelOfStyle(DocxStyles styles, String? styleId) {
+  final Set<DocxStyle> seen = Set<DocxStyle>.identity();
+  String? id = styleId ?? styles._defaultIdOf(DocxStyleType.paragraph);
+  while (id != null) {
+    final DocxStyle? style = styles.byId(id);
+    if (style == null ||
+        style.type != DocxStyleType.paragraph ||
+        !seen.add(style)) {
+      return null;
+    }
+    final int? level = style.paragraphProperties.outlineLevel;
+    if (level != null) return level;
+    id = style.basedOn;
+  }
+  return null;
+}
+
 /// The root start tag of [styles], as read.
 XmlRoot stylesRootOf(DocxStyles styles) => styles._root;
 

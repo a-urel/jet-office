@@ -471,6 +471,8 @@ export 'src/docx/model/table_formatting.dart'
         DocxTableWidthKind,
         DocxTextDirection,
         DocxVerticalMerge;
+export 'src/docx/model/table_of_contents.dart'
+    show DocxContentsEntry, DocxTableOfContents;
 export 'src/docx/model/table_properties.dart'
     show
         DocxTableCellProperties,

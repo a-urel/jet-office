@@ -14,6 +14,7 @@ final class TocInstruction {
     required this.headingStyles,
     required this.outlineLevels,
     required this.links,
+    required this.omitsPages,
   });
 
   /// Whether the entries can be made from the headings: every switch is one of
@@ -40,6 +41,10 @@ final class TocInstruction {
 
   /// Whether the entries are links to their headings (`\h`).
   final bool links;
+
+  /// Whether some or all entries have no page number (`\n`), a switch that
+  /// makes [isKnown] false.
+  final bool omitsPages;
 }
 
 /// A quoted text (its closing quote may be missing), a switch, or a word.
@@ -64,6 +69,7 @@ TocInstruction? parseTocInstruction(String instruction) {
   bool headingStyles = false;
   bool outlineLevels = false;
   bool links = false;
+  bool omitsPages = false;
   int first = 1;
   int last = 9;
   for (int i = 1; i < tokens.length; i++) {
@@ -91,6 +97,9 @@ TocInstruction? parseTocInstruction(String instruction) {
         break;
       case r'\*' when argumentAfter(i)?.toLowerCase() == 'mergeformat':
         i++;
+      case r'\n':
+        omitsPages = true;
+        known = false;
       default:
         known = false;
     }
@@ -102,5 +111,6 @@ TocInstruction? parseTocInstruction(String instruction) {
     headingStyles: headingStyles,
     outlineLevels: outlineLevels,
     links: links,
+    omitsPages: omitsPages,
   );
 }
