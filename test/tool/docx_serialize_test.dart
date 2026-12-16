@@ -386,6 +386,42 @@ void main() {
       expect(readTypedProperties(doc), readTypedProperties(bare) + 11);
     });
 
+    test('readTypedProperties reads every member of a content control, in a '
+        'sentence, around blocks and in another', () {
+      final DocxDocument bare = DocxDocument();
+      final int none = readTypedProperties(bare);
+      final DocxParagraph p = bare.body.addParagraph();
+      final int paragraph = readTypedProperties(bare);
+      p.addContentControl(DocxNewContentControl.checkBox(title: 'T', tag: 't'));
+      // Its type, title, tag, lock, placeholder state, binding, check and
+      // text, and its mark's font.
+      final int checkBox = readTypedProperties(bare) - paragraph;
+      expect(checkBox, greaterThanOrEqualTo(8));
+      p.addContentControl(
+        DocxNewContentControl.dropDownList(
+          const <DocxContentControlItem>[
+            DocxContentControlItem('A'),
+            DocxContentControlItem('B'),
+          ],
+          title: 'T',
+          tag: 't',
+        ),
+      );
+      final int list = readTypedProperties(bare) - paragraph - checkBox;
+      expect(list, greaterThanOrEqualTo(9));
+      final DocxBlockContentControl block = bare.body.addContentControl(
+        title: 'T',
+        tag: 't',
+      );
+      final int one = readTypedProperties(bare);
+      final DocxBody other = DocxDocument().body;
+      final DocxBlockContentControl inner = other.addContentControl(title: 'T');
+      other.removeBlockAt(other.blocks.indexOf(inner));
+      block.insertBlock(0, inner);
+      expect(readTypedProperties(bare), greaterThan(one + 5));
+      expect(none, lessThanOrEqualTo(paragraph));
+    });
+
     test('readTypedProperties reads a bookmark\'s ids and name', () {
       final DocxDocument bare = reopened(
         (DocxDocument d) => d.body.addParagraph('x'),

@@ -444,8 +444,8 @@ int _control(DocxContentControl control) => _count(<Object?>[
   ...control.items,
 ]);
 
-/// Reads the typed members of [inline] when it is a field, a hyperlink or a
-/// bookmark mark, and of the fields and hyperlinks it holds.
+/// Reads the typed members of [inline] when it is a field, a hyperlink, a
+/// content control or a bookmark mark, and of those it holds.
 int _inline(DocxInline inline) => switch (inline) {
   DocxField() =>
     _count(<Object?>[inline.instruction, inline.text]) +

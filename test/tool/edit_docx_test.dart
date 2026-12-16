@@ -18,7 +18,8 @@ import '../docx/support/docx_builder.dart' show buildZip, rewriteDocxPart;
 import '../docx/support/localized_document.dart';
 import '../docx/support/styles_documents.dart';
 import '../docx/support/word_document.dart';
-import '../fixtures/docx_fixtures.dart' show d5Properties;
+import '../fixtures/docx_fixtures.dart'
+    show DocxFixture, d5Properties, docxFixtures;
 import '../fixtures/m4_fixtures.dart' show png4x2;
 
 void main() {
@@ -430,6 +431,92 @@ void main() {
         File('${output.path}/c3_charts.docx').readAsBytesSync(),
       );
       expect(charts.findFile('word/charts/chart7.xml'), isNotNull);
+    });
+
+    test('the new section gets a check box and a plain text control', () {
+      writeOnly(input, <String>{'d1_paragraphs.docx'});
+      final StringBuffer out = StringBuffer();
+      expect(run(out: out), 0, reason: '$out');
+      final List<DocxBlock> blocks = edited('d1_paragraphs.docx').body.blocks;
+      final List<DocxInlineContentControl> controls =
+          (blocks[blocks.length - 4] as DocxParagraph).inlines
+              .whereType<DocxInlineContentControl>()
+              .toList();
+      expect(controls, hasLength(2));
+      expect(controls.first.title, checkTitle);
+      expect(controls.first.type, DocxContentControlType.checkBox);
+      expect(controls.first.isChecked, isTrue);
+      expect(controls.last.title, textTitle);
+      expect(controls.last.type, DocxContentControlType.plainText);
+      expect(controls.last.text, controlText);
+    });
+
+    test('the first plain text control of a document is set, and no other', () {
+      writeOnly(input, <String>{'d7_controls.docx'});
+      final StringBuffer out = StringBuffer();
+      expect(run(out: out), 0, reason: '$out');
+      List<String> texts(DocxDocument doc) => <String>[
+        for (final DocxContentControl c in doc.body.contentControls)
+          if (c.type == DocxContentControlType.plainText) c.text,
+      ];
+      final List<String> before = texts(
+        DocxDocument.open(
+          File('${input.path}/d7_controls.docx').readAsBytesSync(),
+        ),
+      );
+      expect(before.first, 'Kuzey Yapı');
+      expect(texts(edited('d7_controls.docx')), <String>[
+        editedControlText,
+        ...before.skip(1),
+        controlText,
+      ]);
+    });
+
+    test('reports a content control that does not read back', () {
+      expect(
+        corrupted(
+          'word/document.xml',
+          (String x) => x.replaceFirst(
+            '<w14:checked w14:val="1"/>',
+            '<w14:checked w14:val="0"/>',
+          ),
+        ),
+        contains('the added check box is missing'),
+      );
+      expect(
+        corrupted(
+          'word/document.xml',
+          (String x) => x.replaceFirst(controlText, 'Lost'),
+        ),
+        contains('the added text control is missing'),
+      );
+    });
+
+    test('reports an edited content control that does not read back', () {
+      File('${input.path}/d7.docx').writeAsBytesSync(
+        docxFixtures()
+            .singleWhere((DocxFixture f) => f.name == 'd7_controls')
+            .build()
+            .bytes,
+      );
+      final StringBuffer out = StringBuffer();
+      expect(
+        editDocx(
+          <String>[input.path, output.path],
+          out: out,
+          err: StringBuffer(),
+          corruptForTest: (Uint8List saved) => rewriteDocxPart(
+            saved,
+            'word/document.xml',
+            (String x) => x.replaceFirst(editedControlText, 'Lost'),
+          ),
+        ),
+        1,
+      );
+      expect(
+        out.toString(),
+        contains('d7.docx: the edited content control is missing'),
+      );
     });
 
     test('reports a chart that does not read back', () {

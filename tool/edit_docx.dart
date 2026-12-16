@@ -37,7 +37,11 @@
 ///   `https://example.com/jet-office`, an internal link `the added heading`
 ///   to the bookmark `Model_edit` (`addHyperlink`) and, last, an inline
 ///   column chart `Model chart` of two series, `North` and `South`, over
-///   `a`, `b` and `c` (`addChart`, C3), bound to its embedded workbook;
+///   `a`, `b` and `c` (`addChart`, C3), bound to its embedded workbook, then
+///   a checked check box `Model check` and a plain text control `Model text`
+///   (`addContentControl`, D7);
+/// * in a document whose body holds a plain text content control, it sets the
+///   text of the first one to `Edited control` (`setText`, D7);
 /// * it appends a paragraph `Added by the model` styled with
 ///   `styles.ensure(DocxBuiltInStyle.heading1)`: the document's own heading
 ///   style, whatever its id (`Balk1` under a Turkish Word), or Word's
@@ -58,7 +62,8 @@
 /// bold, the heading must have the style `ensure` returned and the bookmark
 /// with an id its end shares, the picture the PNG at its size, the links their
 /// targets, the chart typed, a column chart of its two series bound to the
-/// embedded sheet `Sheet1`, the list items the new list's number, the document one section
+/// embedded sheet `Sheet1`, the check box checked and the text controls their
+/// texts, the list items the new list's number, the document one section
 /// more and the title set, the footer its two fields, in both last sections,
 /// and the table the width of the landscape page. Last, `comparePackages` from
 /// `tool/src/part_compare.dart` must find differences only in the allowed
@@ -136,7 +141,19 @@ const String footerOfText = ' of ';
 
 /// The text of the paragraph of the picture and the links.
 const String linksText =
-    'A picture, links to jet_office and the added heading.';
+    'A picture, links to jet_office and the added heading.☒$controlText';
+
+/// The title of the check box the tool adds to that paragraph.
+const String checkTitle = 'Model check';
+
+/// The title of the plain text control the tool adds to that paragraph.
+const String textTitle = 'Model text';
+
+/// The text of that plain text control.
+const String controlText = 'A text control';
+
+/// The text the tool sets on the document's first plain text control.
+const String editedControlText = 'Edited control';
 
 /// The address of the external link.
 const String externalUrl = 'https://example.com/jet-office';
@@ -246,6 +263,7 @@ typedef _Edits = ({
   ({int block, int rows, bool added})? table,
   int tableBlock,
   int sections,
+  int? control,
 });
 
 /// Edits [file], writes the result to [output], and returns the problems.
@@ -278,6 +296,7 @@ List<String> _edit(
     final int styles = doc.styles.styles.length;
     final ({int block, int rows, bool added})? table = _editFirstTable(body);
     _addFooter(doc.sections.last);
+    final int? control = _editFirstTextControl(body);
     final int sections = doc.sections.length;
     body.addSection().pageSize = DocxPageSize.a4(landscape: true);
     // The break's own paragraph comes before the table when one was added.
@@ -306,6 +325,7 @@ List<String> _edit(
       table: table,
       tableBlock: tableBlock,
       sections: sections,
+      control: control,
     );
     saved = doc.save().bytes;
   } on Object catch (e) {
@@ -358,6 +378,20 @@ List<String> _edit(
   return null;
 }
 
+/// Sets the text of the first plain text content control of [body], and returns
+/// its index in `DocxBody.contentControls`, or null when there is none.
+int? _editFirstTextControl(DocxBody body) {
+  int index = 0;
+  for (final DocxContentControl control in body.contentControls) {
+    if (control.type == DocxContentControlType.plainText) {
+      control.setText(editedControlText);
+      return index;
+    }
+    index++;
+  }
+  return null;
+}
+
 /// Adds a paragraph to the footer of [section]: the story it has, its own or
 /// one it inherits, or a new one.
 void _addFooter(DocxSection section) {
@@ -378,8 +412,9 @@ void _appendTable(DocxBody body) {
 }
 
 /// Appends the paragraph [linksText]: a picture of [png4x2], an external link,
-/// an internal link to [bookmarkName] and, last, the inline chart
-/// [modelChart], named [modelChartName], with its embedded workbook.
+/// an internal link to [bookmarkName], the inline chart [modelChart], named
+/// [modelChartName], with its embedded workbook, and, last, a checked check
+/// box and a plain text control.
 void _appendLinks(DocxBody body) {
   body.addParagraph('A picture')
     ..addPicture(OfficeImage(png4x2), description: 'A PNG of 4 by 2 pixels')
@@ -388,7 +423,13 @@ void _appendLinks(DocxBody body) {
     ..addRun(' and ')
     ..addHyperlink(internalLinkText, anchor: bookmarkName)
     ..addRun('.')
-    ..addChart(DocxChart(modelChart(), name: modelChartName));
+    ..addChart(DocxChart(modelChart(), name: modelChartName))
+    ..addContentControl(
+      DocxNewContentControl.checkBox(checked: true, title: checkTitle),
+    )
+    ..addContentControl(
+      DocxNewContentControl.plainText(controlText, title: textTitle),
+    );
 }
 
 /// The problems of the parts [saved] changes: any difference outside the
@@ -875,9 +916,9 @@ bool _fills(DocxTable table, DocxSection section) {
   return table.gridColumnsPt?.first == (twips ~/ 2) / 20;
 }
 
-/// The picture, link, bookmark and title edits [doc] lacks when read back:
-/// [links] must be the paragraph [_appendLinks] added and [heading] must hold
-/// the bookmark.
+/// The picture, link, chart, content control, bookmark and title edits [doc]
+/// lacks when read back: [links] must be the paragraph [_appendLinks] added and
+/// [heading] must hold the bookmark.
 List<String> _checkLinks(DocxDocument doc, DocxBlock links, DocxBlock heading) {
   final List<String> problems = <String>[];
   final List<DocxInline> inlines = links is DocxParagraph
@@ -925,6 +966,28 @@ List<String> _checkLinks(DocxDocument doc, DocxBlock links, DocxBlock heading) {
       typed.series.last.values.values.join(',') != '4.0,5.0,6.0' ||
       !(typed.series.last.values.reference ?? '').startsWith('Sheet1!')) {
     problems.add('the added chart is missing');
+  }
+  bool hasControl(
+    String title,
+    DocxContentControlType type,
+    bool Function(DocxContentControl) holds,
+  ) => inlines.whereType<DocxInlineContentControl>().any(
+    (DocxInlineContentControl c) =>
+        c.title == title && c.type == type && holds(c),
+  );
+  if (!hasControl(
+    checkTitle,
+    DocxContentControlType.checkBox,
+    (DocxContentControl c) => c.isChecked ?? false,
+  )) {
+    problems.add('the added check box is missing');
+  }
+  if (!hasControl(
+    textTitle,
+    DocxContentControlType.plainText,
+    (DocxContentControl c) => c.text == controlText,
+  )) {
+    problems.add('the added text control is missing');
   }
   final List<DocxInline> marks = heading is DocxParagraph
       ? heading.inlines
@@ -976,6 +1039,12 @@ List<String> _check(Uint8List saved, _Edits edits) {
           DocxColor.theme(DocxThemeColor.accent1)) {
         problems.add('the edited run is not accent 1');
       }
+    }
+    final int? control = edits.control;
+    if (control != null &&
+        doc.body.contentControls.elementAtOrNull(control)?.text !=
+            editedControlText) {
+      problems.add('the edited content control is missing');
     }
     final int? replaced = edits.replaced;
     if (replaced != null) {
