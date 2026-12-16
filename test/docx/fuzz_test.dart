@@ -43,7 +43,7 @@ const Map<String, ({int length, int adler32})> _corpus =
       'd1_large': (length: 227731, adler32: 1592063295),
       'd2_run_formatting': (length: 28625, adler32: 445085634),
       'd2_paragraph_formatting': (length: 28931, adler32: 1867241301),
-      'd2_styles': (length: 30934, adler32: 2382400719),
+      'd2_styles': (length: 33434, adler32: 239062779),
       'd2_lists': (length: 33284, adler32: 1929608764),
       'd3_basic': (length: 28845, adler32: 3066803131),
       'd3_header_row': (length: 70020, adler32: 3183794624),
