@@ -124,10 +124,10 @@ Milestone D8 (DOCX tables of contents: `DocxBody.tablesOfContents`,
 `DocxTableOfContents` with `updateEntries`, `insertTableOfContents`,
 `DocxDocument.updateFieldsOnOpen`, and a template fill that makes a table's
 entries anew when it changed its headings, `DocxContentsUpdate`; decisions
-0032 and 0033; `docs/docx-model.md`, "What D8 does") is built: the owner's
-Word check (`tool/write_d8_check.dart`, `docs/word-checks.md`, "D8") is open,
-and so is the native check of the German and Turkish message of
-`templateContentsNotUpdated`. Word asks twice at every open until the
+0032 and 0033; `docs/docx-model.md`, "What D8 does") is done: the owner's
+Word check (`tool/write_d8_check.dart`, `docs/word-checks.md`, "D8") is recorded
+completely (2026-12-17); the native check of the German and Turkish message of
+`templateContentsNotUpdated` is open. Word asks twice at every open until the
 document is changed and saved; ways around it are in "What D8 does" and the
 public issue a-urel/jet-office#13.
 Milestone J5 (decision 0029: rounded bar ends on screen only, a pie's
@@ -862,7 +862,8 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   made), and, for the T1 and T2 template checks, `template_invoice.docx` and
   `template_letter.docx`, and, for T3's pictures, `template_pictures.docx` (a
   floating header logo, an inline logo and signature placeholder, and the
-  `{{imza_metin}}` text tag). `tool/draft_expected_docx.dart` drafts each text from the model's
+  `{{imza_metin}}` text tag), and, for D8, `contents_reference.docx` (Word's own
+  automatic contents table, design "Klasik"). `tool/draft_expected_docx.dart` drafts each text from the model's
   reading;
   the owner confirms every line against Word and sets `confirmedBy`. Never
   edit a committed Word file, its expected text or its manifest entry

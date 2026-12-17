@@ -312,7 +312,7 @@
   owner's templates, a fuzz run of the fill, and a benchmark of the fill
   (`docs/benchmark.md`). The rules, each with its test, are in
   `docs/docx-model.md`; the owner's Word checks are in `docs/word-checks.md`
-  (T1 and T2 recorded, T3 open). The template fill's names are fixed as of
+  (T1, T2 and T3 recorded). The template fill's names are fixed as of
   T3.
 - Renamed at the T3 API review, with no aliases (none had been released):
   `DocxWarningCode.templatePlaceholderInRevision` is now
@@ -342,7 +342,7 @@
 - Verification: the `c3_*` fixtures, charts in `tool/round_trip_docx.dart`,
   `tool/edit_docx.dart` and `tool/fill_docx.dart` in CI, chart cases in the
   DOCX, chart and template fuzz runs, and `tool/write_c3_check.dart` for the
-  owner's Word check (`docs/word-checks.md`, "C3", open).
+  owner's Word check (`docs/word-checks.md`, "C3", recorded 2026-12-14).
 
 #### Phase 4, DOCX content controls, D7 (verification)
 
