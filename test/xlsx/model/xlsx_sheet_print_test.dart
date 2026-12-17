@@ -477,7 +477,7 @@ void main() {
           ('a chartsheet', chart),
           ('a sheet without a part', partless),
         ]) {
-      test('$name takes no print area or titles', () {
+      test('$name takes no print area, titles or page breaks', () {
         final XlsxWorkbook book = open();
         final XlsxSheet sheet = book.sheets.single;
         expect(
@@ -485,6 +485,9 @@ void main() {
           throwsStateError,
         );
         expect(() => sheet.setPrintTitles(rows: (0, 0)), throwsStateError);
+        expect(() => sheet.rowBreaks = <int>[1], throwsStateError);
+        expect(() => sheet.columnBreaks = <int>[], throwsStateError);
+        expect(sheet.rowBreaks, isEmpty);
         expect(changeLogOf(book).hasChanges, isFalse);
         expect(_workbookXml(book), isNot(contains('definedName')));
       });

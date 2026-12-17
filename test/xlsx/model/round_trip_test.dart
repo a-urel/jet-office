@@ -119,6 +119,8 @@ void _setWhatWasRead(XlsxSheet sheet) {
   sheet.protection = sheet.protection;
   sheet.pageSetup = sheet.pageSetup;
   sheet.headerFooter = sheet.headerFooter;
+  sheet.rowBreaks = sheet.rowBreaks;
+  sheet.columnBreaks = sheet.columnBreaks;
   sheet.autoFilter = sheet.autoFilter;
   sheet.printArea = sheet.printArea;
   final ({(int, int)? rows, (int, int)? columns}) titles = sheet.printTitles;

@@ -114,9 +114,9 @@ enforces.
 changes it and saves it again. Where `XlsxReader` only reads and the writers
 only write, the model edits: what you did not touch is saved as it was read.
 It types the cells, styles, rows, columns, merges, views, names, print
-settings, filters, protection, links, validations, conditional formats,
-rich text, notes, pictures, tables and document properties; the names of the
-model are fixed as of milestone W6 (a rename later is a breaking change).
+settings, page breaks, filters, protection, links, validations, conditional
+formats, rich text, notes, pictures, tables and document properties; the names
+of the model are fixed as of milestone W6 (a rename later is a breaking change).
 Generating a workbook with it:
 
 ```dart

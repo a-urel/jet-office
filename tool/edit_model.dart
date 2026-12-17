@@ -43,8 +43,8 @@
 /// `Model_edit` (`Model_edit2` and so on when the name is taken), a link on
 /// the new string cell, a list validation on column G of the new row, a
 /// cell-value rule with a fill on column H and a data bar on column I, a
-/// landscape A4 page setup that fits one page wide, a footer, an auto filter
-/// over the new row (left out when the sheet has a filter or a table in the
+/// landscape A4 page setup that fits one page wide, a footer, manual page
+/// breaks above the new row and left of column C, an auto filter over the new row (left out when the sheet has a filter or a table in the
 /// way) and the workbook's title. Each is read back through the model. No
 /// protection is set, as it would lock the owner's review. The objects follow,
 /// in the same row: a rich text cell in J (`Rich ` bold, `text` plain), a note
@@ -595,8 +595,8 @@ List<String> _checkModel(XlsxSheet sheet, int row) => <String>[
 typedef _Features = ({String name, bool filtered});
 
 /// Sets the features on [sheet] and the workbook: the name, a validation, two
-/// conditional formats, the page setup, a footer, an auto filter over [row]
-/// when none is in the way, and the title.
+/// conditional formats, the page setup, a footer, a page break above [row] and
+/// one left of column C, an auto filter over [row] when none is in the way, and the title.
 _Features _addFeatures(XlsxWorkbook book, XlsxSheet sheet, int row) {
   final Set<String> taken = <String>{
     for (final XlsxDefinedName n in book.definedNames) n.name.toLowerCase(),
@@ -663,11 +663,21 @@ _Features _addFeatures(XlsxWorkbook book, XlsxSheet sheet, int row) {
     scaleWithDocument: own?.scaleWithDocument ?? true,
     alignWithMargins: own?.alignWithMargins ?? true,
   );
+  sheet
+    ..rowBreaks = <int>[...sheet.rowBreaks, _breakRow(row)]
+    ..columnBreaks = <int>[...sheet.columnBreaks, _breakColumn];
   final bool filtered = _filter(sheet, row);
   final OfficeProperties props = book.properties;
   book.properties = props.copyWith(title: _title);
   return (name: name, filtered: filtered);
 }
+
+/// The column the page break added to every sheet stands left of.
+const int _breakColumn = 2;
+
+/// The row the page break added beside [row] stands above: [row], or the next
+/// when [row] is the first, which no break can stand above.
+int _breakRow(int row) => row == 0 ? 1 : row;
 
 /// Sets an auto filter over [row] when [sheet] has none, and returns whether
 /// it did. A table in the way (the setter refuses with an [ArgumentError],
@@ -718,6 +728,9 @@ List<String> _checkFeatures(XlsxWorkbook model, int row, _Features features) {
         setup?.fitToHeight != null)
       'the page setup is missing',
     if (sheet.headerFooter?.oddFooter != _footer) 'the footer is missing',
+    if (!sheet.rowBreaks.contains(_breakRow(row))) 'the row break is missing',
+    if (!sheet.columnBreaks.contains(_breakColumn))
+      'the column break is missing',
     if (features.filtered && sheet.autoFilter != XlsxRange(row, 0, row, 3))
       'the auto filter is missing',
     if (model.properties.title != _title) 'the title is missing',

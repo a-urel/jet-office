@@ -1,6 +1,7 @@
 /// Reading and editing the `printOptions`, `pageMargins`, `pageSetup` and
 /// `headerFooter` elements, and `sheetPr/pageSetUpPr`, as
-/// [XlsxPageSetup] and [XlsxHeaderFooter] values.
+/// [XlsxPageSetup] and [XlsxHeaderFooter] values, and `rowBreaks` and
+/// `colBreaks` as the rows and columns of their manual breaks.
 ///
 /// Not ported from Quds; written for jet_office.
 ///
@@ -26,6 +27,12 @@
 /// decoded when it is read. A text the writer would refuse (too long, a
 /// character XML forbids after decoding, a lone `&` at its end) reads as
 /// absent and is reported.
+///
+/// A manual page break is a `brk` whose `man` is true. Its `id` is the 0-based
+/// row or column the break stands before: "Breaks occur above the specified row
+/// and left of the specified column" (Microsoft's Open XML SDK page of the
+/// `Break` class). The automatic breaks beside them, and every attribute but
+/// `man` of a break that stays, are kept as written.
 library;
 
 import '../../opc/ooxml.dart';
@@ -38,6 +45,7 @@ import '../limits.dart';
 import '../page_setup.dart';
 import 'element_node.dart';
 import 'item_group.dart';
+import 'workbook_part.dart' show parseSheetId;
 import 'worksheet_part.dart' show worksheetNodeShape;
 
 /// Reports that [element] holds a value that could not be read.
@@ -612,4 +620,126 @@ Object? _textChild(XmlNode node, XmlNode? written, String name) {
     }
   }
   return make;
+}
+
+// -- Page breaks ------------------------------------------------------------
+
+/// The 0-based rows or columns of the manual breaks of [node], a `rowBreaks`
+/// or `colBreaks` (`null` for none), each once and ascending.
+///
+/// A `man` that is not a boolean, or a manual break whose `id` is not a row or
+/// column below [limit], is left out and told to [bad]. An `id` of 0, the
+/// default of the attribute, is left out in silence: no page ends before the
+/// first row or column.
+List<int> readPageBreaks(XmlNode? node, int limit, ProblemReporter bad) {
+  if (node == null) return const <int>[];
+  final Set<int> found = <int>{};
+  for (final Object c in node.children) {
+    if (c is! XmlNode) continue;
+    final String? man = c.attribute('man');
+    if (man != null && _parseBool(man) == null) bad(node.localName);
+    if (!_isManual(c)) continue;
+    final int? id = _breakId(c);
+    if (id == null || id >= limit) {
+      bad(node.localName);
+    } else if (id > 0) {
+      found.add(id);
+    }
+  }
+  return found.toList()..sort();
+}
+
+/// [node] (`null` for none) made to hold the manual breaks [wanted]
+/// (ascending, each from 1 to below [limit]), or `null` when no break is left;
+/// a new element is named [name] with [prefix].
+///
+/// A manual break [wanted] lacks goes, and one it holds stays as written. An
+/// automatic break at a wanted place becomes manual; every other break that
+/// [readPageBreaks] does not list stays. A new break goes before the first
+/// one after it, over the whole sheet ([lastAcross], the last 0-based column of
+/// a row break and row of a column break), as Excel writes it. Both counts are
+/// written.
+XmlNode? applyPageBreaks(
+  XmlNode? node,
+  List<int> wanted, {
+  required String name,
+  required String prefix,
+  required int limit,
+  required int lastAcross,
+}) {
+  final Set<int> places = wanted.toSet();
+  final Set<int> missing = wanted.toSet();
+  final List<Object> kept = <Object>[];
+  for (final Object c in node?.children ?? const <Object>[]) {
+    final int? id = c is XmlNode ? _breakId(c) : null;
+    if (c is! XmlNode || id == null || id == 0 || id >= limit) {
+      kept.add(c);
+    } else if (places.contains(id)) {
+      missing.remove(id);
+      kept.add(
+        _isManual(c) ? c : c.withChanges(const <String, String?>{'man': '1'}),
+      );
+    } else if (!_isManual(c)) {
+      kept.add(c);
+    }
+  }
+  final List<Object> children = <Object>[];
+  final List<int> added = missing.toList()..sort();
+  int next = 0;
+  void addBefore(int end) {
+    for (; next < added.length && added[next] < end; next++) {
+      children.add(
+        XmlNode.made(
+          prefix,
+          'brk',
+          attributes: <String, String>{
+            'id': '${added[next]}',
+            'max': '$lastAcross',
+            'man': '1',
+          },
+        ),
+      );
+    }
+  }
+
+  for (final Object c in kept) {
+    final int? id = c is XmlNode ? _breakId(c) : null;
+    if (id != null) addBefore(id);
+    children.add(c);
+  }
+  addBefore(limit);
+  return withPageBreaks(
+    node ?? XmlNode.made(prefix, name),
+    children,
+    addCounts: true,
+  );
+}
+
+/// [node], a `rowBreaks` or `colBreaks`, holding [children], its `count` and
+/// `manualBreakCount` following them, or `null` when no `brk` is left and
+/// nothing else the model keeps. A count the element lacks is added only with
+/// [addCounts].
+XmlNode? withPageBreaks(
+  XmlNode node,
+  List<Object> children, {
+  bool addCounts = false,
+}) {
+  final List<XmlNode> breaks = children.whereType<XmlNode>().toList();
+  final bool holdsOther = children.any((Object c) => c is OpaqueXml);
+  if (breaks.isEmpty && !holdsOther) return null;
+  final int manual = breaks.where(_isManual).length;
+  return node.withChildren(children).withChanges(<String, String?>{
+    if (addCounts || node.attribute('count') != null)
+      'count': '${breaks.length}',
+    if (addCounts || node.attribute('manualBreakCount') != null)
+      'manualBreakCount': '$manual',
+  });
+}
+
+bool _isManual(XmlNode brk) => _flag(brk, 'man');
+
+/// The `id` of [brk], 0 when it has none, or `null` when it is not a number.
+int? _breakId(XmlNode brk) {
+  final String? text = brk.attribute('id');
+  return text == null ? 0 : parseSheetId(text);
 }

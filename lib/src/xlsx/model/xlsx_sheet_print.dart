@@ -1,5 +1,5 @@
-/// The print area, print titles and auto filter of an [XlsxSheet]: the
-/// members that read and set them.
+/// The print area, print titles, page setup, page breaks and auto filter of an
+/// [XlsxSheet]: the members that read and set them.
 ///
 /// Not ported from Quds; written for jet_office.
 ///
@@ -238,6 +238,113 @@ mixin _SheetPrint {
         final ChangeLog log = _host.log;
         log.transaction(() => _swapNode(part, 'headerFooter', old, next));
       });
+
+  // -- Page breaks -------------------------------------------------------
+
+  /// The rows that start a new printed page by a manual break, 0-based and
+  /// ascending: each break falls above its row, between it and the row before.
+  ///
+  /// `[10]` prints rows 1 to 10 of the sheet on pages before row 11. Only the
+  /// manual breaks of the sheet's `rowBreaks` are listed (`man`); the automatic
+  /// ones a file may hold stay in it. A break Excel keeps per print area is
+  /// listed once. A manual break whose row cannot be read is left out, is
+  /// reported once as `featureEntryInvalid` and stays in the file. Loads the
+  /// sheet. Unmodifiable. Throws an [XlsxReadException] when the sheet cannot
+  /// be read.
+  List<int> get rowBreaks => _readBreaks('rowBreaks', XlsxLimits.maxRows);
+
+  /// Starts a new printed page above each of [rows] (0-based) and nowhere else
+  /// by hand; an empty list removes every manual row break.
+  ///
+  /// The order of [rows] and a row given twice do not matter. A break that
+  /// stays keeps its text, the automatic ones stay (one at a given row becomes
+  /// manual), and a new one spans the whole sheet. Rows equal to [rowBreaks]
+  /// change nothing.
+  ///
+  /// Microsoft documents that Excel ignores manual page breaks with its Fit to
+  /// option, but Excel for Mac was seen to apply row breaks on a sheet fitted to
+  /// one page wide with a free height (a [pageSetup] with `fitToWidth` 1 and no
+  /// `fitToHeight`). A fixed number of pages tall was not checked.
+  ///
+  /// Throws an [ArgumentError] named `rows[i]` for a row outside the sheet or
+  /// row 0, which no page ends before, an [XlsxLimitError] (`rowBreaks`) when
+  /// it adds a break past [XlsxLimits.maxPageBreaks], a [StateError] for a
+  /// sheet that is not a worksheet or has no part and an [XlsxReadException]
+  /// when the sheet cannot be read. Whatever it throws, nothing has changed.
+  set rowBreaks(List<int> rows) => _setManualBreaks(
+    'rowBreaks',
+    'rows',
+    rows,
+    limit: XlsxLimits.maxRows,
+    across: XlsxLimits.maxColumns,
+  );
+
+  /// The columns that start a new printed page by a manual break, 0-based and
+  /// ascending: each break falls left of its column, between it and the column
+  /// before.
+  ///
+  /// `[4]` prints columns A to D on pages before column E. Read from the
+  /// sheet's `colBreaks` as [rowBreaks] is from its `rowBreaks`.
+  List<int> get columnBreaks => _readBreaks('colBreaks', XlsxLimits.maxColumns);
+
+  /// Starts a new printed page left of each of [columns] (0-based) and nowhere
+  /// else by hand; an empty list removes every manual column break.
+  ///
+  /// Everything said of setting [rowBreaks] holds. Throws as it does, the
+  /// [ArgumentError] named `columns[i]` and the [XlsxLimitError] `colBreaks`.
+  set columnBreaks(List<int> columns) => _setManualBreaks(
+    'colBreaks',
+    'columns',
+    columns,
+    limit: XlsxLimits.maxColumns,
+    across: XlsxLimits.maxRows,
+  );
+
+  List<int> _readBreaks(String slot, int limit) {
+    final Object? node = _load()?.layoutElement(slot);
+    return List<int>.unmodifiable(
+      readPageBreaks(node is XmlNode ? node : null, limit, _reportInvalid),
+    );
+  }
+
+  /// Makes [places] the manual breaks of [slot], whose ids lie below [limit]
+  /// and whose spans lie below [across]; [argument] names them in an error.
+  void _setManualBreaks(
+    String slot,
+    String argument,
+    List<int> places, {
+    required int limit,
+    required int across,
+  }) => _recordSheetEdit(this, XlsxChangeKind.featureChanged, () {
+    for (int i = 0; i < places.length; i++) {
+      if (places[i] < 1 || places[i] >= limit) {
+        throw ArgumentError.value(
+          places[i],
+          '$argument[$i]',
+          'must be from 1 to ${limit - 1}',
+        );
+      }
+    }
+    final WorksheetPart part = _editablePart('page breaks');
+    final XmlNode? old = part.layoutElement(slot) as XmlNode?;
+    final Set<int> current = readPageBreaks(old, limit, _reportInvalid).toSet();
+    final List<int> wanted = places.toSet().toList()..sort();
+    final bool adds = !current.containsAll(wanted);
+    if (!adds && wanted.length == current.length) return;
+    if (adds && wanted.length > XlsxLimits.maxPageBreaks) {
+      throw XlsxLimitError(slot, XlsxLimits.maxPageBreaks);
+    }
+    final XmlNode? next = applyPageBreaks(
+      old,
+      wanted,
+      name: slot,
+      prefix: part.elementPrefix,
+      limit: limit,
+      lastAcross: across - 1,
+    );
+    final ChangeLog log = _host.log;
+    log.transaction(() => _swapNode(part, slot, old, next));
+  });
 
   /// The typed first element of each slot of the page setup.
   PageSetupNodes _pageNodes(WorksheetPart part) {
@@ -552,9 +659,10 @@ mixin _SheetPrint {
 /// deleted goes, and the state goes with its range or its last condition. A
 /// `brk` of `rowBreaks` (on a row edit) or `colBreaks` (on a column edit) names
 /// the first row or column of a page (0-based); it shifts with it and goes when
-/// it is deleted, `count` and `manualBreakCount` following; on the other axis
-/// its `min` and `max` shift as a range does, and it goes when that span is
-/// wholly deleted. Only the changed attributes are rewritten.
+/// it is deleted or becomes the first, `count` and `manualBreakCount`
+/// following; on the other axis its `min` and `max` shift as a range does, and
+/// it goes when that span is wholly deleted. Only the changed attributes are
+/// rewritten.
 final class _FilterHolder implements ReferenceHolder {
   _FilterHolder(this._sheet, this._part);
 
@@ -717,6 +825,7 @@ final class _FilterHolder implements ReferenceHolder {
     final XmlNode? node = _part.layoutElement(slot) as XmlNode?;
     if (node == null) return;
     final bool rows = edit.axis == ShiftAxis.rows;
+    final int limit = rows ? XlsxLimits.maxRows : XlsxLimits.maxColumns;
     bool changed = false;
     final List<Object> children = <Object>[];
     for (final Object c in node.children) {
@@ -724,7 +833,8 @@ final class _FilterHolder implements ReferenceHolder {
           ? c.attribute('id')
           : null;
       final int? id = text == null ? null : parseSheetId(text);
-      if (c is! XmlNode || id == null) {
+      // An id of 0 or past the sheet is no place to break at, so it stays.
+      if (c is! XmlNode || id == null || id == 0 || id >= limit) {
         children.add(c);
         continue;
       }
@@ -737,6 +847,11 @@ final class _FilterHolder implements ReferenceHolder {
         continue;
       }
       final int moved = rows ? at.row : at.column;
+      if (moved == 0) {
+        // Nothing is left before it, so it parts no pages.
+        changed = true;
+        continue;
+      }
       final XmlNode next = c.withChanges(<String, String?>{
         if (moved != id) 'id': '$moved',
       });
@@ -750,30 +865,14 @@ final class _FilterHolder implements ReferenceHolder {
   /// Sets [slot] to [node] holding [children], its `count` and
   /// `manualBreakCount` following; removes it when no `brk` is left.
   void _setBreaks(String slot, XmlNode node, List<Object> children) {
-    final List<XmlNode> breaks = <XmlNode>[
-      for (final Object c in children)
-        if (c is XmlNode && c.localName == 'brk') c,
-    ];
-    final int manual = breaks
-        .where(
-          (XmlNode b) =>
-              b.attribute('man') == '1' || b.attribute('man') == 'true',
-        )
-        .length;
-    final XmlNode? next = breaks.isEmpty
-        ? null
-        : node.withChildren(children).withChanges(<String, String?>{
-            if (node.attribute('count') != null) 'count': '${breaks.length}',
-            if (node.attribute('manualBreakCount') != null)
-              'manualBreakCount': '$manual',
-          });
+    final XmlNode? next = withPageBreaks(node, children);
     editLayout(_log, _part, slot, () => _part.setNode(slot, next));
   }
 
   /// Shifts the `min` and `max` (0-based, on the edit's axis) of each `brk`
   /// of [slot] as a range; a break whose span the edit deletes wholly goes
   /// (as [_shiftBreaks] counts), and a span that reaches the sheet's end
-  /// keeps reaching it.
+  /// keeps reaching it. One without a `max` says no span and stays.
   void _shiftExtents(String slot, ReferenceShift edit) {
     final XmlNode? node = _part.layoutElement(slot) as XmlNode?;
     if (node == null) return;
@@ -786,7 +885,7 @@ final class _FilterHolder implements ReferenceHolder {
       final String? minText = c.attribute('min');
       final String? maxText = c.attribute('max');
       final int? min = minText == null ? 0 : parseSheetId(minText);
-      final int? max = maxText == null ? min : parseSheetId(maxText);
+      final int? max = maxText == null ? null : parseSheetId(maxText);
       final int limit = rows ? XlsxLimits.maxRows : XlsxLimits.maxColumns;
       if (min == null || max == null || min > max || max >= limit) continue;
       final XlsxRange? moved = edit.shiftRange(

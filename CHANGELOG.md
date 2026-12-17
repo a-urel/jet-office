@@ -454,6 +454,18 @@
   `packages/jet_charts_flutter/docs/migrating.md` and writes it to XLSX and
   DOCX.
 
+#### Manual page breaks in the workbook model
+
+- `XlsxSheet.rowBreaks` and `XlsxSheet.columnBreaks` read and set the manual
+  page breaks of a sheet, as the 0-based rows and columns that start a page
+  (`sheet.rowBreaks = [10]` starts one above row 11). Automatic breaks and what
+  else a file says of a break are kept, and the breaks shift with inserted and
+  deleted rows and columns. More than Excel's 1,026 in one direction
+  (`XlsxLimits.maxPageBreaks`) throws `XlsxLimitError`. Excel for Mac applies row
+  breaks on a sheet fitted to one page wide with a free height, though
+  Microsoft documents that Fit to ignores manual breaks
+  (`docs/excel-checks.md`, "Manual page breaks").
+
 ### Changed
 
 - **Breaking for an app's pubspec:** this package names `jet_core` and
@@ -461,6 +473,10 @@
   by version from pub.dev, or, while a commit needs an unreleased core, by git
   with both overridden (decision 0031;
   `packages/jet_charts_flutter/docs/migrating.md`, "Depending on it").
+- XLSX model: a page break whose row or column becomes the sheet's first by a
+  deletion goes; before, it stayed in the file with the id 0. A break without
+  a `max` no longer goes with the sheet's first row or column, and an `id` of 0
+  or past the sheet no longer shifts into a real break.
 - DOCX: a `/` in a `MERGEFIELD`'s `\@` date picture is filled as a slash in
   every language, as Word shows it; before, Turkish and German showed a dot. A
   `{{name:format}}` tag holds an Excel format code and is filled as before.

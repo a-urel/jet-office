@@ -204,6 +204,16 @@ abstract final class XlsxLimits {
   /// list, the one Excel uses, runs from 1 to 118.
   static const int maxPaperSize = 118;
 
+  /// The most manual page breaks of a worksheet in one direction: above rows,
+  /// and as many left of columns.
+  ///
+  /// Microsoft's "Excel specifications and limits" page: page breaks, "1,026
+  /// horizontal and vertical"; its `Worksheet.HPageBreaks` page names the same
+  /// figure for the horizontal ones alone, so it is taken per direction. One
+  /// more throws [XlsxLimitError] (`rowBreaks` or `colBreaks`) when the breaks
+  /// are set.
+  static const int maxPageBreaks = 1026;
+
   /// The most UTF-16 code units one header or footer text holds, field
   /// codes included: Excel's Header & Footer dialog and Microsoft's "Excel
   /// specifications and limits" page ("Characters in a header or footer")

@@ -1590,6 +1590,25 @@ The owner's result, filled by the owner only:
 
 Read from the owner's screenshots, with the owner, who opened every file.
 
+## Manual page breaks
+
+Does Excel apply manual page breaks on a sheet fitted to a page width?
+Microsoft's "Scale a worksheet" page says "Excel ignores manual page breaks when
+you use the Fit to option." and names no exception. A probe workbook
+(`1-genislige-sigdir.xlsx`, made for this question and not kept in the
+repository) had 130 rows on A4 portrait, `fitToWidth="1" fitToHeight="0"`, and
+manual row breaks above rows 11 (`BÖLÜM 2`) and 31 (`BÖLÜM 3`), in the form
+`XlsxSheet.rowBreaks` writes.
+
+| Date | Excel version | File | Result | Notes |
+|---|---|---|---|---|
+| 2026-12-17 | Excel for Mac, version not stated | `1-genislige-sigdir.xlsx`, print preview | The breaks are applied | Read from the owner's screenshot. "Sığdırmak için ölçeklendir" ticked, 1 page wide, 0 tall. Page 1 holds only `BÖLÜM 1`, page 2 starts with `BÖLÜM 2`, page 3 with `BÖLÜM 3`; 4 pages in all, as section 3's 100 rows run over |
+
+So for one page wide and an automatic height, Excel for Mac differs from
+Microsoft's sentence. Not checked: a fixed number of pages tall, column breaks,
+a fixed scale, a table narrower than the page, Excel for Windows, and what Excel
+does with a break whose row becomes the first.
+
 ## Open issues
 
 Problems a check found that the owner deferred. Each names the milestone that

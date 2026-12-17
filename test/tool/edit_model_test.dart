@@ -205,6 +205,8 @@ void main() {
     expect(setup?.fitToWidth, 1);
     expect(setup?.fitToHeight, isNull);
     expect(sheet.headerFooter?.oddFooter, isNotNull);
+    expect(sheet.rowBreaks, <int>[row]);
+    expect(sheet.columnBreaks, <int>[2]);
     expect(sheet.autoFilter, XlsxRange(row, 0, row, 3));
     expect(book.properties.title, 'Edited by jet_office');
     expect(book.warnings, isEmpty);

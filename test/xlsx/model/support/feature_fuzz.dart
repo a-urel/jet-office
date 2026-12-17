@@ -106,6 +106,11 @@ Uint8List excelFeatureFile() {
       'horizontalDpi="300"/>'
       '<headerFooter differentFirst="1"><oddHeader>&amp;LTop&amp;RR&amp;&amp;D'
       '</oddHeader><firstFooter>Page &amp;P</firstFooter></headerFooter>'
+      '<rowBreaks count="3" manualBreakCount="2">'
+      '<brk id="1" max="16383" man="1"/><brk id="2" max="16383"/>'
+      '<brk id="3" min="1" max="2" man="1"/></rowBreaks>'
+      '<colBreaks count="1" manualBreakCount="1">'
+      '<brk id="2" max="1048575" man="1"/></colBreaks>'
       '<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" '
       'xmlns:x14="$_x14Ns"><x14:conditionalFormattings>'
       '<x14:conditionalFormatting xmlns:xm="$_xmNs">'
@@ -796,6 +801,8 @@ void _readSheet(XlsxSheet sheet) {
   sheet.hasStoredPassword.toString();
   sheet.pageSetup.toString();
   sheet.headerFooter.toString();
+  sheet.rowBreaks.toString();
+  sheet.columnBreaks.toString();
   sheet.hyperlinks.toString();
   sheet.hyperlinkAt(0, 0).toString();
   sheet.dataValidations.toString();
@@ -1162,6 +1169,8 @@ final class _Run {
     back('protection', () => s.protection = s.protection);
     back('pageSetup', () => s.pageSetup = s.pageSetup);
     back('headerFooter', () => s.headerFooter = s.headerFooter);
+    back('rowBreaks', () => s.rowBreaks = s.rowBreaks);
+    back('columnBreaks', () => s.columnBreaks = s.columnBreaks);
     back('autoFilter', () => s.autoFilter = s.autoFilter);
     back('printArea', () => s.printArea = s.printArea);
     back('setPrintTitles', () {
@@ -1208,6 +1217,8 @@ final class _Run {
     change('protection', () => s.protection = null);
     change('pageSetup', () => s.pageSetup = null);
     change('headerFooter', () => s.headerFooter = null);
+    change('rowBreaks', () => s.rowBreaks = const <int>[]);
+    change('columnBreaks', () => s.columnBreaks = const <int>[]);
   }
 
   void _setNew(XlsxSheet s) {
@@ -1249,6 +1260,8 @@ final class _Run {
     change('headerFooter', () {
       s.headerFooter = const XlsxHeaderFooter(oddHeader: 'Fuzz');
     });
+    change('rowBreaks', () => s.rowBreaks = const <int>[2, 1000]);
+    change('columnBreaks', () => s.columnBreaks = const <int>[1, 26]);
     change('setCell', () {
       s.setCell(999, 26, XlsxHyperlink.url('https://example.com/fuzz'));
     });

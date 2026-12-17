@@ -20,8 +20,9 @@ const int _cases = 100;
 /// descriptions and bytes' lengths, computed once on the VM. The Chrome leg
 /// compares it, which proves a seed gives the same cases in a browser. A
 /// changed `m3_*`, `m4_*`, `c1_kinds` or `c2_kinds` fixture changes it, and
-/// so did C2's adding `c2_kinds` and aiming the mutations at chart parts.
-const int _casesDigest = 994508872;
+/// so did C2's adding `c2_kinds` and aiming the mutations at chart parts, and
+/// the page breaks of `excel_features`.
+const int _casesDigest = 3924750796;
 
 /// Adler-32 of [data], in arithmetic that stays exact in a browser.
 int _adler32(List<int> data) {
@@ -287,7 +288,6 @@ void main() {
     // `xl/worksheets/_rels/sheet1.xml.rels`; undo writes the relationships
     // part after the source's spelling, which OPC takes as the same name.
     // Built here, as C2's rebuilt `c1_kinds` changed the seed's cases.
-    const int bit = 55077;
     final Uint8List bytes = Uint8List.fromList(
       featureCorpus()
           .firstWhere(
@@ -295,6 +295,13 @@ void main() {
           )
           .bytes,
     );
+    // The `s` of the sheet's name in the ZIP's central directory.
+    const String folder = 'xl/worksheets/';
+    final int bit =
+        (latin1.decode(bytes).lastIndexOf('${folder}sheet1.xml') +
+                folder.length) *
+            8 +
+        5;
     bytes[bit >> 3] ^= 1 << (bit & 7);
     expect(latin1.decode(bytes), contains('xl/worksheets/Sheet1.xml'));
     final FuzzCase c = (
