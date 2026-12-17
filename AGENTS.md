@@ -469,7 +469,8 @@ dotnet run --project tool/ooxml_validate -- build/excel_gallery
   colour, defines the workbook name `Model_edit` (a number added when
   taken), links the new string cell, adds a list validation, a cell-value
   rule and a data bar on free cells of the new row, sets a landscape A4 page
-  setup that fits one page wide, a footer, an auto filter over the new row
+  setup that fits one page wide, a footer, a manual page break above the new row
+  and one left of column C (`rowBreaks`, `columnBreaks`), an auto filter over the new row
   (when no filter or table is in the way) and the workbook's title
   (`OfficeProperties`; no protection: it would lock the owner's review), sets a
   rich text cell, a note and a 4 by 2 pixel PNG picture on the next free columns
