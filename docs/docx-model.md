@@ -783,7 +783,7 @@ The rules are in "Tables of contents (D8)" below.
 P3's proof: the four `d8_*` fixtures, tables of contents in the round trip, edit
 and fill tools, in the DOCX and the template fuzz, a run of random documents
 around one table, and the owner's Word check (`tool/write_d8_check.dart`,
-`docs/word-checks.md`, "D8"), which is open.
+`docs/word-checks.md`, "D8"), recorded completely on 2026-12-17. D8 is done.
 
 **The open point: Word asks twice, at every open.** Only Word knows on which page
 a heading falls, and it fills that in only when a field is updated. With

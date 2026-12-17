@@ -1985,8 +1985,8 @@ as `<name>_updated.docx`, with its first heading renamed, a heading added on a
 page of its own at the end and the table updated.
 
 The steps leave out what "D8 probe" records: that Word asks at every open, and
-that the page numbers alone can be updated. Read every statement here as what to
-expect until the owner has looked.
+that the page numbers alone can be updated. The statements after `→` are what to
+expect; what the owner saw is under "Results".
 
 ### Adımlar: `build/d8`
 
@@ -2033,13 +2033,20 @@ Her adımda tek iş var. Beklenen sonuç `→` işaretinden sonra yazar. Farklı
 
 ### Results
 
-From the owner only.
+By the owner, 2026-12-17, step by step, in Word for Mac in Turkish, on the files
+`tool/write_d8_check.dart` wrote on 2026-12-16 (into `build/d8-check`). Every
+row is ok. The Word version was not read that day. The owner sent screenshots of
+steps 1, 3, 4, 6, 7, 9 and 10.
 
 | Date | Word | File | Result | Notes |
 |---|---|---|---|---|
-|  |  | `build/d8/d8_contents.docx` (1 to 6) | not checked |  |
-|  |  | `build/d8/d8_template_filled.docx` (7 to 9) | not checked |  |
-|  |  | `build/d8/owner/long_updated.docx` (10, 11) | not checked |  |
+| 2026-12-17 | Word for Mac | `build/d8/d8_contents.docx` (1 to 6) | ok | No repair prompt; Word asked about the fields. After "Evet" and "Tüm tabloyu güncelleştir": `Giriş` 2, `Amaç` 2, `Ayrıntı` 2, `Kapsam` 3, `Sorumluluklar` 3, `Ekler` 4, the title not among them. A click on the title showed Word's frame with the update button, and `Kapsam` went to its heading on page 3. The last page is landscape: `Giriş` 2, `Kapsam` 3, `Ekler` 4, the numbers at the right edge. |
+| 2026-12-17 | Word for Mac | `build/d8/d8_template_filled.docx` (7 to 9) | ok | After "Hayır" the seven expected rows without numbers; after the update from the frame the same rows with 2, 3, 3, 4, 4, 4, 5. The screenshots show pages 1, 2 and 5. |
+| 2026-12-17 | Word for Mac | `build/d8/owner/long_updated.docx` (10, 11) | ok | 14 rows, every one numbered and alike, from `1. Genel Bakış (yeni ad)` 3 to `Eklenen başlık` 16; a click on the last went to its heading on page 16. |
+
+Not the owner's, but Claude's check of the file: no part under `word/` of
+`d8_template_filled.docx` holds `{{`, `}}` or `skonto`, so pages 3 and 4, which
+no screenshot shows, hold no leftover tag and no discount heading either.
 
 Not in the steps, only validated: `d8_contents_word.docx`, `d8_template.docx`,
 `long.docx` saved unchanged, and the reference file saved and updated.

@@ -398,7 +398,7 @@
   `tool/edit_docx.dart` and `tool/fill_docx.dart` in CI and in the DOCX and
   template fuzz runs, random documents around a table
   (`tool/fuzz_docx.dart --contents`), and `tool/write_d8_check.dart` for the
-  owner's Word check (`docs/word-checks.md`, "D8", open).
+  owner's Word check (`docs/word-checks.md`, "D8", recorded 2026-12-17).
 
 #### Phase 4, DOCX table of contents, D8 (the template fill)
 
